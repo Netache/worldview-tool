@@ -24,9 +24,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
         with:
-          enablement: true
+          enablement: false
       - uses: actions/upload-pages-artifact@v3
         with:
           path: '世界观工具-上传到GitHub'
       - id: deployment
         uses: actions/deploy-pages@v4
+
+# Pages 来源已由仓库设置改为 GitHub Actions，此处不再自行启用

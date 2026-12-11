@@ -6508,13 +6508,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return CLOUD.path.split('/').map(encodeURIComponent).join('/');
   }
   function cloudApi(){ return 'https://api.github.com/repos/' + CLOUD.repo + '/contents/' + cloudEncPath(); }
-  async function cloudPush(){
+  async function cloudPush(force){
     var tok = cloudToken();
     if(!tok) return false;
     if(cloud.pushing) return false;
     if(!/^https?:$/.test(location.protocol)) return false;
     var sig = hashStr(localRaw());
-    if(sig === cloud.lastHash) return false;
+    if(!force && sig === cloud.lastHash) return false;
     cloud.pushing = true;
     try{
       var snap = snapFromLocal();
@@ -6551,12 +6551,18 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     paintCloud();
     return true;
   }
-  function cloudPushSoon(){
+  function cloudPushSoon(gap, force){
     if(!cloudToken()) return;
     if(cloud.timer) clearTimeout(cloud.timer);
     var last = cloud.lastPush || 0;
-    var wait = Math.max(0, 5000 - (Date.now() - last));
-    cloud.timer = setTimeout(function(){ cloud.timer = null; cloudPush(); }, 1200 + wait);
+    var minGap = (gap > 0) ? gap : 5000;
+    var wait = Math.max(0, minGap - (Date.now() - last));
+    cloud.force = !!force || !!cloud.force;
+    cloud.timer = setTimeout(function(){
+      cloud.timer = null;
+      var f = !!cloud.force; cloud.force = false;
+      cloudPush(f);
+    }, 1200 + wait);
   }
   async function cloudPull(){
     if(!/^https?:$/.test(location.protocol)) return false;
@@ -6633,16 +6639,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         c = JSON.stringify(cc);
       } else c = localStorage.getItem('chartool') || '';
     }catch(e){ c = localStorage.getItem('chartool') || ''; }
-    var cb = '';
-    try{
-      var wo = JSON.parse(localStorage.getItem('wvcombat') || 'null');
-      if(wo && typeof wo === 'object'){
-        var wq = {};
-        for(var wk in wo){ if(wk !== 'log') wq[wk] = wo[wk]; }
-        cb = JSON.stringify(wq);
-      } else cb = localStorage.getItem('wvcombat') || '';
-    }catch(e){ cb = ''; }
-    return c + '\u0001' + (localStorage.getItem('maptree') || '') + '\u0001' + (localStorage.getItem('talenttree') || '') + '\u0001' + cb;
+    return c + '\u0001' + (localStorage.getItem('maptree') || '') + '\u0001' + (localStorage.getItem('talenttree') || '');
   }
   function hashStr(str){
     var hh = 2166136261;
@@ -6650,8 +6647,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return (hh >>> 0).toString(16);
   }
   /* 任何一次保存都调它：有令牌就自动排队写回云端，不需要点任何按钮 */
-  window.__cloudAuto = function(){
-    try{ if(cloudToken()) cloudPushSoon(); }catch(e){}
+  window.__cloudAuto = function(gap, force){
+    try{ if(cloudToken()) cloudPushSoon(gap, force); }catch(e){}
   };
   /* 自测用：只报状态，不暴露令牌本身 */
   window.__cloudInfo = function(){
@@ -7096,7 +7093,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         localStorage.setItem(K, JSON.stringify(C));
       }catch(e2){}
     }
-    if(window.__cloudAuto) window.__cloudAuto();
+    if(window.__cloudAuto) window.__cloudAuto(30000, true);
   }
   function commit(){ persist(); render(); }
 

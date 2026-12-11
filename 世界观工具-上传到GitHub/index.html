@@ -122,6 +122,14 @@ body.role-user #bakBtn{display:none!important}
 #bakbox .bkrow .s{width:66px;color:var(--mut);white-space:nowrap}
 #bakbox .bkrow .r{flex:1;min-width:0;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #bakbox .bkrow button{padding:2px 8px;font-size:11px}
+#bakbox .bkrow .bks{display:flex;gap:6px;margin-left:auto}
+#shmask{position:fixed;inset:0;background:rgba(10,14,20,.62);z-index:930;display:flex;align-items:flex-start;justify-content:center;padding:10vh 16px;overflow:auto}
+#shbox{width:min(560px,100%);max-height:76vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+#shbox h3{font-size:15px;color:var(--ink)}
+#shbox .shhint{font-size:11px;color:var(--mut);line-height:1.75;margin-top:4px}
+#shbox textarea{width:100%}
+#shbox .rowline{margin-top:10px}
+/* 分享按钮对所有角色可见 */
 #bakbox .bkhint{font-size:11px;color:var(--mut);line-height:1.65;margin-top:10px}
 
 .attrrow .fx{font-style:normal;color:#aab4c3;font-size:11px;margin-left:6px}.toolgroup{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#242a34;box-shadow:0 1px 2px rgba(0,0,0,.04)}
@@ -267,6 +275,7 @@ button:hover{background:#2f3744;border-color:#4a5464}
     <button data-t="races">种族</button>
     <button data-t="tree">天赋</button>
     <button data-t="map">地图</button>
+    <button data-t="fight">战斗</button>
   </div>
   <span class="sep"></span>
   <span id="tools"></span>
@@ -671,6 +680,8 @@ button:disabled { opacity:.45;cursor:not-allowed }
 <!--MAP_BODY-->
 </div>
 
+<div id="paneFight" class="pane sub" hidden></div>
+
 
 
 <script>
@@ -708,9 +719,11 @@ const UNITS = ['秒','分','时','日','月','年'];
 const DEFAULT_EFFECTS = ['无'];
 /* 这两个名字表必须在 load() 之前就位：normalizeChar 在解析阶段就会用到它们
    （放在后面会命中 TDZ，导致整份角色表加载失败被清空——2026-12-08 定位） */
-const SEC_NAMES = ['生命上限 HP','魔力上限 MP','AP 上限','基础伤害','负重上限','移动速度','跳跃高度','跳跃距离','飞行高度','视野距离','最大发力','全判定加成'];
+const SEC_NAMES = ['生命上限 HP','魔力上限 MP','行动力上限 AP','基础伤害','基础防御','负重上限','移动速度','跳跃高度','跳跃距离','飞行高度','视野距离','最大发力','全判定加成'];
+/* 二级属性分组：战斗部分 / 战外部分 */
+const SEC_COMBAT = ['生命上限 HP','魔力上限 MP','行动力上限 AP','基础伤害','基础防御','全判定加成'];
 /* 旧属性名：只为兼容老存档的装备加成，不在下拉里出现 */
-const SEC_ALIAS = {'基础物理伤害':'基础伤害','最大爆发力度':'最大发力','幸运判定加成':'全判定加成'};
+const SEC_ALIAS = {'基础物理伤害':'基础伤害','最大爆发力度':'最大发力','幸运判定加成':'全判定加成','AP 上限':'行动力上限 AP'};
 const SEC_LEGACY = ['定性力量','躯体力度','SAN 上限'];
 const SPECIAL_NAMES = ['体积','壮硕','爆发','协调','反应','精神','幸运'];
 /* 装备数值加成：两级选择（先选一级/二级属性，再选具体属性） */
@@ -731,7 +744,7 @@ function blankChar(){
   return {id:uid(), name:'新建角色', race:'魔女', age:'', gender:'', rank:'魔女', size:2, desc:'',
     zhuo:10, bao:10, xie:10, fan:10, jing:10, xing:10, load:0, attrPoints:60,
     loc:{u:'',w:'',g:'',r:'',p:''}, facs:[], spellIds:[], specIds:[], favSpells:[], favSpecs:[], favFacs:[],
-    talentPoints:0, talent:{}, items:[], money:[{name:TP_CUR,amount:0,locked:true},{name:ATTR_CUR,amount:0,locked:true},{name:'金元',amount:0}], equip:{}, slots:{eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']},
+    talentPoints:0, talent:{}, items:[], summons:[], money:[{name:TP_CUR,amount:0,locked:true},{name:ATTR_CUR,amount:0,locked:true},{name:'金元',amount:0}], equip:{}, slots:{eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']},
     ledger:[], template:{name:'', members:[], bonus:''}};
 }
 function defaults(){
@@ -768,6 +781,11 @@ function normalizeChar(c){
     if(Array.isArray(it.effects)) it.effects = it.effects.filter(e=>e && typeof e==='object');
     if(typeof it.costVal==='number') it.costVal = String(it.costVal);
   });
+  x.items.forEach(it=>{
+    it.slots = Array.isArray(it.slots) ? it.slots.filter(s=>typeof s==='string' && s) : ((typeof it.slot==='string' && it.slot) ? [it.slot] : []);
+    it.slot = it.slots[0] || '';
+  });
+  x.summons = Array.isArray(c.summons) ? c.summons.filter(s=>s && typeof s==='object' && !Array.isArray(s)).map(normalizeSummon) : [];
   x.money = Array.isArray(c.money) ? c.money.filter(m=>m && typeof m==='object' && m.name) : [];
   if(!x.money.some(m=>m.name===TP_CUR)) x.money.unshift({name:TP_CUR, amount:0, locked:true});
   if(!x.money.some(m=>m.name===ATTR_CUR)) x.money.push({name:ATTR_CUR, amount:0, locked:true});
@@ -1028,6 +1046,7 @@ function save(){
     if(oldPrev) localStorage.setItem('chartool_bak', oldPrev);
     if(prev) localStorage.setItem('chartool_prev', prev);
     localStorage.setItem('chartool', JSON.stringify(S));
+    window.__dataDirty = Date.now();
   }catch(e){ toast('保存失败：'+e.message+'（可能超出浏览器存储上限）'); }
   finally{ allowEmptySave = false; }
 }
@@ -1049,6 +1068,7 @@ function restoreLastChars(){
   }
   return '没有可恢复的存档';
 }
+window.__curName = function(){ const c = cur(); return c ? (c.name || '') : ''; };
 window.__charTalent = function(){
   const c = cur();
   if(!c) return null;
@@ -1254,7 +1274,7 @@ window.__store = {
     catch(e){ return dft === undefined ? null : dft; }
   },
   set(key, val){
-    try{ localStorage.setItem(key, JSON.stringify(val)); return true; }catch(e){ return false; }
+    try{ localStorage.setItem(key, JSON.stringify(val)); window.__dataDirty = Date.now(); return true; }catch(e){ return false; }
   },
   backup(key, keyPrev){
     try{ const s = localStorage.getItem(key); if(s) localStorage.setItem(keyPrev, s); }catch(e){}
@@ -1337,6 +1357,7 @@ function facNames(c){
 /* ---------- 角色列表 ---------- */
 let charQ = '';
 function renderRoster(){
+  if(window.__perm && !window.__perm.admin() && cur()){ setTab('char'); return; }
   const box = $('#paneRoster');
   $('#paneRoster').hidden = false;
   const all = sortRows('char', S.chars.map((c,i)=>({it:c, i}))).map(x=>x.it);
@@ -1355,7 +1376,8 @@ function renderRoster(){
         '<option value="1"'+(LIST_SORT.char.dir!==-1?' selected':'')+'>从低到高</option>'+
         '<option value="-1"'+(LIST_SORT.char.dir===-1?' selected':'')+'>从高到低</option></select>'
     ].join('')+
-    '<button id="newChar" class="primary" style="margin-left:8px">＋ 新建角色</button></div>';
+    '<button id="newChar" class="primary" style="margin-left:8px">＋ 新建角色</button></div>'+
+    '<div class="onlinecard"><h3>在线状态</h3><div id="rosterOnline">'+(window.__onlineHtml ? window.__onlineHtml() : '<div class="hint">连接中…</div>')+'</div></div>';
   if(list.length===0){
     html += '<div class="hint" style="padding:24px">'+(q?'没有名字包含「'+esc(charQ)+'」的角色。':'还没有角色，点右上角「＋ 新建角色」开始。')+'</div>';
   } else {
@@ -1398,10 +1420,11 @@ function delChar(id){
 /* ---------- 标签 ---------- */
 function setTab(t){
   tab = t;
+  document.body.dataset.tab = t;
   S.lastTab = t;
   saveUI();
   if(window.__appInit) save();
-  ['paneRoster','paneProfile','paneList','paneTree','paneMap'].forEach(id=>{ const el=$('#'+id); if(el) el.hidden=true; });
+  ['paneRoster','paneProfile','paneList','paneTree','paneMap','paneFight'].forEach(id=>{ const el=$('#'+id); if(el) el.hidden=true; });
   document.querySelectorAll('#tabs button').forEach(b=>{
     b.classList.toggle('on', (b.dataset.t===t) || (b.dataset.t==='char' && t==='char'));
   });
@@ -1412,6 +1435,7 @@ function setTab(t){
   }
   else if(t==='tree'){ $('#paneTree').hidden=false; if(window.__ttRefresh) window.__ttRefresh(); }
   else if(t==='map'){ $('#paneMap').hidden=false; if(window.__mpRefresh) window.__mpRefresh(); }
+  else if(t==='fight'){ $('#paneFight').hidden=false; if(window.__fightRefresh) window.__fightRefresh(); }
   else { $('#paneList').hidden=false; renderPane(t); }
   renderTools();
 }
@@ -1567,22 +1591,50 @@ function newItem(){
     quality:'普通白', effect:'', costCur:'金元', costVal:''};
 }
 
+function itemSlots(it){
+  if(!it) return [];
+  if(Array.isArray(it.slots)) return it.slots.filter(s=>typeof s==='string' && s);
+  return (typeof it.slot==='string' && it.slot) ? [it.slot] : [];
+}
+function newSummon(){
+  return {id:uid(), name:'新召唤物', desc:'', zhuo:10, bao:10, xie:10, fan:10, jing:10, xing:10,
+    size:2, load:0, slots:{eq:[], acc:[]}, gear:{}, spellIds:[], specIds:[]};
+}
+function normalizeSummon(s){
+  const o = Object.assign(newSummon(), s || {});
+  o.id = o.id || uid();
+  ATTR_KEYS.forEach(k=>{ o[k] = Number(o[k]) || 0; });
+  o.size = Number(o.size) || 2;
+  o.load = Number(o.load) || 0;
+  o.name = typeof o.name==='string' ? o.name : '新召唤物';
+  o.desc = typeof o.desc==='string' ? o.desc : '';
+  o.slots = (s && s.slots && Array.isArray(s.slots.eq) && Array.isArray(s.slots.acc))
+    ? {eq:s.slots.eq.filter(x=>typeof x==='string' && x), acc:s.slots.acc.filter(x=>typeof x==='string' && x)}
+    : {eq:[], acc:[]};
+  o.gear = (s && s.gear && typeof s.gear==='object' && !Array.isArray(s.gear)) ? s.gear : {};
+  o.spellIds = Array.isArray(o.spellIds) ? o.spellIds.filter(x=>typeof x==='string') : [];
+  o.specIds = Array.isArray(o.specIds) ? o.specIds.filter(x=>typeof x==='string') : [];
+  return o;
+}
 function renderProfile(){
   const c = cur(); if(!c){ setTab('char'); return; }
   saveUI();   // 记住当前角色 + 当前子页
   const pane = $('#paneProfile');
   const sec = charSec;
   pane.innerHTML = '<div class="ppane"><aside class="pnav">'+
-    [['main','主要数据'],['equip','装备'],['ability','能力'],['bag','背包'],['ledger','账单'],['bg','背景信息']].map(x=>
+    [['bg','背景信息'],['main','主要数据'],['equip','装备'],['ability','能力'],['bag','背包'],['ledger','账单'],['summon','召唤物']].map(x=>
       '<button class="pnavbtn'+(sec===x[0]?' on':'')+'" data-sec="'+x[0]+'">'+x[1]+'</button>').join('')+
     '</aside><section class="pcontent" id="pcontent"></section></div>';
   pane.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{ charSec=b.dataset.sec; closePicker(); renderProfile(); });
+  const onBtn = pane.querySelector('.pnavbtn.on');
+  if(onBtn && window.innerWidth <= 860 && onBtn.scrollIntoView){ onBtn.scrollIntoView({block:'nearest', inline:'center'}); }
   const box = pane.querySelector('#pcontent');
   if(sec==='main') renderMain(c, box);
   else if(sec==='equip') renderEquip(c, box);
   else if(sec==='bg') renderBackground(c, box);
   else if(sec==='ability') renderAbility(c, box);
   else if(sec==='ledger') renderLedger(c, box);
+  else if(sec==='summon') renderSummon(c, box);
   else renderBag(c, box);
 }
 
@@ -1591,7 +1643,7 @@ function equipBonuses(c){
   const ex = {};
   const eq = c.equip || {};
   const ids = new Set(Object.values(eq).filter(Boolean));
-  (c.items||[]).forEach(it=>{ if(it.cat==='装备' && it.slot && !eq[it.slot]) ids.add(it.id); });
+  (c.items||[]).forEach(it=>{ const ss=itemSlots(it); if(it.cat==='装备' && ss.length && ss.every(sl=>!eq[sl])) ids.add(it.id); });
   ids.forEach(id=>{
     const it = (c.items||[]).find(x=>x.id===id);
     if(!it) return;
@@ -1612,9 +1664,9 @@ function slotRows(c, key, title){
   list.forEach(sl=>{
     const curId = (c.equip||{})[sl];
     // 兼容旧数据：没指派但部位名对得上的装备，也算「当前装备」
-    const cur = (c.items||[]).find(x=>x.id===curId) || (c.items||[]).find(x=>x.cat==='装备' && x.slot===sl && !(c.equip||{})[sl]);
+    const cur = (c.items||[]).find(x=>x.id===curId) || (c.items||[]).find(x=>x.cat==='装备' && itemSlots(x).includes(sl) && itemSlots(x).every(s2=>!(c.equip||{})[s2]));
     const shown = curId ? ((c.items||[]).find(x=>x.id===curId) || null) : cur;
-    h += '<div class="rowline" style="margin-bottom:6px"><span class="affname" style="flex:0 0 90px">'+esc(sl)+'</span>'+
+    h += '<div class="rowline eqrow" style="margin-bottom:6px"><span class="affname" style="flex:0 0 90px">'+esc(sl)+'</span>'+
       ('<span class="slotval">'+(shown ? esc(shown.name||'未命名') : '<i>未选择装备</i>')+'</span>')+
       '<button data-eqpick="'+esc(sl)+'">'+(shown?'更换':'选择装备')+'</button>'+
       '<button class="dbtn" data-slotsdel="'+esc(sl)+'">删除</button></div>';
@@ -1629,16 +1681,22 @@ function renderEquip(c, box){
   box.querySelectorAll('[data-eqpick]').forEach(b=>b.onclick=()=>{
     const sl = b.dataset.eqpick;
     const gear = (c.items||[]).filter(it=>it.cat==='装备');
-    const cand = gear.filter(g=>g.slot===sl || (c.equip||{})[sl]===g.id);
+    const cand = gear.filter(g=>itemSlots(g).includes(sl) || (c.equip||{})[sl]===g.id);
     const curId = (c.equip||{})[sl] || '';
     openPicker({
       title:'选择装备 · '+sl,
-      items:cand.map(g=>({id:g.id, name:g.name||'未命名', meta:(g.rarity||'N')+' · '+(g.grade||'E')+((g.slot)?' · '+g.slot:'')})),
+      items:cand.map(g=>({id:g.id, name:g.name||'未命名', meta:(g.rarity||'N')+' · '+(g.grade||'E')+(itemSlots(g).length?' · '+itemSlots(g).join('/'):'')})),
       current:curId,
       emptyText:'背包里没有部位为「'+sl+'」的装备',
       clear:(c.equip||{})[sl] ? ()=>{ delete c.equip[sl]; save(); renderProfile(); } : null,
       clearText:'卸下当前装备',
-      onPick:(id)=>{ c.equip[sl] = id; save(); renderProfile(); }
+      onPick:(id)=>{
+        const g = gear.find(x=>x.id===id);
+        Object.keys(c.equip).forEach(k=>{ if(c.equip[k]===id) delete c.equip[k]; });
+        const ss = itemSlots(g);
+        if(ss.length) ss.forEach(s2=>{ c.equip[s2] = id; }); else c.equip[sl] = id;
+        save(); renderProfile();
+      }
     });
   });
   box.querySelectorAll('[data-slotsdel]').forEach(b=>b.onclick=()=>{
@@ -1853,7 +1911,7 @@ function bagVolumeCap(c){
   let v = carryVolume(c);
   const eq = c.equip || {};
   const ids = new Set(Object.values(eq).filter(Boolean));
-  (c.items||[]).forEach(it=>{ if(it.cat==='装备' && it.slot && !eq[it.slot]) ids.add(it.id); });
+  (c.items||[]).forEach(it=>{ const ss=itemSlots(it); if(it.cat==='装备' && ss.length && ss.every(sl=>!eq[sl])) ids.add(it.id); });
   ids.forEach(id=>{
     const it = (c.items||[]).find(x=>x.id===id);
     if(!it) return;
@@ -1908,6 +1966,154 @@ function renderBag(c, box){
   drawItems();
   box.querySelector('#addItem').onclick = ()=>{ c.items.push(newItem()); bagSel = c.items.length-1; save(); renderBag(c, box); };
   if(bagSel>=0 && c.items[bagSel]) renderItemDetail(c, box, bagSel);
+}
+
+/* ---------- 召唤物 ---------- */
+let sumSel = null, sumSec = 'main', sumCharId = null;
+function renderSummon(c, box){
+  c.summons = Array.isArray(c.summons) ? c.summons : [];
+  if(sumCharId !== c.id){ sumCharId = c.id; sumSel = null; sumSec = 'main'; }
+  const admin = !!(window.__perm && window.__perm.admin());
+  const sm = c.summons.find(x=>x.id===sumSel) || null;
+  if(!sm){ sumSel = null; return renderSummonList(c, box, admin); }
+  return renderSummonDetail(c, box, sm, admin);
+}
+function renderSummonList(c, box, admin){
+  const list = c.summons;
+  box.innerHTML = '<div class="card"><div class="abhead"><h3>召唤物</h3><span class="abcount">共 '+list.length+' 个</span></div>'+
+    (list.length ? '<div class="scards">'+list.map(sm=>{
+      const a = ['zhuo','bao','xie','fan','jing','xing'].map(k=>Number(sm[k])||0);
+      return '<div class="scard"><div class="nm">'+esc(sm.name||'未命名')+'</div>'+
+        '<div class="sub">壮硕 '+a[0]+' · 爆发 '+a[1]+' · 协调 '+a[2]+'<br>反应 '+a[3]+' · 精神 '+a[4]+' · 幸运 '+a[5]+'</div>'+
+        '<div class="rowline"><button data-senter="'+sm.id+'">查看</button>'+
+        (admin?'<button class="dbtn" data-sdel="'+sm.id+'">删除</button>':'')+'</div></div>';
+    }).join('')+'</div>' : '<div class="abempty">还没有召唤物</div>')+
+    (admin ? '<button id="sumAdd" class="primary" style="margin-top:8px">＋ 新建召唤物</button>'
+           : '<div class="hint">召唤物由管理员创建与配置。</div>')+
+    '</div>';
+  const add = box.querySelector('#sumAdd');
+  if(add) add.onclick = ()=>{ const sm = newSummon(); c.summons.push(sm); sumSel = sm.id; sumSec = 'main'; save(); renderProfile(); };
+  box.querySelectorAll('[data-senter]').forEach(b=>b.onclick=()=>{ sumSel = b.dataset.senter; sumSec = 'main'; renderProfile(); });
+  box.querySelectorAll('[data-sdel]').forEach(b=>b.onclick=()=>{
+    if(!confirm('删除该召唤物？')) return;
+    c.summons = c.summons.filter(x=>x.id!==b.dataset.sdel);
+    save(); renderProfile();
+  });
+}
+function renderSummonDetail(c, box, sm, admin){
+  const tabs = [['main','主要数据'],['equip','装备'],['ability','能力']];
+  let body = '';
+  if(sumSec==='equip') body = summonEquipHtml(sm, admin);
+  else if(sumSec==='ability') body = summonAbilityHtml(sm, admin);
+  else body = summonMainHtml(sm, admin);
+  box.innerHTML = '<div class="card"><div class="rowline"><button id="sumBack">← 返回召唤物列表</button>'+
+    '<span class="hint">召唤物：'+esc(sm.name||'未命名')+'</span></div>'+
+    '<div class="rowline" style="margin-top:10px">'+tabs.map(t=>'<button class="stab'+(sumSec===t[0]?' on':'')+'" data-ssec="'+t[0]+'">'+t[1]+'</button>').join('')+'</div></div>'+body;
+  box.querySelector('#sumBack').onclick = ()=>{ sumSel = null; renderProfile(); };
+  box.querySelectorAll('[data-ssec]').forEach(b=>b.onclick=()=>{ sumSec = b.dataset.ssec; renderProfile(); });
+  if(sumSec==='equip') bindSummonEquip(c, box, sm, admin);
+  else if(sumSec==='ability') bindSummonAbility(c, box, sm, admin);
+  else bindSummonMain(c, box, sm, admin);
+}
+function summonMainHtml(sm, admin){
+  const dis = admin ? '' : ' disabled';
+  const PN = [['zhuo','壮硕'],['bao','爆发'],['xie','协调'],['fan','反应'],['jing','精神'],['xing','幸运']];
+  return '<div class="card"><h3>基础信息</h3><div class="grid">'+
+      fld('名称','<input data-sm="name"'+dis+' value="'+esc(sm.name||'')+'">')+
+      fld('体型(m³)','<input type="number" min="0.01" step="0.01" data-sm="size"'+dis+' value="'+(Number(sm.size)||0)+'">')+
+      fld('当前负重','<input type="number" min="0" step="0.1" data-sm="load"'+dis+' value="'+(Number(sm.load)||0)+'">')+
+    '</div><div class="fld"><label>说明</label><textarea data-sm="desc" style="min-height:70px"'+dis+'>'+esc(sm.desc||'')+'</textarea></div></div>'+
+    '<div class="card"><h3>一级属性</h3>'+
+      PN.map(([k,n])=>'<div class="attrrow"><span>'+n+'</span><input type="number" data-sa="'+k+'"'+dis+' value="'+(Number(sm[k])||0)+'"><span class="ex">—</span><b>'+(Number(sm[k])||0)+'</b></div>').join('')+
+    '</div>'+
+    '<div class="card"><h3>二级属性</h3><div id="sumStat">'+statRowsHtml(sm)+'</div></div>';
+}
+function bindSummonMain(c, box, sm, admin){
+  if(!admin) return;
+  const refresh = ()=>{ const el = box.querySelector('#sumStat'); if(el) el.innerHTML = statRowsHtml(sm); };
+  box.querySelectorAll('[data-sm]').forEach(el=>{
+    el.oninput = ()=>{ sm[el.dataset.sm] = (el.type==='number') ? (Number(el.value)||0) : el.value; save(); refresh(); };
+  });
+  box.querySelectorAll('[data-sa]').forEach(el=>{
+    el.oninput = ()=>{ sm[el.dataset.sa] = Number(el.value)||0; save(); refresh(); };
+  });
+}
+function summonEquipHtml(sm, admin){
+  const out = [];
+  const total = ((sm.slots&&sm.slots.eq)||[]).length + ((sm.slots&&sm.slots.acc)||[]).length;
+  [['eq','装备栏'],['acc','饰品栏']].forEach(pair=>{
+    const key = pair[0], title = pair[1];
+    const list = (sm.slots && sm.slots[key]) || [];
+    let h = '<div class="card"><h3>'+title+'</h3>';
+    if(!list.length) h += '<div class="hint">没有栏位。</div>';
+    list.forEach(sl=>{
+      h += '<div class="rowline eqrow" style="margin-bottom:6px"><span class="affname" style="flex:0 0 90px">'+esc(sl)+'</span>'+
+        '<input data-gslot="'+esc(sl)+'" style="flex:1" placeholder="直接输入装备信息" value="'+esc((sm.gear||{})[sl]||'')+'"'+(admin?'':' disabled')+'>'+
+        (admin?'<button class="dbtn" data-gdel="'+esc(sl)+'">删除</button>':'')+'</div>';
+    });
+    if(admin) h += '<button data-gadd="'+key+'" style="margin-top:4px">＋ 添加栏位</button>';
+    h += '</div>';
+    out.push(h);
+  });
+  if(!admin && !total) out.unshift('<div class="card"><div class="hint">该召唤物还没有配置装备栏位。</div></div>');
+  return out.join('');
+}
+function bindSummonEquip(c, box, sm, admin){
+  if(admin) box.querySelectorAll('[data-gslot]').forEach(el=>{
+    el.oninput = ()=>{ sm.gear = sm.gear || {}; sm.gear[el.dataset.gslot] = el.value; save(); };
+  });
+  box.querySelectorAll('[data-gadd]').forEach(b=>b.onclick=()=>{
+    const nm = prompt('新栏位名称');
+    if(!nm) return;
+    const k = b.dataset.gadd;
+    sm.slots[k] = sm.slots[k] || [];
+    if(sm.slots[k].includes(nm)) return;
+    sm.slots[k].push(nm); save(); renderProfile();
+  });
+  box.querySelectorAll('[data-gdel]').forEach(b=>b.onclick=()=>{
+    const sl = b.dataset.gdel;
+    sm.slots.eq = (sm.slots.eq||[]).filter(x=>x!==sl);
+    sm.slots.acc = (sm.slots.acc||[]).filter(x=>x!==sl);
+    if(sm.gear) delete sm.gear[sl];
+    save(); renderProfile();
+  });
+}
+function summonAbilityHtml(sm, admin){
+  const spells = S.spells.filter(s=>sm.spellIds.includes(s.id));
+  const specs = S.specs.filter(s=>sm.specIds.includes(s.id));
+  const spRows = spells.map(s=>'<div class="abrow"><span class="abname">'+esc(s.name||'未命名')+'</span>'+
+    '<span class="abmeta">'+(Number(s.ring)||0)+'环 · '+spellRankName(Number(s.ring)||0)+'</span>'+
+    (admin?'<button class="dbtn" data-rm-spspell="'+s.id+'">移除</button>':'')+'</div>').join('');
+  const scRows = specs.map(s=>'<div class="abrow"><span class="abname">'+esc(s.name||'未命名')+'</span>'+
+    '<span class="abmeta">'+(s.rarity||'N')+' · '+(s.rank||'E')+'</span>'+
+    (admin?'<button class="dbtn" data-rm-spspec="'+s.id+'">移除</button>':'')+'</div>').join('');
+  return '<div class="card"><div class="abhead"><h3>魔法</h3><span class="abcount">'+spells.length+' 项</span></div>'+
+      (spells.length?'<div class="ablist">'+spRows+'</div>':'<div class="abempty">还没有加入任何魔法</div>')+
+      (admin?'<div class="abadd"><button id="sumAddSpell">＋ 加入魔法</button></div>':'')+'</div>'+
+    '<div class="card"><div class="abhead"><h3>专长</h3><span class="abcount">'+specs.length+' 项</span></div>'+
+      (specs.length?'<div class="ablist">'+scRows+'</div>':'<div class="abempty">还没有加入任何专长</div>')+
+      (admin?'<div class="abadd"><button id="sumAddSpec">＋ 加入专长</button></div>':'')+'</div>';
+}
+function bindSummonAbility(c, box, sm, admin){
+  if(!admin) return;
+  const as = box.querySelector('#sumAddSpell');
+  if(as) as.onclick = ()=>openPicker({
+    title:'加入魔法',
+    items:S.spells.filter(s=>!sm.spellIds.includes(s.id)).map(s=>({id:s.id, name:s.name||'未命名',
+      meta:(Number(s.ring)||0)+'环 · '+spellRankName(Number(s.ring)||0)})),
+    emptyText:'图鉴里的魔法都已经加入了',
+    onPick:(id)=>{ if(!sm.spellIds.includes(id)) sm.spellIds.push(id); save(); renderProfile(); }
+  });
+  const asp = box.querySelector('#sumAddSpec');
+  if(asp) asp.onclick = ()=>openPicker({
+    title:'加入专长',
+    items:S.specs.filter(s=>!sm.specIds.includes(s.id)).map(s=>({id:s.id, name:s.name||'未命名',
+      meta:(s.rarity||'N')+' · '+(s.rank||'E')})),
+    emptyText:'图鉴里的专长都已经加入了',
+    onPick:(id)=>{ if(!sm.specIds.includes(id)) sm.specIds.push(id); save(); renderProfile(); }
+  });
+  box.querySelectorAll('[data-rm-spspell]').forEach(b=>b.onclick=()=>{ sm.spellIds = sm.spellIds.filter(x=>x!==b.dataset.rmSpspell); save(); renderProfile(); });
+  box.querySelectorAll('[data-rm-spspec]').forEach(b=>b.onclick=()=>{ sm.specIds = sm.specIds.filter(x=>x!==b.dataset.rmSpspec); save(); renderProfile(); });
 }
 
 /* ---------- 账单 ---------- */
@@ -2018,7 +2224,7 @@ function renderLedger(c, box){
   const drawTypes = ()=>{
     typeBox.innerHTML = '';
     moneyList(c).forEach(m=>{
-      const row = document.createElement('div'); row.className = 'rowline';
+      const row = document.createElement('div'); row.className = 'rowline moneyrow';
       const nm = document.createElement('span');
       nm.style.flex = '1'; nm.style.fontSize = '13px';
       nm.textContent = m.name;
@@ -2078,7 +2284,7 @@ function renderLedger(c, box){
     }
     shown.forEach(r=>{
       const idx = c.ledger.indexOf(r);
-      const row = document.createElement('div'); row.className='rowline'; row.style.marginBottom='6px';
+      const row = document.createElement('div'); row.className='rowline costrow'; row.style.marginBottom='6px';
       const kind = document.createElement('select'); kind.style.width='86px';
       kind.innerHTML = '<option value="in">收入</option><option value="out">支出</option>';
       kind.value = (r.kind==='in') ? 'in' : 'out';
@@ -2143,7 +2349,7 @@ function renderLedger(c, box){
     }).sort((a,b)=>(costMissing(a.it)?0:1)-(costMissing(b.it)?0:1));
     if(!shown.length){ itemBox.innerHTML = '<div class="hint">没有符合条件的物品。</div>'; drawItemSum(); return; }
     shown.forEach(({it,idx})=>{
-      const row = document.createElement('div'); row.className='rowline'; row.style.marginBottom='6px';
+      const row = document.createElement('div'); row.className='rowline costrow'; row.style.marginBottom='6px';
       const nm = document.createElement('span'); nm.style.flex='1'; nm.style.fontSize='12px';
       nm.innerHTML = esc(it.name||'未命名')+' <span class="hint">数量 '+(it.qty||1)+(costMissing(it)?' · 未写明花费':'')+'</span>';
       const cur = document.createElement('select'); cur.style.width='130px';
@@ -2174,13 +2380,17 @@ function renderItemDetail(c, box, idx){
     '<div class="card"><h3>物品详情</h3><div class="grid">',
       fld('名称','<input data-i="name">'),
       fld('类型','<select data-i="cat">'+ITEM_CATS.map(x=>'<option>'+x+'</option>').join('')+'</select>'),
-      fld('部位','<select data-i="slot"><option value="">—</option>'+[...(c.slots.eq||[]),...(c.slots.acc||[])].map(x=>'<option>'+esc(x)+'</option>').join('')+'</select>'),
       fld('重量(kg)','<input type="number" data-i="weight" min="0" step="0.1">'),
       fld('体积(m³)','<input type="number" data-i="volume" min="0" step="0.1">'),
       fld('数量','<input type="number" data-i="qty" min="1" step="1">'),
     '</div></div>'
   ];
   if(it.cat==='装备'){
+    const allSlots = [...(c.slots.eq||[]), ...(c.slots.acc||[])];
+    rows.push('<div class="card"><h3>占用栏位（可多选）</h3>'+
+      (allSlots.length ? '<div class="chips" id="slotChips">'+allSlots.map(x=>'<span class="chip'+(itemSlots(it).includes(x)?' on':'')+'" data-slot="'+esc(x)+'">'+esc(x)+'</span>').join('')+'</div>'
+        : '<div class="hint">角色还没有任何栏位，先到「装备」页添加。</div>')+
+      '<div class="hint">选几个栏位就同时占用几个；一件装备可以占多个栏位。</div></div>');
     rows.push('<div class="card"><h3>数值加成</h3><div id="attrList"></div><button id="addAttr" style="margin-top:4px">＋ 添加数值加成</button></div>');
     rows.push('<div class="card"><h3>装备特效</h3><div id="effList"></div><button id="addEff" style="margin-top:4px">＋ 添加特效</button></div>');
     rows.push('<div class="card"><h3>评价</h3>'+fld('评价','<textarea data-i="rating" style="min-height:70px"></textarea>')+'</div>');
@@ -2218,7 +2428,23 @@ function renderItemDetail(c, box, idx){
       const bv = $('#bagVolume'); if(bv) bv.textContent = '体积：'+(Math.round(bagVolume(c)*100)/100)+' / '+bagVolumeCap(c);
     });
   });
-  d.querySelector('#delItem').onclick = ()=>{ if(!confirm('删除该物品？')) return; c.items.splice(idx,1); bagSel = -1; save(); renderBag(c, box); };
+  d.querySelector('#delItem').onclick = ()=>{ if(!confirm('删除该物品？')) return; Object.keys(c.equip||{}).forEach(k=>{ if(c.equip[k]===it.id) delete c.equip[k]; }); c.items.splice(idx,1); bagSel = -1; save(); renderBag(c, box); };
+  d.querySelectorAll('[data-slot]').forEach(ch=>{
+    ch.onclick = ()=>{
+      const sl = ch.dataset.slot;
+      it.slots = itemSlots(it);
+      if(it.slots.includes(sl)){
+        it.slots = it.slots.filter(x=>x!==sl);
+        if((c.equip||{})[sl]===it.id) delete c.equip[sl];
+      } else {
+        it.slots.push(sl);
+        c.equip = c.equip || {};
+        c.equip[sl] = it.id;
+      }
+      it.slot = it.slots[0] || '';
+      save(); renderItemDetail(c, box, idx);
+    };
+  });
   const catSel = d.querySelector('[data-i="cat"]');
   catSel.onchange = ()=>{ it.cat = catSel.value; save(); renderItemDetail(c, box, idx); };
 
@@ -2239,7 +2465,7 @@ function renderItemDetail(c, box, idx){
       });
       list.forEach(({b, key})=>{
         const g = attrGroupOf(b.type);
-        const row = document.createElement('div'); row.className='rowline'; row.style.marginBottom='6px';
+        const row = document.createElement('div'); row.className='rowline costrow'; row.style.marginBottom='6px';
 
         const gsel = document.createElement('select'); gsel.style.width='130px'; gsel.style.flex='0 0 130px';
         gsel.innerHTML = ATTR_GROUPS.map((grp,k)=>'<option value="'+k+'"'+(k===g?' selected':'')+'>'+grp.name+'</option>').join('')
@@ -2279,7 +2505,7 @@ function renderItemDetail(c, box, idx){
     const drawEff = ()=>{
       el.innerHTML = '';
       (it.effects||[]).forEach((e,i)=>{
-        const row = document.createElement('div'); row.className='rowline'; row.style.marginBottom='6px';
+        const row = document.createElement('div'); row.className='rowline costrow'; row.style.marginBottom='6px';
         const k = document.createElement('select'); k.style.flex='1';
         k.innerHTML = EFF_KINDS.map(x=>'<option'+(x===e.kind?' selected':'')+'>'+x+'</option>').join('');
         k.onchange = ()=>{ e.kind = k.value; save(); };
@@ -2303,21 +2529,26 @@ function renderItemDetail(c, box, idx){
   }
 }
 
-function renderStatsInto(c){
-  const box = $('#statGrid'); if(!box) return;
+function statRowsHtml(c){
   const d = derived(c);
   const ex = equipBonuses(c);
   const F = finals(c);
   const n = v => Number(v) || 0;
-  const z=F.zhuo, b=F.bao, x=F.xie, j=F.jing, k=F.xing, ld=n(c.load), sz=n(c.size);
+  const z=F.zhuo, b=F.bao, x=F.xie, fq=F.fan, j=F.jing, k=F.xing, ld=n(c.load), sz=n(c.size);
   const len = Math.pow(2, sz);
-  const rows = [
-    ['体型','位数(背景体积)', sizeDigits(c.size)],
-    ['携带体积','10^体型', Math.pow(10, sizeDigits(c.size))],
+  /* 战斗部分 */
+  const combat = [
     ['生命上限 HP','壮硕×6', z*6],
     ['魔力上限 MP','壮硕×3+精神×3', z*3 + j*3],
-    ['AP 上限','3+⌊协调/15⌋', 3+Math.floor(x/15)],
+    ['行动力上限 AP','3+⌊基础协调/15⌋+⌊附加协调/25⌋', 3+Math.floor((Number(c.xie)||0)/15)+Math.floor(Math.max(0,x-(Number(c.xie)||0))/25)],
     ['基础伤害','爆发+精神', b+j],
+    ['基础防御','(反应+壮硕+协调)/2', (fq+z+x)/2],
+    ['全判定加成','⌊幸运/3⌋', Math.floor(k/3)]
+  ];
+  /* 战外部分 */
+  const outer = [
+    ['体型','位数(背景体积)', sizeDigits(c.size)],
+    ['携带体积','10^体型', Math.pow(10, sizeDigits(c.size))],
     ['负重上限','壮硕+爆发', z+b],
     ['当前负重','负重 / 负重上限', ld+' / '+(z+b)],
     ['移动速度','(爆发+协调)/4 ×负重状态', (b+x)/4, v=>v*d.moveMult],
@@ -2325,23 +2556,28 @@ function renderStatsInto(c){
     ['跳跃距离','(爆发+壮硕−负重)×0.5', (b+z-ld)*0.5],
     ['飞行高度','(壮硕+协调)×30', (z+x)*30],
     ['视野距离','协调×10×2^体型', x*10*len],
-    ['最大发力','(壮硕+爆发+协调+精神)/2', (z+b+x+j)/2],
-    ['全判定加成','⌊幸运/3⌋', Math.floor(k/3)]
+    ['最大发力','(壮硕+爆发+协调+精神)/2', (z+b+x+j)/2]
   ];
   const fmt = v => (typeof v === 'number') ? Math.round(v*100)/100 : v;
-  box.innerHTML = '<div class="attrrow head"><span>属性</span><span>基础</span><span>额外</span><span>最终</span></div>'+
-    rows.map(r=>{
-      const nm = r[0], f = r[1], base = r[2], post = r[3];
-      const extra = ex[nm !== undefined ? (nm==='携带体积' ? '体积' : nm) : nm] || 0;
-      let fin;
-      if(typeof base === 'string'){
-        fin = base;
-      } else {
-        fin = fmt(post ? post(base + extra) : base + extra);
-      }
-      return '<div class="attrrow"><span>'+nm+' <em class="fx">'+f+'</em></span><span>'+fmt(base)+'</span><span class="ex">'+(extra||0)+'</span><b>'+fin+'</b></div>';
-    }).join('')+
+  const rowHtml = r => {
+    const nm = r[0], formula = r[1], base = r[2], post = r[3];
+    const extra = ex[nm==='携带体积' ? '体积' : nm] || 0;
+    let fin;
+    if(typeof base === 'string') fin = base;
+    else fin = fmt(post ? post(base + extra) : base + extra);
+    return '<div class="attrrow"><span>'+nm+' <em class="fx">'+formula+'</em></span><span>'+fmt(base)+'</span><span class="ex">'+(extra||0)+'</span><b>'+fin+'</b></div>';
+  };
+  return '<div class="secgrp">战斗部分</div>'+
+    '<div class="attrrow head"><span>属性</span><span>基础</span><span>额外</span><span>最终</span></div>'+
+    combat.map(rowHtml).join('')+
+    '<div class="secgrp">战外部分</div>'+
+    '<div class="attrrow head"><span>属性</span><span>基础</span><span>额外</span><span>最终</span></div>'+
+    outer.map(rowHtml).join('')+
     '<div class="attrrow" style="grid-template-columns:minmax(0,1fr) auto"><span>负重状态</span><b style="white-space:nowrap">'+d.state+'</b></div>';
+}
+function renderStatsInto(c){
+  const box = $('#statGrid'); if(!box) return;
+  box.innerHTML = statRowsHtml(c);
 }
 
 /* ---------- 模板 ---------- */
@@ -2777,7 +3013,7 @@ function renderDetailRaces(i){
     if(dists.length===0){ list.innerHTML = '<div class="abempty">还没有分布记录</div>'; return; }
     dists.forEach((d,idx)=>{
       const node = nodesList.find(x=>x.id===d.loc);
-      const row = document.createElement('div'); row.className='rowline'; row.style.marginBottom='6px';
+      const row = document.createElement('div'); row.className='rowline costrow'; row.style.marginBottom='6px';
       const nm = document.createElement('span'); nm.style.flex='1'; nm.style.fontSize='12px';
       nm.textContent = node ? pathOfNode(node.id) : '（地点已删除）';
       const num = document.createElement('input'); num.type='number'; num.style.width='120px'; num.value = d.num||''; num.placeholder='数量';
@@ -2856,7 +3092,7 @@ $('#import').onclick = importJson;
       if(typeof UI.sel.spells === 'number') sel.spells = UI.sel.spells;
       if(typeof UI.sel.specs === 'number') sel.specs = UI.sel.specs;
     }
-    if(UI.charSec && ['main','equip','ability','bag','ledger','bg'].indexOf(UI.charSec)>=0) charSec = UI.charSec;
+    if(UI.charSec && ['main','equip','ability','bag','ledger','bg','summon'].indexOf(UI.charSec)>=0) charSec = UI.charSec;
     if(UI.charId && S.chars.some(c=>c.id===UI.charId)) S.currentId = UI.charId;
     ['spells','specs'].forEach(k=>{
       if(sel[k]>=0 && !(S[k]||[])[sel[k]]) sel[k] = -1;
@@ -2864,7 +3100,7 @@ $('#import').onclick = importJson;
     if(typeof UI.bagSel === 'number') bagSel = UI.bagSel;
   }catch(e){}
 })();
-setTab(['char','spells','specs','races','tree','map'].indexOf(UI.tab)>=0 ? UI.tab : (S.lastTab || 'char'));
+setTab(['char','spells','specs','races','tree','map','fight'].indexOf(UI.tab)>=0 ? UI.tab : (S.lastTab || 'char'));
 window.__appInit = true;
 if(loadIssues.length){
   setTimeout(()=>toast('载入时有 '+loadIssues.length+' 处异常：'+loadIssues.join('；')), 400);
@@ -4675,7 +4911,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     lo.onclick = doLogout;
     var bk = document.createElement('button'); bk.id = 'bakBtn'; bk.textContent = '备份'; bk.onclick = bakPanel;
     var pb = document.createElement('button'); pb.id = 'permBtn'; pb.hidden = true; pb.onclick = togglePerm;
-    bar.appendChild(bk); bar.appendChild(pb); bar.appendChild(sp); bar.appendChild(lo);
+    var chip = document.createElement('span'); chip.id = 'netChip'; chip.className = 'hint'; chip.textContent = '连接中…';
+    bar.appendChild(bk); bar.appendChild(chip); bar.appendChild(pb); bar.appendChild(sp); bar.appendChild(lo);
     syncPermBtn();
   }
 
@@ -4686,7 +4923,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function writeBaks(a){ try{ localStorage.setItem(K_BAK, JSON.stringify(a)); return true; }catch(e){ return false; } }
   function snapData(){
     var o = {};
-    ['chartool','maptree','talenttree','wt_accounts'].forEach(function(k){
+    ['chartool','maptree','talenttree','wt_accounts','wvcombat'].forEach(function(k){
       var v = null; try{ v = localStorage.getItem(k); }catch(e){}
       if(v != null) o[k] = v;
     });
@@ -4767,7 +5004,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       list.forEach(function(b){
         var row = document.createElement('div'); row.className = 'bkrow';
         row.innerHTML = '<span class="t">' + fmtTs(b.ts) + '</span><span class="s">' + Math.max(1, Math.round(b.size / 1024)) + ' KB</span>' +
-          '<span class="r">' + (b.reason || '') + '</span>';
+          '<span class="r">' + (b.reason || '') + '</span><span class="bks"></span>';
         var rs = document.createElement('button'); rs.textContent = '恢复'; rs.onclick = function(){ bakRestore(b.id); };
         var dl = document.createElement('button'); dl.textContent = '下载'; dl.onclick = function(){ bakDownload(b.id); };
         var rm = document.createElement('button'); rm.className = 'dbtn'; rm.textContent = '删除';
@@ -4776,12 +5013,450 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           writeBaks(readBaks().filter(function(x){ return x.id !== b.id; }));
           draw();
         };
-        row.appendChild(rs); row.appendChild(dl); row.appendChild(rm);
+        var bks = row.querySelector('.bks') || row;
+        bks.appendChild(rs); bks.appendChild(dl); bks.appendChild(rm);
         box.appendChild(row);
       });
     }
     draw();
   }
+  /* ---------- 跨设备数据快照（分享链接 / data.json） ---------- */
+  function b64urlFromBytes(bytes){
+    var s = ''; for(var i=0;i<bytes.length;i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  function bytesFromB64url(str){
+    var s = String(str).replace(/-/g,'+').replace(/_/g,'/');
+    while(s.length % 4) s += '=';
+    var bin = atob(s), out = new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function fullSnap(){
+    var o = {v:1, t:Date.now(), char:null, map:null, talent:null};
+    try{ o.char = JSON.parse(localStorage.getItem('chartool') || 'null'); }catch(e){}
+    try{ if(window.__mapIO) o.map = window.__mapIO.data(); }catch(e){}
+    try{ if(window.__talentIO) o.talent = window.__talentIO.data(); }catch(e){}
+    return o;
+  }
+  async function packSnap(){
+    var bytes = new TextEncoder().encode(JSON.stringify({snap: fullSnap()}));
+    if(typeof CompressionStream === 'function'){
+      try{
+        var cs = new CompressionStream('gzip'), w = cs.writable.getWriter();
+        w.write(bytes); w.close();
+        var buf = await new Response(cs.readable).arrayBuffer();
+        return 'g' + b64urlFromBytes(new Uint8Array(buf));
+      }catch(e){}
+    }
+    return 'r' + b64urlFromBytes(bytes);
+  }
+  async function unpackSnap(code){
+    var mode = String(code).charAt(0);
+    var body = bytesFromB64url(String(code).slice(1));
+    var bytes = body;
+    if(mode === 'g'){
+      if(typeof DecompressionStream !== 'function') throw new Error('no decompressor');
+      var ds = new DecompressionStream('gzip'), w2 = ds.writable.getWriter();
+      w2.write(body); w2.close();
+      var buf2 = await new Response(ds.readable).arrayBuffer();
+      bytes = new Uint8Array(buf2);
+    }
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  /* mode: 'full' 全量覆盖；'world' 只覆盖地图/势力/天赋树 */
+  function applySnap(snap, tag, mode){
+    if(!snap) return false;
+    var wrote = false;
+    try{
+      if(mode !== 'world' && snap.char){ localStorage.setItem('chartool', JSON.stringify(snap.char)); wrote = true; }
+      if(snap.map){ localStorage.setItem('maptree', JSON.stringify(snap.map)); wrote = true; }
+      if(snap.talent){ localStorage.setItem('talenttree', JSON.stringify(snap.talent)); wrote = true; }
+      if(snap.combat){ localStorage.setItem('wvcombat', JSON.stringify(snap.combat)); try{ if(window.__cbtRemote) window.__cbtRemote(snap.combat); }catch(e){} wrote = true; }
+      if(wrote) localStorage.setItem('wt_snap_tag', String(tag || ''));
+    }catch(e){}
+    return wrote;
+  }
+  function hasLocalData(){ try{ return !!localStorage.getItem('chartool'); }catch(e){ return false; } }
+  async function pullHashLink(){
+    var hash = location.hash || '';
+    if(hash.indexOf('#d=') !== 0) return false;
+    try{
+      var o = await unpackSnap(hash.slice(3));
+      if(o && o.snap){
+        applySnap(o.snap, 'hash' + Date.now(), 'full');
+        try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
+        location.reload();
+        return true;
+      }
+    }catch(e){}
+    return false;
+  }
+  async function pullCloud(force){
+    if(!/^https?:$/.test(location.protocol)) return false;
+    try{
+      var o = null;
+      var tries = ['data.json', '../data.json'];
+      for(var ti=0; ti<tries.length; ti++){
+        try{
+          var r = await fetch(tries[ti] + '?ts=' + Date.now(), {cache:'no-store'});
+          if(!r.ok) continue;
+          var cand = await r.json();
+          if(cand && cand.snap){ o = cand; break; }
+        }catch(e2){}
+      }
+      if(!o || !o.snap) return false;
+      var tag = String(o.snap.t || '');
+      var loggedAdmin = !!(user && user.role === 'admin');
+      var mode = (!hasLocalData() || force) ? 'full' : (loggedAdmin ? null : 'world');
+      if(!mode) return false;                       // 管理员本机已有数据：不自动覆盖
+      if(localStorage.getItem('wt_snap_tag') === tag) return false;
+      if(applySnap(o.snap, tag, mode)){ location.reload(); return true; }
+    }catch(e){}
+    return false;
+  }
+  /* ---------- 多人房间：浏览器 MQTT 长连接，改动即时推给房间内所有人 ---------- */
+  var SYNC_KEY = 'wt_sync';
+  var SYNC_DEF = {server:'wss://broker.emqx.io:8084/mqtt', room:'wv-world', name:'', on:true};
+  var syncState = {ok:false, msg:'未连接', peers:{}, pending:null, lastOk:''};
+  var mq = {ws:null, ready:false, seq:2, retry:0, timer:null, ping:null};
+  var SELF_ID = 'x' + Math.random().toString(36).slice(2, 10);
+  var pushTimer = null, pushPending = false, lastSig = null, lastDirty = null;
+
+  function syncCfg(){
+    var o = {};
+    try{ o = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}; }catch(e){ o = {}; }
+    for(var k in SYNC_DEF){ if(o[k] === undefined) o[k] = SYNC_DEF[k]; }
+    o.server = SYNC_DEF.server;   /* 所有人固定同一台服务器 */
+    o.room = 'wv-world';          /* 所有人固定同一个房间，不再显示房间号 */
+    o.on = true;                  /* 必须自动连接 */
+    return o;
+  }
+  function saveSync(o){ try{ localStorage.setItem(SYNC_KEY, JSON.stringify(o)); }catch(e){} }
+  function roomKey(cfg){
+    return 'wv/' + String(cfg.room || 'default').replace(/[^0-9A-Za-z_-]/g, '-') + '/';
+  }
+  function myName(){
+    var cfg = syncCfg();
+    if(cfg.name) return cfg.name;
+    var u = '';
+    try{ u = localStorage.getItem('wt_session') || ''; }catch(e){}
+    return u || '访客';
+  }
+
+  /* --- 最小 MQTT 3.1.1 over WebSocket --- */
+  function mqLen(n){
+    var out = [];
+    do{ var d = n % 128; n = Math.floor(n / 128); if(n > 0) d |= 0x80; out.push(d); }while(n > 0);
+    return new Uint8Array(out);
+  }
+  function mqStr(s){
+    var b = new TextEncoder().encode(s);
+    var out = new Uint8Array(2 + b.length);
+    out[0] = (b.length >> 8) & 255; out[1] = b.length & 255; out.set(b, 2);
+    return out;
+  }
+  function mqJoin(parts){
+    var total = 0; parts.forEach(function(p){ total += p.length; });
+    var out = new Uint8Array(total), off = 0;
+    parts.forEach(function(p){ out.set(p, off); off += p.length; });
+    return out;
+  }
+  function mqPacket(header, payload){
+    var len = mqLen(payload.length);
+    var out = new Uint8Array(1 + len.length + payload.length);
+    out[0] = header; out.set(len, 1); out.set(payload, 1 + len.length);
+    return out;
+  }
+  function mqConnect(id){
+    var vh = mqJoin([mqStr('MQTT'), new Uint8Array([4, 0x02, 0, 60])]);
+    return mqPacket(0x10, mqJoin([vh, mqStr(id)]));
+  }
+  function mqSubscribe(topic){
+    var id = mq.seq++;
+    var vh = mqJoin([new Uint8Array([(id >> 8) & 255, id & 255]), mqStr(topic), new Uint8Array([0])]);
+    return mqPacket(0x82, vh);
+  }
+  function mqPublish(topic, text, retain){
+    var body = mqJoin([mqStr(topic), new TextEncoder().encode(text)]);
+    return mqPacket(retain ? 0x31 : 0x30, body);
+  }
+  function mqParse(buf){
+    var i = 0, mul = 1, len = 0, b;
+    var type = buf[0] >> 4;
+    i = 1;
+    do{ b = buf[i++]; len += (b & 127) * mul; mul *= 128; }while(b & 128);
+    if(type === 3){
+      var tl = (buf[i] << 8) | buf[i + 1]; i += 2;
+      var topic = new TextDecoder().decode(buf.subarray(i, i + tl)); i += tl;
+      var payload = new TextDecoder().decode(buf.subarray(i, i + len));
+      return {type: 3, topic: topic, payload: payload};
+    }
+    return {type: type};
+  }
+
+  function mqStatus(txt, ok){
+    syncState.msg = txt;
+    if(ok !== undefined) syncState.ok = ok;
+    var dot = document.getElementById('syncDot');
+    if(dot){
+      dot.textContent = ok ? '已连接' : '未连接';
+      dot.style.color = ok ? 'var(--ok)' : 'var(--mut)';
+    }
+    var box = document.getElementById('syncMsg');
+    if(box) box.textContent = syncState.msg;
+    paintOnline();
+  }
+  function peerList(){
+    var now = Date.now(), out = [];
+    for(var k in syncState.peers){
+      var p = syncState.peers[k];
+      if(now - ((p && p.ts) || 0) < 12000) out.push({n:(p && p.n) || k, c:(p && p.c) || '', t:(p && p.t) || ''});
+    }
+    out.sort(function(a, b){ return String(a.n).localeCompare(String(b.n), 'zh'); });
+    return out;
+  }
+  function peerCount(){ return peerList().length; }
+  function paintOnline(){
+    var box = document.getElementById('syOnline');
+    if(box) box.textContent = '在线：' + peerCount();
+    if(window.__paintRosterOnline) window.__paintRosterOnline();
+    var chip = document.getElementById('netChip');
+    if(chip) chip.textContent = mq.ready ? ('在线 ' + peerCount()) : '连接中…';
+  }
+
+  function mqClose(){
+    mq.ready = false;
+    if(mq.ping){ clearInterval(mq.ping); mq.ping = null; }
+    if(mq.ws){ try{ mq.ws.close(); }catch(e){} mq.ws = null; }
+  }
+  function mqStart(){
+    var cfg = syncCfg();
+    if(!cfg.on){ mqStatus('已关闭', false); return; }
+    mqClose();
+    mqStatus('连接中…', false);
+    var ws;
+    try{ ws = new WebSocket(cfg.server, 'mqtt'); }catch(e){ mqStatus('连接失败：' + e.message, false); mqRetry(); return; }
+    ws.binaryType = 'arraybuffer';
+    mq.ws = ws;
+    ws.onopen = function(){
+      ws.send(mqConnect('wv_' + Math.random().toString(36).slice(2, 10)));
+    };
+    ws.onmessage = function(ev){
+      var pkt = mqParse(new Uint8Array(ev.data));
+      if(pkt.type === 2){
+        mq.ready = true; mq.retry = 0;
+        mqStatus('已连接', true);
+        ws.send(mqSubscribe(roomKey(syncCfg()) + 's'));
+        ws.send(mqSubscribe(roomKey(syncCfg()) + 'p'));
+        ws.send(mqSubscribe(roomKey(syncCfg()) + 'q'));
+        ws.send(mqSubscribe(roomKey(syncCfg()) + 'c'));
+        mqHello();
+        mqSend(roomKey(syncCfg()) + 'q', {from: myName(), cid: SELF_ID, ts: Date.now()}, false);
+        if(mq.ping) clearInterval(mq.ping);
+        mq.ping = setInterval(function(){ if(ws.readyState === 1) ws.send(new Uint8Array([0xC0, 0])); }, 45000);
+        return;
+      }
+      if(pkt.type === 3) onMqMessage(pkt.topic, pkt.payload);
+    };
+    ws.onclose = function(){
+      if(mq.ws !== ws) return;
+      mq.ready = false; mqStatus('连接断开', false); mqRetry();
+    };
+    ws.onerror = function(){ mqStatus('连接出错', false); };
+  }
+  function mqRetry(){
+    mq.retry = Math.min(mq.retry + 1, 6);
+    if(mq.timer) clearTimeout(mq.timer);
+    mq.timer = setTimeout(function(){ if(syncCfg().on) mqStart(); }, mq.retry * 2000);
+  }
+  function mqSend(topic, obj, retain){
+    if(!mq.ws || mq.ws.readyState !== 1) return false;
+    mq.ws.send(mqPublish(topic, JSON.stringify(obj), retain));
+    return true;
+  }
+  function whoAmI(){
+    var cname = '';
+    try{ if(window.__authAPI && window.__curName) cname = window.__curName() || ''; }catch(e){}
+    return cname;
+  }
+  function mqHello(){
+    var cfg = syncCfg();
+    mqSend(roomKey(cfg) + 'p', {n: myName(), c: whoAmI(), t: (document.body.dataset.tab || ''), cid: SELF_ID, ts: Date.now()}, false);
+  }
+
+  function onMqMessage(topic, text){
+    var base = roomKey(syncCfg());
+    if(topic === base + 'q'){
+      var qq = null; try{ qq = JSON.parse(text); }catch(e){}
+      if(qq && qq.cid === SELF_ID) return;
+      var now = Date.now();
+      if(syncState.lastAnswer && now - syncState.lastAnswer < 800) return;
+      syncState.lastAnswer = now;
+      if(!localStorage.getItem('chartool')) return;
+      mqPublishState(false);
+      return;
+    }
+    if(topic === base + 'p'){
+      var p = null; try{ p = JSON.parse(text); }catch(e){}
+      if(p && p.n){ syncState.peers[p.cid || p.n] = {n: p.n, ts: p.ts || Date.now(), c: p.c || '', t: p.t || ''}; mqStatus(syncState.msg, syncState.ok); }
+      return;
+    }
+    if(topic === base + 'c'){
+      var cp = null; try{ cp = JSON.parse(text); }catch(e){ return; }
+      if(!cp || !cp.cbt) return;
+      if(cp.cid === SELF_ID || (!cp.cid && cp.from === myName())) return;
+      try{ localStorage.setItem('wvcombat', JSON.stringify(cp.cbt)); }catch(e){}
+      if(window.__cbtRemote) window.__cbtRemote(cp.cbt);
+      return;
+    }
+    var data = null;
+    try{ data = JSON.parse(text); }catch(e){ return; }
+    if(!data || !data.snap) return;
+    var snap = data.snap;
+    var tag = Number(localStorage.getItem('wt_snap_tag') || 0);
+    if(Number(snap.t) && Number(snap.t) === tag) return;
+    if(data.cid === SELF_ID || (!data.cid && data.from === myName())) return;
+    if(!canApplyNow()){ syncState.pending = snap; mqStatus('有更新，等这次输入结束再载入', syncState.ok); return; }
+    applySnap(snap, snap.t, 'full');
+    syncState.lastOk = '刚刚同步';
+    mqStatus('已载入他人改动', true);
+    location.reload();
+  }
+  function canApplyNow(){
+    var a = document.activeElement;
+    if(!a) return true;
+    return !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+  }
+
+  function localRaw(){
+    return (localStorage.getItem('chartool') || '') + '\u0001' + (localStorage.getItem('maptree') || '') + '\u0001' + (localStorage.getItem('talenttree') || '');
+  }
+  function hashStr(s){
+    var hh = 2166136261;
+    for(var i = 0; i < s.length; i++){ hh ^= s.charCodeAt(i); hh = Math.imul(hh, 16777619); }
+    return (hh >>> 0).toString(16);
+  }
+  function snapFromLocal(){
+    var o = {v:1, t:Date.now(), char:null, map:null, talent:null, combat:null};
+    try{ o.char = JSON.parse(localStorage.getItem('chartool') || 'null'); }catch(e){}
+    try{ o.map = JSON.parse(localStorage.getItem('maptree') || 'null'); }catch(e){}
+    try{ o.talent = JSON.parse(localStorage.getItem('talenttree') || 'null'); }catch(e){}
+    try{ o.combat = JSON.parse(localStorage.getItem('wvcombat') || 'null'); }catch(e){}
+    return o;
+  }
+  function stampOfLocal(){
+    return parseInt(hashStr(localRaw()), 16);
+  }
+  function mqPublishState(manual){
+    var cfg = syncCfg();
+    var snap = snapFromLocal();
+    snap.t = stampOfLocal();
+    try{ localStorage.setItem('wt_snap_tag', String(snap.t)); }catch(e){}
+    var ok = mqSend(roomKey(cfg) + 's', {snap: snap, from: myName(), cid: SELF_ID}, false);
+    if(!ok){ if(manual) mqStatus('发送失败', false); return false; }
+    lastSig = hashStr(localRaw());
+    syncState.lastOk = '刚刚同步';
+    mqStatus(manual ? '已同步' : '已同步改动', true);
+    return true;
+  }
+  function mqPush(manual){
+    var cfg = syncCfg();
+    if(!cfg.on){ if(manual) mqStatus('已关闭', false); return false; }
+    if(!mq.ready){ if(manual) mqStatus('还没连上服务器', false); return false; }
+    return mqPublishState(manual);
+  }
+  function bootSync(){
+    var cfg = syncCfg();
+    lastSig = hashStr(localRaw());
+    mqStatus('准备连接…', false);
+    if(cfg.on) mqStart();
+    setInterval(function(){
+      var c = syncCfg();
+      if(!c.on || !mq.ready) return;
+      mqHello();
+      paintOnline();
+    }, 3000);
+    setInterval(function(){
+      var c = syncCfg();
+      if(!c.on || !mq.ready || pushPending) return;
+      if(window.__dataDirty === lastDirty) return;
+      lastDirty = window.__dataDirty;
+      if(hashStr(localRaw()) === lastSig) return;
+      pushPending = true;
+      if(pushTimer) clearTimeout(pushTimer);
+      pushTimer = setTimeout(function(){
+        var ok = mqPush(false);
+        pushPending = false;
+        if(!ok) lastSig = null;
+      }, 100);
+    }, 250);
+    document.addEventListener('focusout', function(){
+      if(syncState.pending && canApplyNow()){
+        var s = syncState.pending; syncState.pending = null;
+        applySnap(s, s.t, 'full'); location.reload();
+      }
+    }, true);
+    window.addEventListener('beforeunload', function(){
+      var c = syncCfg();
+      if(mq.ws && mq.ws.readyState === 1){
+        try{ mq.ws.send(mqPublish(roomKey(c) + 'p', JSON.stringify({n: myName(), ts: 0}), false)); }catch(e){}
+      }
+    });
+  }
+
+  window.__net = {
+    ready: function(){ return mq.ready; },
+    me: myName,
+    peers: peerList,
+    sendCombat: function(obj){
+      var cfg = syncCfg();
+      return mqSend(roomKey(cfg) + 'c', {cbt: obj, from: myName(), cid: SELF_ID, ts: Date.now()}, false);
+    },
+    send: function(obj){ mqHello(); return true; }
+  };
+  window.__onlineHtml = function(){
+    var list = peerList();
+    if(!list.length) return '<div class="hint">' + (mq.ready ? '目前只有你在线上' : '正在连接…') + '</div>';
+    return '<div class="online-list">' + list.map(function(p){
+      return '<div class="online-row"><span class="online-dot"></span><b>' + p.n + '</b>' +
+        '<span class="online-c">' + (p.c || '未选角色') + '</span>' +
+        '<span class="online-t">' + ({char:'角色',spells:'魔法',specs:'专长',races:'种族',tree:'天赋',map:'地图',fight:'战斗'}[p.t] || '') + '</span></div>';
+    }).join('') + '</div>';
+  };
+  window.__paintRosterOnline = function(){
+    var box = document.getElementById('rosterOnline');
+    if(box) box.innerHTML = window.__onlineHtml();
+  };
+
+  function sharePanel(){
+    var old = document.getElementById('shmask'); if(old) old.remove();
+    var cfg = syncCfg();
+    var m = document.createElement('div'); m.id = 'shmask';
+    m.innerHTML = '<div id="shbox"><div class="rowline"><h3 style="flex:1">多人房间</h3><button id="shClose">关闭</button></div>' +
+      '<div class="shhint">所有人连到同一个房间号，谁改了数据会立刻推给房间里的其他人，打开页面也会立刻拿到当前数据。房间号相同就能互相看到，换个房间号就互不影响。</div>' +
+      '<div class="shhint" id="syncDot">未连接</div>' +
+      '<div class="rowline"><label style="flex:0 0 auto">房间号</label><input id="syRoom" style="flex:1" value="' + cfg.room + '"></div>' +
+      '<div class="rowline"><label style="flex:0 0 auto">昵称</label><input id="syName" style="flex:1" value="' + myName() + '"></div>' +
+      '<div class="rowline"><label style="flex:0 0 auto"><input type="checkbox" id="syOn"' + (cfg.on ? ' checked' : '') + ' style="width:auto;margin-right:6px">自动连接</label></div>' +
+      '<div class="rowline"><button id="sySave">保存并连接</button><button id="syPush">立即同步一次</button></div>' +
+      '<div class="shhint" id="syOnline">在线：0</div>' +
+      '<div class="shhint" id="syncMsg"></div></div>';
+    document.body.appendChild(m);
+    m.onclick = function(e){ if(e.target === m) m.remove(); };
+    el('shClose').onclick = function(){ m.remove(); };
+    el('sySave').onclick = function(){
+      var o = syncCfg();
+      o.room = (el('syRoom').value || '').trim() || 'default';
+      o.name = (el('syName').value || '').trim() || myName();
+      o.on = !!el('syOn').checked;
+      saveSync(o);
+      mqStart();
+    };
+    el('syPush').onclick = function(){ mqPush(true); };
+    mqStatus(syncState.msg, syncState.ok);
+  }
+
   migrateAdmin();
   var ses = null;
   try{ ses = localStorage.getItem(K_SES); }catch(e){}
@@ -4795,8 +5470,842 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }
   }
   snapshot('打开页面');
+  bootSync();
+  pullHashLink().then(function(done){
+    if(!done && !syncCfg().on) return pullCloud(false);
+  }).catch(function(){ if(!syncCfg().on) pullCloud(false); });
 })();
 </script>
 
+<style id="summon-style">
+.scards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.scard{background:#242a34;border:1px solid var(--line);border-radius:12px;padding:12px}
+.scard .nm{font-weight:700;font-size:14px;margin-bottom:6px;color:var(--ink)}
+.scard .sub{font-size:12px;color:var(--mut);line-height:1.7}
+.scard .rowline{margin-top:10px}
+.secgrp{font-size:12px;color:#9aa4b4;margin:12px 0 6px;border-left:3px solid var(--pri);padding-left:8px;letter-spacing:.4px}
+</style>
+<style id="mobile-style">
+/* ===== 移动端适配 ===== */
+@media (max-width: 860px){
+  #bar{gap:6px;padding:8px 10px;row-gap:6px}
+  #bar .switch{width:100%;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  #bar .switch::-webkit-scrollbar{display:none}
+  #bar .switch button{flex:0 0 auto;padding:6px 12px;font-size:12px;white-space:nowrap}
+  #bar .sep,#bar .spacer{display:none}
+  #bar button{font-size:12px;padding:5px 9px}
+  #bar #tools{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+  #bar #acct{font-size:11px}
+  #bar #back{order:-1}
+  #paneRoster .rbar{padding:8px 10px;gap:6px}
+  #paneRoster .rbar input{width:100%!important}
+  .rcard{width:100%}
+  #paneProfile{padding:10px}
+  .ppane{flex-direction:column;gap:10px;height:auto}
+  .pnav{width:100%;flex:none;flex-direction:row;overflow-x:auto;overflow-y:hidden;position:static;gap:6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .pnav::-webkit-scrollbar{display:none}
+  .pnavbtn{flex:0 0 auto;white-space:nowrap;padding:6px 12px;font-size:12px;text-align:center}
+  .pcontent{width:100%}
+  .grid,.grid3{grid-template-columns:1fr}
+  .grid4,.grid5{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .card{padding:12px 12px;border-radius:10px}
+  .scards{grid-template-columns:1fr}
+  .attrpool{flex-wrap:wrap;gap:6px}
+  .attrpool input{width:64px!important}
+  .attrpool .ap-meta{margin-left:0;width:100%}
+  .attrrow{grid-template-columns:minmax(92px,1fr) 48px 34px 48px;gap:5px;padding:6px 8px;align-items:start}
+  .attrrow>span:first-child{font-size:13px;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
+  .attrrow .fx{display:block;margin-left:0;font-size:10px;line-height:1.35;word-break:break-word;color:#8d98a9}
+  .attrrow input{padding:3px 4px;font-size:12px}
+  .attrrow b{font-size:12px;padding-top:1px}
+  .attrrow.head{align-items:center;padding:0 8px}
+  .attrrow.head .fx{display:none}
+  #subtabs{padding:6px 8px;gap:5px}
+  .split{flex-direction:column}
+  #list{width:100%;min-width:0;max-height:40vh;border-right:0;border-bottom:1px solid var(--line)}
+  #detail{padding:12px}
+  .lbar{padding:6px 8px!important}
+  .lbar select.fsel{min-width:88px}
+  #paneTree #tt-bar,#paneMap #mp-bar{padding:8px 10px;gap:6px}
+  #paneTree #tt-bar h1{font-size:14px}
+  #paneTree #tt-wrap{padding:16px}
+  #paneMap #mp-main,#paneMap #mp-facMain{flex-direction:column}
+  #paneMap #mp-tree,#paneMap #mp-facList{width:100%;min-width:0;max-height:38vh;border-right:0;border-bottom:1px solid var(--line)}
+  #paneMap #mp-detail,#paneMap #mp-facDetail{padding:12px}
+  #paneMap .rgrid{grid-template-columns:1fr}
+  .authbox{width:min(92vw,360px);padding:18px 16px 14px}
+  #bakbox{width:92vw;padding:14px}
+  #bakbox .bkrow{flex-wrap:wrap;gap:6px 8px}
+  #bakbox .bkrow .t{width:auto}
+  #bakbox .bkrow .r{width:100%;flex:none;white-space:normal}
+  #bakbox .bkrow .bks{width:100%;justify-content:flex-end;margin-left:0}
+  #shbox{width:92vw;padding:14px;max-height:82vh}
+  #paneTree #tt-dlg{width:92vw;padding:14px}
+  #pick-mask .pickbox{width:min(92vw,540px)}
+  .rowline{flex-wrap:wrap}
+  .rowline>select,.rowline>input{max-width:100%;min-width:0}
+  .rowline>label{white-space:nowrap}
+  .fld>label,.fld .lbl{word-break:keep-all}
+  #statGrid .attrrow,#sumStat .attrrow{min-width:0}
+  .eqslot{flex-wrap:wrap}
+  .bagrow{flex-wrap:wrap}
+  /* 装备槽：槽位名+按钮一行，装备名单独一行 */
+  .eqrow{flex-wrap:wrap;row-gap:4px}
+  .eqrow .affname{flex:0 0 auto!important;min-width:0;font-size:13px}
+  .eqrow .slotval{flex:1 1 100%;order:3;white-space:normal;font-size:12px;line-height:1.4}
+  .eqrow button{padding:4px 10px;font-size:12px}
+  /* 货币收支：货币名独占一行，数值与状态在下一行 */
+  .moneyrow{flex-wrap:wrap;row-gap:6px}
+  .moneyrow>span:first-child{flex:1 1 100%!important;font-weight:600;word-break:keep-all}
+  .moneyrow>input{flex:1 1 84px!important;width:auto!important;min-width:0;max-width:46%}
+  /* 物品花费：物品名独占一行，货币与金额在下一行 */
+  .costrow{flex-wrap:wrap;row-gap:6px}
+  .costrow>span:first-child{flex:1 1 100%!important;font-size:12px;word-break:keep-all}
+  .costrow>select{flex:1 1 96px!important;width:auto!important;min-width:0}
+  .costrow>input{flex:1 1 84px!important;width:auto!important;min-width:0}
+  .moneyrow>span.hint{min-width:0}
+  #ledRows .rowline,#ledTypes .rowline{row-gap:6px}
+  #paneRoster .rbar{flex-wrap:wrap;row-gap:6px}
+  #paneRoster .rbar select{min-width:104px}
+  #paneRoster .rbar .spacer{display:none}
+  #paneRoster .rbar select{flex:1 1 96px}
+  #paneRoster .rbar .lbl{font-size:12px;color:var(--mut)}
+  #paneRoster .rbar #newChar{margin-left:0!important}
+}
+@media (max-width: 420px){
+  #bar .switch button{padding:6px 9px;font-size:11px}
+  .attrrow{grid-template-columns:minmax(80px,1fr) 44px 30px 44px;gap:4px;padding:5px 7px}
+  .attrrow>span:first-child{font-size:12px}
+  .attrrow .fx{font-size:9.5px}
+  .attrrow b{font-size:12px}
+  .rowline{gap:6px}
+  #paneRoster .rbar select{min-width:96px}
+}
+</style>
+<style id="fight-style">
+/* ===== 战斗工具 ===== */
+#paneFight{--bg:#1b1f27;--card:#242a34;--line:#3a424f;--ink:#e9ebf0;--mut:#aab4c3;--pri:#5b8def;--pri-d:#3f6fd8;--warn:#f87171;--ok:#4ade80;background:#1b1f27;color:#e9ebf0}
+#paneFight .fb{display:flex;flex-direction:column;height:100%;min-height:0}
+#paneFight .fb-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:#242a34;border-bottom:1px solid #3a424f}
+#paneFight .fb-title{font-size:15px;color:#e9ebf0}
+#paneFight .fb-state{font-size:12px;color:#9fd0ff;background:#22303f;border:1px solid #34506b;border-radius:999px;padding:2px 9px}
+#paneFight .fb-sub{font-size:11px;color:#aab4c3}
+#paneFight .fb-sp{flex:1}
+#paneFight button{font:inherit;font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid #3a424f;background:#242a34;color:#e9ebf0;cursor:pointer}
+#paneFight button:hover{background:#2f3744}
+#paneFight button.primary{background:#5b8def;border-color:#5b8def;color:#fff}
+#paneFight button.primary:hover{background:#3f6fd8}
+#paneFight button:disabled{opacity:.45;cursor:not-allowed}
+#paneFight button.dbtn{color:#f87171;border-color:#5b3030}
+#paneFight input,#paneFight select{font:inherit;font-size:12px;padding:4px 7px;border:1px solid #3a424f;border-radius:7px;background:#242a34;color:#e9ebf0}
+#paneFight .fb-num{font-size:11px;color:#aab4c3;display:flex;align-items:center;gap:4px}
+#paneFight .fb-num input{width:64px}
+#paneFight .fb-body{flex:1;min-height:0;display:grid;grid-template-columns:252px minmax(0,1fr) 340px;gap:10px;padding:10px;overflow:auto}
+#paneFight .fb-col{min-width:0}
+#paneFight .fb-card{background:#242a34;border:1px solid #3a424f;border-radius:10px;padding:10px;margin-bottom:10px}
+#paneFight .fb-ct{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:13px;font-weight:700;color:#c3cad6;margin-bottom:8px}
+#paneFight .fb-empty{font-size:11px;color:#8b95a5;line-height:1.7}
+#paneFight .fb-irow{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:5px 6px;border:1px solid transparent;border-radius:8px;cursor:pointer;font-size:12px}
+#paneFight .fb-irow:hover{background:#2c3340}
+#paneFight .fb-irow.sel{border-color:#5b8def;background:#28313f}
+#paneFight .fb-irow.on{background:#22303f;box-shadow:inset 3px 0 0 #5b8def}
+#paneFight .fb-rank{width:16px;color:#8b95a5;flex:none}
+#paneFight .fb-dot{width:8px;height:8px;border-radius:50%;flex:none}
+#paneFight .fb-nm{flex:1;min-width:56px;display:flex;align-items:center;gap:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#paneFight .fb-nm em{font-style:normal;font-size:10px;color:#9fd0ff;border:1px solid #34506b;border-radius:5px;padding:0 4px}
+#paneFight .fb-nm em.mid{color:#f0c674;border-color:#6b5630}
+#paneFight .fb-init{font-weight:700;color:#9fd0ff}
+#paneFight .fb-hpl,#paneFight .fb-apl{font-size:11px;color:#aab4c3}
+#paneFight .fb-now{font-size:10px;color:#0d1b12;background:#4ade80;border-radius:5px;padding:0 5px;font-weight:700}
+#paneFight .fb-vitals{display:flex;flex-wrap:wrap;gap:8px;font-size:10.5px;padding:0 0 3px 29px}
+#paneFight .fb-vitals .v-hp{color:#4ade80}
+#paneFight .fb-vitals .v-mp{color:#6fa8ff}
+#paneFight .fb-vitals .v-ap{color:#f0c674}
+#paneFight .fb-hp{height:3px;background:#1b1f27;border-radius:2px;margin:0 0 5px 29px;overflow:hidden}
+#paneFight .fb-hp i{display:block;height:100%;background:#4ade80}
+#paneFight .fb-crow{display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0}
+#paneFight .fb-crow .fb-cn{flex:1}
+#paneFight .fb-log{font-size:11px;line-height:1.75;color:#aab4c3;max-height:210px;overflow:auto}
+#paneFight .fb-grid{display:grid;gap:2px;width:100%;max-width:820px;background:#1b1f27}
+#paneFight .fb-cell{aspect-ratio:1/1;background:#232a35;border:1px solid #2f3744;border-radius:3px;display:flex;align-items:center;justify-content:center;cursor:pointer;min-width:0}
+#paneFight .fb-cell.has{background:#26303d}
+#paneFight .fb-cell:hover{border-color:#5b8def}
+#paneFight .fb-tok{width:82%;height:82%;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700;border:2px solid transparent}
+#paneFight .fb-tok.sel{border-color:#fff}
+#paneFight .fb-tok.act{box-shadow:0 0 0 3px rgba(74,222,128,.55)}
+#paneFight .fb-rule{font-size:11px;color:#8b95a5;line-height:1.7;margin-top:6px}
+#paneFight .fb-tb{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:8px}
+#paneFight .fb-tb th{text-align:left;font-weight:600;color:#8b95a5;font-size:11px;padding:3px 4px;border-bottom:1px solid #3a424f}
+#paneFight .fb-tb td{padding:3px 4px;border-bottom:1px solid #2b323d}
+#paneFight .fb-tb td.fx{font-size:10px;color:#8b95a5}
+#paneFight .fb-tb .v-hp{color:#4ade80}
+#paneFight .fb-tb .v-mp{color:#6fa8ff}
+#paneFight .fb-tb .v-ap{color:#f0c674}
+#paneFight .fb-acts{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:6px 0}
+#paneFight .fb-act{display:flex;justify-content:space-between;gap:6px;font-size:11px;background:#2c3340;border:1px solid #3a424f;border-radius:6px;padding:3px 6px}
+#paneFight .fb-act b{color:#9fd0ff;white-space:nowrap}
+#paneFight .fb-act.no{opacity:.45;text-decoration:line-through}
+#paneFight .fb-ablist{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+#paneFight .fb-ab{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11px;background:#2c3340;border:1px solid #3a424f;border-radius:7px;padding:4px 7px}
+#paneFight .fb-ab.no{opacity:.55}
+#paneFight .fb-abn{flex:1 1 120px;font-weight:600;color:#e9ebf0;display:flex;gap:5px;align-items:baseline}
+#paneFight .fb-abn em{font-style:normal;font-size:10px;color:#8b95a5}
+#paneFight .fb-abm{flex:1 1 150px;color:#aab4c3;font-size:10.5px}
+#paneFight .fb-on{font-size:10px;color:#4ade80}
+#paneFight .fb-chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px}
+#paneFight .fb-chip{font-size:11px;background:#3a2f22;border:1px solid #6b5630;color:#f0c674;border-radius:999px;padding:2px 8px}
+#paneFight .fb-chip i{font-style:normal;margin-left:5px;cursor:pointer;color:#f87171}
+#paneFight .fb-mini{font-size:11px;padding:3px 8px}
+#paneFight .fb-meta{font-size:11px;color:#aab4c3;margin-bottom:6px}
+#paneFight .fb-att{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#paneFight .fb-att label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#8b95a5}
+#paneFight .fb-att input,#paneFight .fb-att select{width:100%}
+#paneFight .fb-att button{grid-column:1/-1}
+#paneFight .fb-edit{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
+#paneFight .fb-edit label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#8b95a5}
+@media (max-width:1100px){
+  #paneFight .fb-body{grid-template-columns:220px minmax(0,1fr)}
+  #paneFight .fb-col3{grid-column:1/-1}
+  #paneFight .fb-att{grid-template-columns:1fr 1fr 1fr}
+}
+@media (max-width:860px){
+  #paneFight .fb-bar{padding:8px 10px;gap:6px}
+  #paneFight .fb-body{display:flex;flex-direction:column;overflow:auto;padding:8px}
+  #paneFight .fb-col{width:100%}
+  #paneFight .fb-grid{max-width:100%}
+  #paneFight .fb-tok{font-size:10px}
+  #paneFight .fb-att{grid-template-columns:1fr 1fr}
+  #paneFight .fb-acts{grid-template-columns:1fr}
+}
+/* 选人界面：在线状态 */
+.onlinecard{background:#242a34;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 14px}
+.onlinecard h3{font-size:13px;color:#b9c1cd;margin-bottom:8px}
+.online-list{display:flex;flex-direction:column;gap:4px}
+.online-row{display:flex;align-items:center;gap:8px;font-size:12px;color:#cdd6e2}
+.online-dot{width:7px;height:7px;border-radius:50%;background:#4ade80;flex:none}
+.online-row b{font-weight:600}
+.online-c{color:#9fd0ff}
+.online-t{color:#8b95a5;font-size:11px}
+
+</style>
+<script id="fight-module">
+/* ===================== 战斗工具 ===================== */
+(function(){
+  'use strict';
+  var K = 'wvcombat';
+  var C = null, selId = '', curTab = '';
+  function uid2(){ return 'u' + Math.random().toString(36).slice(2, 9); }
+  function isAdmin(){ return !!(window.__perm && window.__perm.admin && window.__perm.admin()); }
+
+  function blank(){
+    return {v:1, started:false, round:0, activeId:'', cellMeters:1.5, gw:12, gh:9,
+      camps:[{id:'k1', name:'蓝方', color:'#5b8def'}, {id:'k2', name:'红方', color:'#f87171'}],
+      units:[], log:[]};
+  }
+  function norm(o){
+    var b = blank();
+    if(!o || typeof o !== 'object') return b;
+    var r = {};
+    for(var k in b) r[k] = (o[k] === undefined ? b[k] : o[k]);
+    if(!Array.isArray(r.camps) || r.camps.length < 2) r.camps = b.camps;
+    r.camps = r.camps.filter(function(c){ return c && c.id && c.name; }).map(function(c, i){
+      return {id:c.id, name:String(c.name), color:c.color || (i ? '#f87171' : '#5b8def')};
+    });
+    if(!Array.isArray(r.units)) r.units = [];
+    r.units = r.units.filter(function(u){ return u && u.id; }).map(function(u){
+      return {
+        id:u.id, name:String(u.name || '未命名'), camp:u.camp || r.camps[0].id,
+        charId:u.charId || '', kind:u.kind || 'char', owner:u.owner || '',
+        hp:Number(u.hp) || 0, hpMax:Number(u.hpMax) || 1,
+        mp:Number(u.mp) || 0, mpMax:Number(u.mpMax) || 1,
+        ap:Number(u.ap) || 0, apMax:Number(u.apMax) || 3,
+        init:Number(u.init) || 0, mid:!!u.mid, joined:Number(u.joined) || 0,
+        cds:(u.cds && typeof u.cds === 'object') ? u.cds : {},
+        st:Array.isArray(u.st) ? u.st.filter(function(s){ return s && s.name; }) : [],
+        px:Number(u.px) || 0, py:Number(u.py) || 0, block:Number(u.block) || 0
+      };
+    });
+    if(!Array.isArray(r.log)) r.log = [];
+    r.cellMeters = Number(r.cellMeters) || 1.5;
+    r.gw = Math.max(4, Math.min(30, Number(r.gw) || 12));
+    r.gh = Math.max(4, Math.min(30, Number(r.gh) || 9));
+    if(r.activeId && !r.units.some(function(u){ return u.id === r.activeId; })) r.activeId = '';
+    return r;
+  }
+  function loadCbt(){
+    var o = null;
+    try{ o = JSON.parse(localStorage.getItem(K) || 'null'); }catch(e){ o = null; }
+    return norm(o);
+  }
+  function persist(){ try{ localStorage.setItem(K, JSON.stringify(C)); }catch(e){} }
+  var pubTimer = null, lastPub = 0;
+  function sendNow(){
+    try{ if(window.__net && window.__net.sendCombat) window.__net.sendCombat(C); }catch(e){}
+  }
+  function publish(){
+    persist();
+    var now = Date.now();
+    if(now - lastPub < 40){
+      if(!pubTimer) pubTimer = setTimeout(function(){ pubTimer = null; lastPub = Date.now(); sendNow(); }, 40);
+      return;
+    }
+    lastPub = now;
+    sendNow();
+  }
+  function commit(){ publish(); render(); }
+
+  /* ---------- 数值 ---------- */
+  function statsOf(src){
+    var F = (typeof finals === 'function') ? finals(src) : {zhuo:+src.zhuo||0, bao:+src.bao||0, xie:+src.xie||0, fan:+src.fan||0, jing:+src.jing||0, xing:+src.xing||0};
+    var z = F.zhuo, b = F.bao, x = F.xie, f = F.fan, j = F.jing, k = F.xing;
+    var xb = Number(src.xie) || 0;
+    var xExtra = Math.max(0, x - xb);
+    return {
+      F:F, z:z, b:b, x:x, f:f, j:j, k:k,
+      hpMax: Math.round(z * 6),
+      mpMax: Math.round(z * 3 + j * 3),
+      apMax: 3 + Math.floor(xb / 15) + Math.floor(xExtra / 25),
+      dmg: Math.round(b + j),
+      def: Math.round((f + z + x) / 2 * 100) / 100,
+      judge: Math.floor(k / 3)
+    };
+  }
+  function srcOf(u){
+    if(!u) return null;
+    if(u.kind === 'summon'){
+      for(var i = 0; i < S.chars.length; i++){
+        var ss = S.chars[i].summons || [];
+        for(var j = 0; j < ss.length; j++) if(ss[j].id === u.charId) return {obj:ss[j], kind:'summon'};
+      }
+      return null;
+    }
+    for(var a = 0; a < S.chars.length; a++) if(S.chars[a].id === u.charId) return {obj:S.chars[a], kind:'char'};
+    return null;
+  }
+  function unitById(id){ for(var i = 0; i < C.units.length; i++) if(C.units[i].id === id) return C.units[i]; return null; }
+  function myChar(){ return (typeof cur === 'function') ? cur() : null; }
+  function myUnit(){
+    var c = myChar(); if(!c) return null;
+    for(var i = 0; i < C.units.length; i++) if(C.units[i].charId === c.id && C.units[i].kind === 'char') return C.units[i];
+    return null;
+  }
+  function campOf(id){ for(var i = 0; i < C.units.length; i++) if(C.units[i].id === id) return C.units[i].camp; return ''; }
+  function campName(id){ for(var i = 0; i < C.camps.length; i++) if(C.camps[i].id === id) return C.camps[i].name; return '？'; }
+  function campColor(id){ for(var i = 0; i < C.camps.length; i++) if(C.camps[i].id === id) return C.camps[i].color; return '#888'; }
+  function sameSide(u){
+    var me = myUnit(); if(!u) return false;
+    if(isAdmin()) return true;
+    if(!me) return false;
+    return !!u.camp && u.camp === me.camp;
+  }
+  function canControl(u){
+    if(!u) return false;
+    if(isAdmin()) return true;
+    var me = myUnit();
+    return !!(me && me.id === u.id);
+  }
+  function order(){
+    return C.units.slice().sort(function(a, b){
+      return (b.init - a.init) || (a.joined - b.joined) || String(a.name).localeCompare(String(b.name), 'zh');
+    });
+  }
+  function freeCell(campId){
+    var used = {};
+    C.units.forEach(function(u){ used[u.px + ',' + u.py] = 1; });
+    var ci = 0;
+    for(var q = 0; q < C.camps.length; q++) if(C.camps[q].id === campId) ci = q;
+    var leftSide = (ci % 2 === 0);
+    for(var y = 0; y < C.gh; y++){
+      for(var step = 0; step < C.gw; step++){
+        var x = leftSide ? step : C.gw - 1 - step;
+        if(!used[x + ',' + y]) return {px:x, py:y};
+      }
+    }
+    return {px:0, py:0};
+  }
+
+  /* ---------- 单位增删 ---------- */
+  function addChar(c, campId){
+    if(!c) return null;
+    var has = C.units.filter(function(u){ return u.charId === c.id && u.kind === 'char'; })[0];
+    if(has) return has;
+    var s = statsOf(c);
+    var p = freeCell(campId || C.camps[0].id);
+    var u = {id:uid2(), name:c.name || '未命名', camp:campId || C.camps[0].id, charId:c.id, kind:'char',
+      owner:(function(){ try{ return localStorage.getItem('wt_session') || ''; }catch(e){ return ''; } })(),
+      hp:s.hpMax, hpMax:s.hpMax, mp:s.mpMax, mpMax:s.mpMax,
+      ap:C.started ? 0 : s.apMax, apMax:s.apMax,
+      init:Math.round(s.b), mid:!!C.started, joined:C.units.length, cds:{}, st:[], px:p.px, py:p.py,
+      block:Math.round(s.z * 3)};
+    C.units.push(u);
+    log((C.started ? '中途加入：' : '加入战斗：') + u.name + (C.started ? '（当回合 AP 为 0）' : ''));
+    return u;
+  }
+  function log(txt){
+    C.log.unshift({t:Date.now(), txt:txt});
+    if(C.log.length > 80) C.log.length = 80;
+  }
+
+  /* ---------- 战斗流程 ---------- */
+  function startBattle(){
+    if(C.started) return;
+    if(!C.units.length){ toast('先加入至少一个单位'); return; }
+    C.started = true; C.round = 1;
+    C.units.forEach(function(u){
+      var src = srcOf(u); if(!src) return;
+      var s = statsOf(src.obj);
+      u.apMax = s.apMax; u.ap = s.apMax;
+      u.hpMax = s.hpMax; u.mpMax = s.mpMax;
+      if(u.hp > u.hpMax) u.hp = u.hpMax;
+      if(u.mp > u.mpMax) u.mp = u.mpMax;
+      if(!u.init) u.init = Math.round(s.b);
+      u.mid = false; u.joined = C.units.indexOf(u);
+    });
+    var o = order();
+    C.activeId = o.length ? o[0].id : '';
+    log('战斗开始：第 1 回合，先攻第一 ' + (o.length ? o[0].name : '—'));
+    commit();
+  }
+  function nextTurn(){
+    var o = order(); if(!o.length) return;
+    var i = -1;
+    for(var k = 0; k < o.length; k++) if(o[k].id === C.activeId) i = k;
+    i++;
+    if(i >= o.length){ i = 0; C.round++; C.units.forEach(function(u){ u.ap = u.apMax; }); log('第 ' + C.round + ' 回合开始，全体 AP 重置'); }
+    C.activeId = o[i].id;
+    var u = o[i];
+    if(!C.started) C.started = true;
+    log('轮到 ' + u.name + ' 行动');
+    commit();
+  }
+  function resetBattle(){
+    if(!confirm('清空当前战斗？阵营保留，所有单位移除。')) return;
+    C = blank(); persist(); render();
+  }
+
+  /* ---------- 骰子 ---------- */
+  function D(n){ n = Math.max(1, Math.round(n)); return 1 + Math.floor(Math.random() * n); }
+  function rollAttack(att, def, mode, counter, weapon, extra){
+    var a = srcOf(att), d = srcOf(def);
+    if(!a || !d) return;
+    var A = statsOf(a.obj), B = statsOf(d.obj);
+    var atk, atkTxt;
+    if(mode === 'ranged'){ atk = A.x + D(A.x) + D(A.x); atkTxt = '协调对抗 ' + A.x + '+2D' + A.x + ' = ' + atk; }
+    else { atk = A.z + D(A.z) + D(A.b); atkTxt = '力量对抗 ' + A.z + '+1D' + A.z + '+1D' + A.b + ' = ' + atk; }
+    var dfn = 0, dfnTxt = '不应对';
+    if(counter === 'dodge'){
+      dfn = D(B.f) + D(B.f) + D(B.b);
+      dfnTxt = '闪避 2D' + B.f + '+1D' + B.b + ' = ' + dfn;
+    } else if(counter === 'block'){
+      if(mode === 'ranged'){ dfn = B.x + D(B.x) + D(B.x); dfnTxt = '防御(远程) 协调对抗 = ' + dfn; }
+      else { dfn = B.z + D(B.z) + D(B.b); dfnTxt = '防御(近战) 力量对抗 = ' + dfn; }
+    }
+    var hit = (counter === 'none') ? true : atk > dfn;
+    var base = Math.max(0, Math.round(A.dmg));
+    var dmg = Math.round((base + (Number(weapon) || 0) + (Number(extra) || 0)));
+    var note = '';
+    if(hit){
+      var reduce = 0;
+      if(counter === 'block') reduce = Math.round(Number(def.block) || Math.round(B.z * 3));
+      var fin = Math.max(0, dmg - reduce);
+      def.hp = Math.max(0, def.hp - fin);
+      note = '命中，伤害 ' + dmg + (reduce ? ' − 格挡 ' + reduce : '') + ' → 实扣 ' + fin + '，剩余 HP ' + def.hp;
+    } else {
+      note = '未命中（' + (counter === 'dodge' ? '闪避成功' : '防御成功') + '）';
+    }
+    log(att.name + ' → ' + def.name + '：攻击 ' + atkTxt + '；对方 ' + dfnTxt + '；' + note);
+    if(C.started && att.ap >= 2) att.ap -= 2;
+    commit();
+  }
+
+  /* ---------- 渲染 ---------- */
+  function bar(u){
+    var pct = Math.max(0, Math.min(100, u.hpMax ? u.hp / u.hpMax * 100 : 0));
+    return '<div class="fb-hp"><i style="width:' + pct + '%"></i></div>';
+  }
+  function initList(){
+    var o = order(), me = myUnit();
+    var h = '<div class="fb-card"><div class="fb-ct">先攻序列<span class="fb-sub">' + (C.started ? '第 ' + C.round + ' 回合' : '未开战') + '</span></div>';
+    if(!o.length) h += '<div class="fb-empty">还没有单位。点「加入战斗」，管理员可挑选已有角色。</div>';
+    o.forEach(function(u, i){
+      var on = (u.id === C.activeId && C.started);
+      var mine = (me && me.id === u.id);
+      h += '<div class="fb-irow' + (on ? ' on' : '') + (u.id === selId ? ' sel' : '') + '" data-u="' + u.id + '">' +
+        '<span class="fb-rank">' + (i + 1) + '</span>' +
+        '<span class="fb-dot" style="background:' + campColor(u.camp) + '"></span>' +
+        '<span class="fb-nm">' + esc(u.name) + (mine ? '<em>你</em>' : '') +
+        (u.mid ? '<em class="mid">中途</em>' : '') + '</span>' +
+        '<span class="fb-init">先攻 ' + u.init + '</span>' +
+        (on ? '<span class="fb-now">行动中</span>' : '') +
+        '</div>' +
+        '<div class="fb-vitals"><span class="v-hp">HP ' + u.hp + '/' + u.hpMax + '</span>' +
+        '<span class="v-mp">MP ' + u.mp + '/' + u.mpMax + '</span>' +
+        '<span class="v-ap">AP ' + u.ap + '/' + u.apMax + '</span></div>' + bar(u);
+    });
+    h += '</div>';
+    h += '<div class="fb-card"><div class="fb-ct">阵营</div>';
+    C.camps.forEach(function(c){
+      var n = C.units.filter(function(u){ return u.camp === c.id; }).length;
+      h += '<div class="fb-crow"><span class="fb-dot" style="background:' + c.color + '"></span>' +
+        '<span class="fb-cn">' + esc(c.name) + '</span><span class="fb-sub">' + n + ' 人</span>' +
+        (isAdmin() ? '<button class="dbtn" data-delcamp="' + c.id + '">删</button>' : '') + '</div>';
+    });
+    h += '</div>';
+    return h;
+  }
+  function logHtml(){
+    return '<div class="fb-card"><div class="fb-ct">战斗记录</div><div class="fb-log">' +
+      (C.log.length ? C.log.slice(0, 18).map(function(l){ return '<div>' + esc(l.txt) + '</div>'; }).join('') : '<div class="fb-empty">暂无</div>') +
+      '</div></div>';
+  }
+  function gridHtml(){
+    var h = '<div class="fb-card fb-gridcard"><div class="fb-ct">战场网格<span class="fb-sub">1 格 = ' + C.cellMeters + ' 米 · ' + C.gw + '×' + C.gh + '</span></div>';
+    h += '<div class="fb-grid" style="grid-template-columns:repeat(' + C.gw + ',minmax(0,1fr))">';
+    for(var y = 0; y < C.gh; y++){
+      for(var x = 0; x < C.gw; x++){
+        var here = C.units.filter(function(u){ return u.px === x && u.py === y; });
+        h += '<div class="fb-cell' + (here.length ? ' has' : '') + '" data-cx="' + x + '" data-cy="' + y + '">';
+        here.forEach(function(u){
+          var sel = (u.id === selId) ? ' sel' : '';
+          var act = (u.id === C.activeId && C.started) ? ' act' : '';
+          h += '<span class="fb-tok' + sel + act + '" data-tok="' + u.id + '" title="' + esc(u.name) + '" style="background:' + campColor(u.camp) + '">' +
+            esc(String(u.name).slice(0, 1)) + '</span>';
+        });
+        h += '</div>';
+      }
+    }
+    h += '</div>';
+    h += '<div class="fb-rule">点空格把选中的单位移过去（移动消耗 1 AP，开战后生效）。</div></div>';
+    return h;
+  }
+  function statTable(src){
+    var s = statsOf(src);
+    var PN = [['zhuo','壮硕'],['bao','爆发'],['xie','协调'],['fan','反应'],['jing','精神'],['xing','幸运']];
+    var h = '<table class="fb-tb"><thead><tr><th>一级属性</th><th>基础</th><th>最终</th></tr></thead><tbody>';
+    PN.forEach(function(p){
+      h += '<tr><td>' + p[1] + '</td><td>' + (Number(src[p[0]]) || 0) + '</td><td><b>' + s.F[p[0]] + '</b></td></tr>';
+    });
+    h += '</tbody></table>';
+    h += '<table class="fb-tb"><thead><tr><th>战斗属性</th><th>当前 / 上限</th><th>公式</th></tr></thead><tbody>' +
+      '<tr><td>生命 HP</td><td><b class="v-hp">' + arguments[1].hp + ' / ' + arguments[1].hpMax + '</b></td><td class="fx">壮硕×6</td></tr>' +
+      '<tr><td>魔力 MP</td><td><b class="v-mp">' + arguments[1].mp + ' / ' + arguments[1].mpMax + '</b></td><td class="fx">壮硕×3+精神×3</td></tr>' +
+      '<tr><td>行动力 AP</td><td><b class="v-ap">' + arguments[1].ap + ' / ' + arguments[1].apMax + '</b></td><td class="fx">3+⌊基础协调/15⌋+⌊附加协调/25⌋</td></tr>' +
+      '<tr><td>基础伤害</td><td>' + s.dmg + '</td><td class="fx">爆发+精神</td></tr>' +
+      '<tr><td>基础防御</td><td>' + s.def + '</td><td class="fx">(反应+壮硕+协调)/2</td></tr>' +
+      '<tr><td>全判定加成</td><td>' + s.judge + '</td><td class="fx">⌊幸运/3⌋</td></tr>' +
+      '</tbody></table>';
+    return h;
+  }
+  function actionList(u){
+    var ap = u.ap, rows = [
+      ['主动动作（攻击 / 主要动作）', 2], ['移动（1 格距离）', 1], ['飞行（起飞/维持/落地）', 1],
+      ['瞬发动作', 1], ['援护（本回合第一次）', 1], ['援护（后续）', 2], ['强制瞬发', 3], ['对话交流', 0]
+    ];
+    var h = '<div class="fb-acts">';
+    rows.forEach(function(r){
+      var ok = ap >= r[1];
+      h += '<div class="fb-act' + (ok ? '' : ' no') + '"><span>' + r[0] + '</span><b>' + r[1] + ' AP</b></div>';
+    });
+    h += '</div><div class="fb-rule">当前 AP ' + ap + '：可做 ' + Math.floor(ap / 2) + ' 次主动动作，或 ' + ap + ' 次瞬发 / 移动。</div>';
+    return h;
+  }
+  function abilityHtml(u){
+    var src = srcOf(u); if(!src || src.kind !== 'char') return '<div class="fb-empty">召唤物无能力面板。</div>';
+    var c = src.obj;
+    var spells = (S.spells || []).filter(function(s){ return (c.spellIds || []).indexOf(s.id) >= 0; });
+    var specs = (S.specs || []).filter(function(s){ return (c.specIds || []).indexOf(s.id) >= 0; });
+    var editable = canControl(u);
+    var h = '<div class="fb-ct">魔法</div><div class="fb-ablist">';
+    if(!spells.length) h += '<div class="fb-empty">没有魔法。</div>';
+    spells.forEach(function(s){
+      var cd = Number(u.cds[s.id]) || 0;
+      var cost = 0; (s.costs || []).forEach(function(x){ if(/魔力|MP/i.test(x.k || '')) cost += Number(x.v) || 0; });
+      var enough = (cost <= 0) || (u.mp >= cost);
+      var ok = cd <= 0 && enough;
+      h += '<div class="fb-ab' + (ok ? '' : ' no') + '">' +
+        '<span class="fb-abn">' + esc(s.name || '未命名') + '<em>' + (Number(s.ring) || 0) + '环 · ' + esc((s.cats || []).join('/') || '无系') + '</em></span>' +
+        '<span class="fb-abm">' + (cost ? '魔力 ' + cost : '无消耗') + ' · 吟唱 ' + (s.chant ? esc(String(s.chantVal || 0) + (s.chantUnit || '')) : '无') + ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪') + '</span>' +
+        (editable ? '<button data-use-spell="' + s.id + '"' + (ok ? '' : ' disabled') + '>使用</button>' : '') +
+        '</div>';
+    });
+    h += '</div>';
+    var act = specs.filter(function(s){ return (s.types || []).indexOf('主动') >= 0; });
+    var pas = specs.filter(function(s){ return (s.types || []).indexOf('被动') >= 0; });
+    h += '<div class="fb-ct">主动专长</div><div class="fb-ablist">';
+    if(!act.length) h += '<div class="fb-empty">没有主动专长。</div>';
+    act.forEach(function(s){
+      var cd = Number(u.cds[s.id]) || 0;
+      h += '<div class="fb-ab' + (cd <= 0 ? '' : ' no') + '"><span class="fb-abn">' + esc(s.name || '未命名') + '<em>' + esc(s.rank || '') + ' · ' + esc(s.rarity || '') + '</em></span>' +
+        '<span class="fb-abm">' + esc(s.effect || '无描述') + ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪') + '</span>' +
+        (editable ? '<button data-use-spec="' + s.id + '"' + (cd <= 0 ? '' : ' disabled') + '>使用</button>' : '') + '</div>';
+    });
+    h += '</div>';
+    h += '<div class="fb-ct">被动专长</div><div class="fb-ablist">';
+    if(!pas.length) h += '<div class="fb-empty">没有被动专长。</div>';
+    pas.forEach(function(s){
+      var off = u.st.some(function(x){ return /沉默|禁魔|封印/.test(x.name || ''); });
+      h += '<div class="fb-ab' + (off ? ' no' : '') + '"><span class="fb-abn">' + esc(s.name || '未命名') + '</span>' +
+        '<span class="fb-abm">' + esc(s.effect || '无描述') + '</span><span class="fb-on">' + (off ? '被压制' : '生效') + '</span></div>';
+    });
+    h += '</div>';
+    return h;
+  }
+  function statusHtml(u){
+    var editable = canControl(u);
+    var h = '<div class="fb-ct">当前状态</div><div class="fb-chips">';
+    if(!u.st.length) h += '<span class="fb-empty">无</span>';
+    u.st.forEach(function(s, i){
+      h += '<span class="fb-chip">' + esc(s.name) + (editable ? '<i data-delst="' + i + '">×</i>' : '') + '</span>';
+    });
+    h += '</div>';
+    if(editable) h += '<button id="fbAddSt" class="fb-mini">＋ 状态</button>';
+    return h;
+  }
+  function attackHtml(u){
+    if(!canControl(u) && !isAdmin()) return '<div class="fb-rule">只能操作自己的单位。</div>';
+    var rows = C.units.map(function(x){
+      return '<option value="' + x.id + '">' + esc(x.name) + '（' + esc(campName(x.camp)) + '）</option>';
+    }).join('');
+    return '<div class="fb-ct">攻击 / 判定</div>' +
+      '<div class="fb-att">' +
+      '<label>目标<select id="fbTgt">' + rows + '</select></label>' +
+      '<label>打击类型<select id="fbMode"><option value="melee">近战（力量对抗）</option><option value="ranged">远程（协调对抗）</option></select></label>' +
+      '<label>对方应对<select id="fbCounter"><option value="dodge">闪避</option><option value="block">防御</option><option value="none">不应对</option></select></label>' +
+      '<label>武器伤害<input id="fbWeapon" type="number" step="1" value="0"></label>' +
+      '<label>附加伤害<input id="fbExtra" type="number" step="1" value="0"></label>' +
+      '<button id="fbRoll" class="primary">掷骰结算（消耗 2 AP）</button></div>' +
+      '<div class="fb-rule">命中：近战→力量对抗（壮硕+1D壮硕+1D爆发），远程→协调对抗（协调+2D协调）；应对：闪避 2D反应+1D爆发，防御成功按格挡值减伤。伤害=基础伤害+武器伤害+附加。</div>';
+  }
+  function sideHtml(){
+    var u = unitById(selId) || myUnit() || C.units[0];
+    if(!u) return '<div class="fb-card"><div class="fb-empty">尚未选择单位。</div></div>';
+    var src = srcOf(u);
+    var visible = sameSide(u);
+    var h = '<div class="fb-card"><div class="fb-ct">' + esc(u.name) + '<span class="fb-sub">' + esc(campName(u.camp)) + '</span></div>';
+    h += '<div class="fb-meta">先攻 ' + u.init + ' · ' + (u.mid ? '中途加入' : '开战前加入') + (canControl(u) ? ' · 可操作' : '') + '</div>';
+    if(!src){ h += '<div class="fb-empty">找不到对应的角色数据。</div></div>'; return h; }
+    if(visible){
+      h += statTable(src.obj, u);
+      h += actionList(u);
+      h += statusHtml(u);
+      h += abilityHtml(u);
+    } else {
+      h += '<div class="fb-meta">HP ' + u.hp + ' / ' + u.hpMax + ' · AP ' + u.ap + ' / ' + u.apMax + '</div>';
+      h += '<div class="fb-rule">敌方单位的详细属性不可见。</div>';
+    }
+    if(canControl(u) || isAdmin()){
+      if(isAdmin()){
+        h += '<div class="fb-edit"><label>当前HP<input type="number" data-eu="hp" value="' + u.hp + '"></label>' +
+          '<label>当前MP<input type="number" data-eu="mp" value="' + u.mp + '"></label>' +
+          '<label>当前AP<input type="number" data-eu="ap" value="' + u.ap + '"></label>' +
+          '<label>先攻<input type="number" data-eu="init" value="' + u.init + '"></label>' +
+          '<label>格挡值<input type="number" data-eu="block" value="' + u.block + '"></label></div>' +
+          '<div class="rowline"><select id="fbMvCamp">' + C.camps.map(function(c){ return '<option value="' + c.id + '"' + (c.id === u.camp ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>' +
+          '<button id="fbMvCampGo">换阵营</button><button id="fbDelUnit" class="dbtn">移出战斗</button></div>';
+      }
+      h += attackHtml(u);
+    }
+    h += '</div>';
+    h += logHtml();
+    return h;
+  }
+  function render(){
+    var pane = document.getElementById('paneFight');
+    if(!pane) return;
+    C = C || loadCbt();
+    var me = myUnit();
+    var started = C.started;
+    var h = '<div class="fb">' +
+      '<div class="fb-bar">' +
+        '<b class="fb-title">战斗</b>' +
+        '<span class="fb-state">' + (started ? '第 ' + C.round + ' 回合' : '未开战') + '</span>' +
+        '<span class="fb-sub">' + (C.activeId ? '当前：' + esc((unitById(C.activeId) || {}).name || '') : '') + '</span>' +
+        '<span class="fb-sp"></span>' +
+        '<select id="fbCamp">' + C.camps.map(function(c){ return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('') + '</select>' +
+        (me ? '<button id="fbJoin" disabled>已在战斗中</button>' : '<button id="fbJoin" class="primary">加入战斗</button>') +
+        (isAdmin() ? '<button id="fbAddUnit">选择角色加入</button>' : '') +
+        (isAdmin() ? '<button id="fbAddCamp">＋ 阵营</button>' : '') +
+        (isAdmin() && !started ? '<button id="fbStart" class="primary">开始战斗</button>' : '') +
+        (isAdmin() && started ? '<button id="fbNext">下一位</button>' : '') +
+        (isAdmin() ? '<button id="fbReset" class="dbtn">清空战斗</button>' : '') +
+        '<label class="fb-num">格宽<input id="fbCell" type="number" min="0.5" step="0.5" value="' + C.cellMeters + '">米</label>' +
+      '</div>' +
+      '<div class="fb-body">' +
+        '<aside class="fb-col fb-col1">' + initList() + '</aside>' +
+        '<section class="fb-col fb-col2">' + gridHtml() + '</section>' +
+        '<aside class="fb-col fb-col3">' + sideHtml() + '</aside>' +
+      '</div></div>';
+    pane.innerHTML = h;
+    bind();
+  }
+  function bind(){
+    var pane = document.getElementById('paneFight');
+    var q = function(s){ return pane.querySelector(s); };
+    pane.querySelectorAll('[data-u]').forEach(function(el){
+      el.onclick = function(){ selId = el.dataset.u; render(); };
+    });
+    pane.querySelectorAll('[data-tok]').forEach(function(el){
+      el.onclick = function(e){ e.stopPropagation(); selId = el.dataset.tok; render(); };
+    });
+    pane.querySelectorAll('[data-cx]').forEach(function(cell){
+      cell.onclick = function(){
+        var u = unitById(selId); if(!u || !canControl(u)) return;
+        var x = Number(cell.dataset.cx), y = Number(cell.dataset.cy);
+        if(u.px === x && u.py === y) return;
+        if(C.started && u.ap < 1){ toast('AP 不足，无法移动'); return; }
+        u.px = x; u.py = y;
+        if(C.started) u.ap -= 1;
+        log(u.name + ' 移动到 (' + x + ',' + y + ')');
+        commit();
+      };
+    });
+    var j = q('#fbJoin');
+    if(j) j.onclick = function(){
+      var c = myChar(); if(!c){ toast('没有角色可加入'); return; }
+      var u = addChar(c, q('#fbCamp').value);
+      if(u) selId = u.id;
+      commit();
+    };
+    var au = q('#fbAddUnit');
+    if(au) au.onclick = function(){
+      var joined = {};
+      C.units.forEach(function(u){ if(u.kind === 'char') joined[u.charId] = 1; });
+      var items = S.chars.filter(function(c){ return !joined[c.id]; }).map(function(c){
+        return {id:c.id, name:c.name || '未命名', meta:(c.race || '') + (c.rank ? ' · ' + c.rank : '')};
+      });
+      openPicker({title:'选择加入战斗的角色', items:items, emptyText:'所有角色都已在战斗中',
+        onPick:function(id){
+          var c = null; S.chars.forEach(function(x){ if(x.id === id) c = x; });
+          var u = addChar(c, q('#fbCamp').value);
+          if(u) selId = u.id;
+          commit();
+        }});
+    };
+    var ac = q('#fbAddCamp');
+    if(ac) ac.onclick = function(){
+      var nm = prompt('新阵营名称'); if(!nm) return;
+      var colors = ['#5b8def', '#f87171', '#22c55e', '#eab308', '#a855f7', '#06b6d4'];
+      C.camps.push({id:'k' + Math.random().toString(36).slice(2, 7), name:nm, color:colors[C.camps.length % colors.length]});
+      commit();
+    };
+    pane.querySelectorAll('[data-delcamp]').forEach(function(b){
+      b.onclick = function(){
+        var id = b.dataset.delcamp;
+        if(C.camps.length <= 2){ toast('至少要保留两个阵营'); return; }
+        if(C.units.some(function(u){ return u.camp === id; })){ toast('该阵营还有单位'); return; }
+        C.camps = C.camps.filter(function(c){ return c.id !== id; });
+        commit();
+      };
+    });
+    var st = q('#fbStart'); if(st) st.onclick = startBattle;
+    var nx = q('#fbNext'); if(nx) nx.onclick = nextTurn;
+    var rs = q('#fbReset'); if(rs) rs.onclick = resetBattle;
+    var cb = q('#fbCell');
+    if(cb) cb.onchange = function(){ C.cellMeters = Math.max(0.5, Number(cb.value) || 1.5); commit(); };
+    var sel = q('#fbTgt');
+    if(sel && C.units.length){
+      var own = unitById(selId) || myUnit();
+      var firstEnemy = C.units.filter(function(u){ return own && u.camp !== own.camp; })[0];
+      if(firstEnemy) sel.value = firstEnemy.id;
+    }
+    var rol = q('#fbRoll');
+    if(rol) rol.onclick = function(){
+      var att = unitById(selId) || myUnit();
+      var def = unitById(q('#fbTgt').value);
+      if(!att || !def){ toast('选择攻击者与目标'); return; }
+      if(att.id === def.id){ toast('不能攻击自己'); return; }
+      if(C.started && att.ap < 2){ toast('AP 不足（攻击需 2 AP）'); return; }
+      rollAttack(att, def, q('#fbMode').value, q('#fbCounter').value, q('#fbWeapon').value, q('#fbExtra').value);
+    };
+    pane.querySelectorAll('[data-eu]').forEach(function(el){
+      el.onchange = function(){
+        var u = unitById(selId) || myUnit(); if(!u) return;
+        u[el.dataset.eu] = Number(el.value) || 0;
+        if(el.dataset.eu === 'hp') u.hp = Math.max(0, Math.min(u.hpMax, u.hp));
+        if(el.dataset.eu === 'mp') u.mp = Math.max(0, Math.min(u.mpMax, u.mp));
+        if(el.dataset.eu === 'ap') u.ap = Math.max(0, Math.min(u.apMax, u.ap));
+        commit();
+      };
+    });
+    var mc = q('#fbMvCampGo');
+    if(mc) mc.onclick = function(){
+      var u = unitById(selId) || myUnit(); if(!u) return;
+      u.camp = q('#fbMvCamp').value; commit();
+    };
+    var du = q('#fbDelUnit');
+    if(du) du.onclick = function(){
+      var u = unitById(selId) || myUnit(); if(!u) return;
+      if(!confirm('把 ' + u.name + ' 移出战斗？')) return;
+      C.units = C.units.filter(function(x){ return x.id !== u.id; });
+      if(C.activeId === u.id) C.activeId = '';
+      if(selId === u.id) selId = '';
+      log(u.name + ' 离开战斗'); commit();
+    };
+    var ast = q('#fbAddSt');
+    if(ast) ast.onclick = function(){
+      var u = unitById(selId) || myUnit(); if(!u) return;
+      var nm = prompt('状态名称（如：燃烧、沉默、加速）'); if(!nm) return;
+      u.st.push({name:nm}); log(u.name + ' 获得状态：' + nm); commit();
+    };
+    pane.querySelectorAll('[data-delst]').forEach(function(i){
+      i.onclick = function(e){
+        e.stopPropagation();
+        var u = unitById(selId) || myUnit(); if(!u) return;
+        u.st.splice(Number(i.dataset.delst), 1); commit();
+      };
+    });
+    pane.querySelectorAll('[data-use-spell]').forEach(function(b){
+      b.onclick = function(){
+        var u = unitById(selId) || myUnit(); if(!u) return;
+        var sp = null; (S.spells || []).forEach(function(s){ if(s.id === b.dataset.useSpell) sp = s; });
+        if(!sp) return;
+        var cost = 0; (sp.costs || []).forEach(function(x){ if(/魔力|MP/i.test(x.k || '')) cost += Number(x.v) || 0; });
+        if(cost > 0) u.mp = Math.max(0, u.mp - cost);
+        var v = Number(sp.coolVal) || 0;
+        var turns = !v ? 0 : (/回合|轮/.test(sp.coolUnit || '') ? v : Math.ceil(v / 6));
+        if(turns > 0) u.cds[sp.id] = turns;
+        log(u.name + ' 使用魔法「' + (sp.name || '未命名') + '」' + (cost ? '，魔力 −' + cost : '') + (turns ? '，CD ' + turns + ' 回合' : ''));
+        commit();
+      };
+    });
+    pane.querySelectorAll('[data-use-spec]').forEach(function(b){
+      b.onclick = function(){
+        var u = unitById(selId) || myUnit(); if(!u) return;
+        var sp = null; (S.specs || []).forEach(function(s){ if(s.id === b.dataset.useSpec) sp = s; });
+        if(!sp) return;
+        log(u.name + ' 使用专长「' + (sp.name || '未命名') + '」');
+        commit();
+      };
+    });
+  }
+
+  window.__fightRefresh = function(){
+    C = loadCbt();
+    render();
+  };
+  window.__cbtRemote = function(obj){
+    var incoming = norm(obj);
+    C = incoming;
+    try{ localStorage.setItem(K, JSON.stringify(C)); }catch(e){}
+    if(document.getElementById('paneFight') && !document.getElementById('paneFight').hidden) render();
+  };
+  window.__fightJoinSelf = function(){
+    var c = myChar(); if(!c) return;
+    C = C || loadCbt();
+    var u = addChar(c, C.camps[0].id);
+    if(u) selId = u.id;
+    commit();
+  };
+  window.__cbtState = function(){ return C || loadCbt(); };
+
+  /* 开局只读本地；若启动时就停在战斗页（脚本在 setTab 之后加载），补一次渲染 */
+  C = loadCbt();
+  (function(){
+    var pane = document.getElementById('paneFight');
+    if(pane && !pane.hidden && !pane.innerHTML) render();
+  })();
+})();
+
+</script>
 </body>
 </html>

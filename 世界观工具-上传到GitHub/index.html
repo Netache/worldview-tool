@@ -2984,7 +2984,10 @@ function renderList(kind){
 function subInfo(kind, it){
   if(kind==='spells'){
     const ring = Number(it.ring)||0;
-    return ring+'环 · '+spellRankName(ring)+' · '+stagesOf(it.prof)+((it.uses||[]).length?' · '+it.uses.join('/'):'');
+    const rg = (it.range===null || it.range===undefined || it.range==='') ? null : Math.max(0, Math.floor(Number(it.range)||0));
+    const ar = Math.max(0, Math.floor(Number(it.area)||0));
+    return ring+'环 · '+spellRankName(ring)+' · '+stagesOf(it.prof)+((it.uses||[]).length?' · '+it.uses.join('/'):'')+
+      ' · 射程 '+(rg===null?'不限':(rg===0?'同格':rg+'格'))+' · 范围 '+(ar?(ar+'格'):'单体');
   }
   if(kind==='races') return (it.tier||'青铜种')+(it.pop?' · 人口 '+(it.pop):'');
   return (it.rarity||'N')+' · '+(it.rank||'E')+' · '+((it.types||[]).join('/'))+' · '+(it.effect||'');
@@ -2995,6 +2998,7 @@ function addItem(kind){
     const cu = sub.spells==='全部' ? (S.purposes[0]||'杀伤') : sub.spells;
     it = {id:uid(), name:'新魔法', uses:[cu], cats:[], prins:[], ring:0, prof:0,
       chant:false, chantVal:0, chantUnit:'AP', coolSame:true, coolVal:0, coolUnit:'回合', diff:1,
+      range:0, area:0,
       costs:[{k:'魔力', v:''}], effect:'', look:'', desc:'', pre:[]};
   } else if(kind==='races'){
     it = {id:uid(), name:'新种族', tier:'青铜种', trait:'', pop:'', dists:[]};
@@ -3071,6 +3075,13 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
         fld('冷却时间（回合）','<div class="rowline"><input type="number" id="coolVal" style="width:110px" min="0"><select id="coolUnit" style="width:80px">'+coolUnitOpts(it.coolUnit)+'</select></div>'),
       '</div>',
     '</div>',
+    '<div class="card"><h3>射程 / 范围</h3>',
+      '<div class="grid">',
+        fld('射程（格；留空=不限，0=必须同格）','<input type="number" id="rangeVal" min="0" step="1" style="width:110px" placeholder="不限">'),
+        fld('范围（格；0=单体）','<input type="number" id="areaVal" min="0" step="1" style="width:110px">'),
+      '</div>',
+      '<div class="hint">射程 0：必须与落点在同一格才能施放。范围 0：只作用于落点上的单位（单体）；范围 N：波及落点周围 N 格内所有单位。开战后点「使用」会进入选落点状态。</div>',
+    '</div>',
     '<div class="card"><h3>施法消耗</h3><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button></div>',
     '<div class="card"><h3>学习前置 / 学习难度</h3>',
       fld('学习难度（管理员可改）','<div class="rowline"><input type="number" id="diffVal" style="width:110px" min="0" step="1"'+(ADMIN()?'':' disabled')+'><span class="hint" id="diffCost"></span></div>'),
@@ -3112,6 +3123,22 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
   });
   const cv = box.querySelector('#chantVal'); if(cv){ cv.value = (it.chantVal===''||it.chantVal==null) ? 0 : it.chantVal; cv.oninput = ()=>{ it.chantVal = cv.value==='' ? 0 : (Number(cv.value)||0); save(); }; cv.onblur = ()=>{ cv.value = it.chantVal; }; }
   const cu = box.querySelector('#chantUnit'); if(cu){ cu.onchange = ()=>{ it.chantUnit=cu.value; save(); }; }
+  const rv = box.querySelector('#rangeVal');
+  if(rv){
+    rv.value = (it.range===null || it.range===undefined) ? '' : it.range;
+    rv.oninput = ()=>{
+      if(rv.value === ''){ delete it.range; }
+      else { it.range = Math.max(0, Math.floor(Number(rv.value)||0)); }
+      save();
+    };
+    rv.onblur = ()=>{ rv.value = (it.range===null || it.range===undefined) ? '' : it.range; renderList('spells'); };
+  }
+  const av = box.querySelector('#areaVal');
+  if(av){
+    av.value = Math.max(0, Math.floor(Number(it.area)||0));
+    av.oninput = ()=>{ it.area = Math.max(0, Math.floor(Number(av.value)||0)); save(); };
+    av.onblur = ()=>{ av.value = Math.max(0, Math.floor(Number(it.area)||0)); renderList('spells'); };
+  }
   const kv = box.querySelector('#coolVal'); if(kv){ kv.value = (it.coolVal===''||it.coolVal==null) ? 0 : it.coolVal; kv.oninput = ()=>{ it.coolVal = kv.value==='' ? 0 : (Number(kv.value)||0); save(); }; kv.onblur = ()=>{ kv.value = it.coolVal; }; }
   const ku = box.querySelector('#coolUnit'); if(ku){ ku.onchange = ()=>{ it.coolUnit=ku.value; save(); }; }
   bindCosts(box, it, ()=>renderDetailSpells(i));
@@ -6341,6 +6368,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .fb-cell{aspect-ratio:1/1;background:#232a35;border:1px solid #2f3744;border-radius:3px;display:flex;align-items:center;justify-content:center;cursor:pointer;min-width:0}
 #paneFight .fb-cell.has{background:#26303d}
 #paneFight .fb-cell:hover{border-color:#5b8def}
+#paneFight .fb-cell.aimable{background:rgba(91,141,239,.14);box-shadow:inset 0 0 0 1px rgba(91,141,239,.55)}
 #paneFight .fb-tok{width:82%;height:82%;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700;border:2px solid transparent}
 #paneFight .fb-tok.sel{border-color:#fff}
 #paneFight .fb-tok.act{box-shadow:0 0 0 3px rgba(74,222,128,.55)}
@@ -6407,6 +6435,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   'use strict';
   var K = 'wvcombat';
   var C = null, selId = '', curTab = '', fightPending = false;
+  var aim = null;   /* 施法瞄准：{spellId, uid}，仅本地，不入同步 */
   function uid2(){ return 'u' + Math.random().toString(36).slice(2, 9); }
   function isAdmin(){ return !!(window.__perm && window.__perm.admin && window.__perm.admin()); }
 
@@ -6522,6 +6551,64 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function activeUnit(){ return C && C.activeId ? unitById(C.activeId) : null; }
   function myTurn(){ var me = myUnit(); return !!(C && C.started && me && me.id === C.activeId); }
   function alive(){ return order().filter(function(u){ return (Number(u.hp) || 0) > 0; }); }
+  /* 把角色的二级属性换算成战场参数 */
+  function battleAttrs(u){
+    var out = {spd:0, perAp:0, jump:0, judge:0, dmg:0, def:0, ok:false};
+    var src = srcOf(u);
+    if(!src || !src.obj) return out;
+    var o = src.obj, d = null;
+    try{ d = (typeof derived === 'function') ? derived(o) : null; }catch(e){}
+    var st = statsOf(o);
+    out.ok = true;
+    out.kind = src.kind;
+    out.spd = d ? Math.max(0, Number(d.move) || 0) : 0;      /* 米 / 回合 */
+    out.jump = d ? Math.max(0, Number(d.jumpD) || 0) : 0;    /* 米 */
+    out.judge = Number(st.judge) || 0;
+    out.dmg = Number(st.dmg) || 0;
+    out.def = Number(st.def) || 0;
+    var apMax = Math.max(1, Number(u.apMax) || 1);
+    out.perAp = out.spd > 0 ? out.spd / apMax : 0;           /* 每 1 AP 可移动米数 */
+    return out;
+  }
+  function metersText(m){ return (Math.round(m * 10) / 10) + ' 米'; }
+  function spellRange(sp){
+    if(!sp) return null;
+    if(sp.range === null || sp.range === undefined || sp.range === '') return null;   /* 旧魔法：不限 */
+    return Math.max(0, Math.floor(Number(sp.range) || 0));
+  }
+  function spellArea(sp){ return Math.max(0, Math.floor(Number(sp && sp.area) || 0)); }
+  function rangeText(sp){
+    var r = spellRange(sp);
+    return r === null ? '不限' : (r === 0 ? '同格' : r + ' 格');
+  }
+  function areaText(sp){ var a = spellArea(sp); return a ? a + ' 格' : '单体'; }
+  /* 真正结算一次施法：扣 MP/AP、写 CD、写日志（cell 为 null 表示不开战时的自由施放） */
+  function castSpell(u, sp, cell){
+    var cost = 0; (sp.costs || []).forEach(function(x){ if(/魔力|MP/i.test(x.k || '')) cost += Number(x.v) || 0; });
+    var castAp = sp.chant ? (Number(sp.chantVal) || 0) : 0;
+    if(castAp > u.ap){ toast('AP 不足：吟唱需要 ' + castAp + ' AP，当前 ' + u.ap); return false; }
+    if(cost > u.mp){ toast('魔力不足：需要 ' + cost + '，当前 ' + u.mp); return false; }
+    if(cost > 0) u.mp = Math.max(0, u.mp - cost);
+    if(castAp > 0) u.ap = Math.max(0, u.ap - castAp);
+    var v = Number(sp.coolVal) || 0;
+    var turns = !v ? 0 : (/回合|轮/.test(sp.coolUnit || '') ? v : Math.ceil(v / 6));
+    if(turns > 0) u.cds[sp.id] = turns;
+    var extra = '';
+    if(cell){
+      extra = '，落点 (' + cell.x + ',' + cell.y + ')'
+        + (spellRange(sp) === 0 ? '（同格）' : '')
+        + '，范围 ' + areaText(sp);
+      var ar = spellArea(sp);
+      var hit = C.units.filter(function(o){
+        return ar > 0 ? (Math.max(Math.abs(o.px - cell.x), Math.abs(o.py - cell.y)) <= ar)
+                      : (o.px === cell.x && o.py === cell.y);
+      });
+      extra += hit.length ? ('，影响 ' + hit.map(function(o){ return o.name; }).join('、')) : '，格内无人（空放）';
+    }
+    log(u.name + ' 使用魔法「' + (sp.name || '未命名') + '」' + (cost ? '，魔力 −' + cost : '') +
+      (castAp ? '，吟唱 −' + castAp + ' AP' : '') + (turns ? '，CD ' + turns + ' 回合' : '') + extra);
+    return true;
+  }
   function fightBusy(){
     var a = document.activeElement;
     if(!a || !a.tagName) return false;
@@ -6576,7 +6663,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       hp:s.hpMax, hpMax:s.hpMax, mp:s.mpMax, mpMax:s.mpMax,
       ap:C.started ? 0 : s.apMax, apMax:s.apMax,
       init:Math.round(s.b), mid:!!C.started, joined:C.units.length, cds:{}, st:[], px:p.px, py:p.py,
-      block:Math.round(s.z * 3)};
+      block:Math.round(s.def || s.z * 3)};
     C.units.push(u);
     log((C.started ? '中途加入：' : '加入战斗：') + u.name + (C.started ? '（当回合 AP 为 0）' : ''));
     return u;
@@ -6641,15 +6728,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!a || !d) return;
     var A = statsOf(a.obj), B = statsOf(d.obj);
     var atk, atkTxt;
-    if(mode === 'ranged'){ atk = A.x + D(A.x) + D(A.x); atkTxt = '协调对抗 ' + A.x + '+2D' + A.x + ' = ' + atk; }
-    else { atk = A.z + D(A.z) + D(A.b); atkTxt = '力量对抗 ' + A.z + '+1D' + A.z + '+1D' + A.b + ' = ' + atk; }
+    var ja = battleAttrs(att).judge, jd = battleAttrs(def).judge;
+    if(mode === 'ranged'){ atk = A.x + D(A.x) + D(A.x) + ja; atkTxt = '协调对抗 ' + A.x + '+2D' + A.x + (ja ? '+' + ja + '判定' : '') + ' = ' + atk; }
+    else { atk = A.z + D(A.z) + D(A.b) + ja; atkTxt = '力量对抗 ' + A.z + '+1D' + A.z + '+1D' + A.b + (ja ? '+' + ja + '判定' : '') + ' = ' + atk; }
     var dfn = 0, dfnTxt = '不应对';
     if(counter === 'dodge'){
-      dfn = D(B.f) + D(B.f) + D(B.b);
-      dfnTxt = '闪避 2D' + B.f + '+1D' + B.b + ' = ' + dfn;
+      dfn = D(B.f) + D(B.f) + D(B.b) + jd;
+      dfnTxt = '闪避 2D' + B.f + '+1D' + B.b + (jd ? '+' + jd + '判定' : '') + ' = ' + dfn;
     } else if(counter === 'block'){
-      if(mode === 'ranged'){ dfn = B.x + D(B.x) + D(B.x); dfnTxt = '防御(远程) 协调对抗 = ' + dfn; }
-      else { dfn = B.z + D(B.z) + D(B.b); dfnTxt = '防御(近战) 力量对抗 = ' + dfn; }
+      if(mode === 'ranged'){ dfn = B.x + D(B.x) + D(B.x) + jd; dfnTxt = '防御(远程) 协调对抗 = ' + dfn; }
+      else { dfn = B.z + D(B.z) + D(B.b) + jd; dfnTxt = '防御(近战) 力量对抗 = ' + dfn; }
     }
     var hit = (counter === 'none') ? true : atk > dfn;
     var base = Math.max(0, Math.round(A.dmg));
@@ -6710,12 +6798,18 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       '</div></div>';
   }
   function gridHtml(){
-    var h = '<div class="fb-card fb-gridcard"><div class="fb-ct">战场网格<span class="fb-sub">1 格 = ' + C.cellMeters + ' 米 · ' + C.gw + '×' + C.gh + '</span></div>';
+    var aimU = aim ? unitById(aim.uid) : null;
+    var aimSp = null;
+    if(aimU){ (S.spells || []).forEach(function(sp){ if(sp.id === aim.spellId) aimSp = sp; }); }
+    var aimR = aimSp ? spellRange(aimSp) : -2;
+    var h = '<div class="fb-card fb-gridcard"><div class="fb-ct">战场网格<span class="fb-sub">1 格 = ' + C.cellMeters + ' 米 · ' + C.gw + '×' + C.gh + (aimSp ? ' · 施法中：' + esc(aimSp.name || '魔法') + '（' + rangeText(aimSp) + '）' : '') + '</span></div>';
     h += '<div class="fb-grid" style="grid-template-columns:repeat(' + C.gw + ',minmax(0,1fr))">';
     for(var y = 0; y < C.gh; y++){
       for(var x = 0; x < C.gw; x++){
         var here = C.units.filter(function(u){ return u.px === x && u.py === y; });
-        h += '<div class="fb-cell' + (here.length ? ' has' : '') + '" data-cx="' + x + '" data-cy="' + y + '">';
+        var inAim = !!aimU && (aimR === null || aimR === -2 ||
+          Math.max(Math.abs(x - aimU.px), Math.abs(y - aimU.py)) <= aimR);
+        h += '<div class="fb-cell' + (here.length ? ' has' : '') + (aimU && inAim ? ' aimable' : '') + '" data-cx="' + x + '" data-cy="' + y + '">';
         here.forEach(function(u){
           var sel = (u.id === selId) ? ' sel' : '';
           var act = (u.id === C.activeId && C.started) ? ' act' : '';
@@ -6726,7 +6820,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       }
     }
     h += '</div>';
-    h += '<div class="fb-rule">点空格把当前行动单位移过去：每 1 格消耗 1 AP（开战后生效），格子里有单位时不能落脚。</div></div>';
+    h += '<div class="fb-rule">' + (aimSp
+      ? '施法中：点高亮格子作为落点（射程 ' + rangeText(aimSp) + '、范围 ' + areaText(aimSp) + '），点「取消施法」退出。'
+      : '点空格移动：AP 按角色移速折算（移速越快越省 AP），落脚处不能有单位；直线被挡时要看跳跃距离够不够。') + '</div></div>';
     return h;
   }
   function statTable(src){
@@ -6749,7 +6845,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   function actionList(u){
     var ap = u.ap, rows = [
-      ['主动动作（攻击 / 主要动作）', 2], ['移动（1 格距离）', 1], ['飞行（起飞/维持/落地）', 1],
+      ['主动动作（攻击 / 主要动作）', 2], ['移动（按移速折算，1 AP 起）', 1], ['飞行（起飞/维持/落地）', 1],
       ['瞬发动作', 1], ['援护（本回合第一次）', 1], ['援护（后续）', 2], ['强制瞬发', 3], ['对话交流', 0]
     ];
     var h = '<div class="fb-acts">';
@@ -6757,7 +6853,17 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var ok = ap >= r[1];
       h += '<div class="fb-act' + (ok ? '' : ' no') + '"><span>' + r[0] + '</span><b>' + r[1] + ' AP</b></div>';
     });
-    h += '</div><div class="fb-rule">当前 AP ' + ap + '：可做 ' + Math.floor(ap / 2) + ' 次主动动作，或 ' + ap + ' 次瞬发 / 移动。</div>';
+    h += '</div>';
+    var ba = battleAttrs(u);
+    if(ba.ok){
+      var perAp = ba.perAp > 0 ? ba.perAp : C.cellMeters;
+      var cells = perAp / Math.max(0.1, C.cellMeters);
+      h += '<div class="fb-rule">' + (ba.spd > 0
+        ? ('移速 ' + metersText(ba.spd) + '/回合 → 每 AP 约 ' + metersText(perAp) + '（' + (Math.round(cells * 10) / 10) + ' 格）')
+        : '移速 0（负重脱力）——开战后不能移动') +
+        '；跳跃距离 ' + metersText(ba.jump) + '；格挡 ' + u.block + '；判定 +' + ba.judge + '。</div>';
+    }
+    h += '<div class="fb-rule">当前 AP ' + ap + '：可做 ' + Math.floor(ap / 2) + ' 次主动动作，移动按上面的折算。</div>';
     return h;
   }
   function abilityHtml(u){
@@ -6779,7 +6885,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var ok = cd <= 0 && enough && apOk;
       h += '<div class="fb-ab' + (ok ? '' : ' no') + '">' +
         '<span class="fb-abn">' + esc(s.name || '未命名') + '<em>' + (Number(s.ring) || 0) + '环 · ' + esc((s.cats || []).join('/') || '无系') + '</em></span>' +
-        '<span class="fb-abm">' + (cost ? '魔力 ' + cost : '无消耗') + ' · 吟唱 ' + (castAp > 0 ? castAp + ' AP' : '瞬发') + ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪') + '</span>' +
+        '<span class="fb-abm">' + (cost ? '魔力 ' + cost : '无消耗') + ' · 吟唱 ' + (castAp > 0 ? castAp + ' AP' : '瞬发') + ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪') + ' · 射程 ' + rangeText(s) + ' · 范围 ' + areaText(s) + '</span>' +
         (editable ? '<button data-use-spell="' + s.id + '"' + (ok ? '' : ' disabled') + '>使用</button>' : '') +
         '</div>';
     });
@@ -6869,6 +6975,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var pane = document.getElementById('paneFight');
     if(!pane) return;
     C = C || loadCbt();
+    if(aim && (!C.started || !unitById(aim.uid) || (C.activeId && C.activeId !== aim.uid))) aim = null;
     var me = myUnit();
     var started = C.started;
     var h = '<div class="fb">' +
@@ -6884,6 +6991,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         (isAdmin() ? '<button id="fbAddCamp">＋ 阵营</button>' : '') +
         (isAdmin() && !started ? '<button id="fbStart" class="primary">开始战斗</button>' : '') +
         (started ? '<button id="fbNext"' + (canEndTurn() ? ' class="primary"' : ' disabled title="还没轮到你"') + '>结束回合</button>' : '') +
+        (aim ? '<button id="fbAimCancel" class="primary">取消施法</button>' : '') +
         (isAdmin() ? '<button id="fbReset" class="dbtn">清空战斗</button>' : '') +
         '<label class="fb-num">格宽<input id="fbCell" type="number" min="0.5" step="0.5" value="' + C.cellMeters + '">米</label>' +
       '</div>' +
@@ -6902,7 +7010,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       el.onclick = function(){ selId = el.dataset.u; render(); };
     });
     pane.querySelectorAll('[data-tok]').forEach(function(el){
-      el.onclick = function(e){ e.stopPropagation(); selId = el.dataset.tok; render(); };
+      el.onclick = function(e){ e.stopPropagation(); if(aim && aim.uid !== el.dataset.tok) aim = null; selId = el.dataset.tok; render(); };
     });
     pane.querySelectorAll('[data-cx]').forEach(function(cell){
       cell.onclick = function(){
@@ -6915,16 +7023,54 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         }
         if(turnLocked(u)){ toast(lockTip(u)); return; }
         var x = Number(cell.dataset.cx), y = Number(cell.dataset.cy);
+        if(aim && aim.uid === u.id){
+          var sp2 = null; (S.spells || []).forEach(function(sp){ if(sp.id === aim.spellId) sp2 = sp; });
+          if(!sp2){ aim = null; render(); return; }
+          var armed = spellRange(sp2);
+          var d2 = Math.max(Math.abs(x - u.px), Math.abs(y - u.py));
+          if(armed !== null && d2 > armed){
+            toast(armed === 0 ? '这个魔法射程为 0，必须和目标在同一格才能施放' : ('射程只有 ' + armed + ' 格，落点在 ' + d2 + ' 格外'));
+            return;
+          }
+          if(Number(u.cds[sp2.id]) > 0){ toast('还在冷却，剩 ' + u.cds[sp2.id] + ' 回合'); return; }
+          if(!castSpell(u, sp2, {x: x, y: y})) return;
+          aim = null;
+          commit();
+          return;
+        }
         if(u.px === x && u.py === y) return;
         var occ = C.units.filter(function(o){ return o.id !== u.id && o.px === x && o.py === y; })[0];
         if(occ){ toast('这一格站着 ' + occ.name + '，换一格'); return; }
         var dist = Math.max(Math.abs(x - u.px), Math.abs(y - u.py));
+        var meters = dist * C.cellMeters;
+        var ba = battleAttrs(u);
+        /* 直线路径上有单位挡着：要靠跳跃距离越过去 */
+        var crossed = null;
+        if(dist >= 2 && (u.px === x || u.py === y || Math.abs(x - u.px) === Math.abs(y - u.py))){
+          var sx = Math.sign(x - u.px), sy = Math.sign(y - u.py);
+          for(var sp = 1; sp < dist; sp++){
+            var cx = u.px + sx * sp, cy = u.py + sy * sp;
+            var occ2 = C.units.filter(function(o){ return o.id !== u.id && o.px === cx && o.py === cy; })[0];
+            if(occ2){ crossed = occ2; break; }
+          }
+          if(crossed && ba.ok && ba.jump < meters){
+            toast('直线被 ' + crossed.name + ' 挡住：跳跃距离 ' + metersText(ba.jump) + '，跨不过 ' + metersText(meters));
+            return;
+          }
+        }
         if(C.started){
-          if(u.ap < dist){ toast('移动 ' + dist + ' 格要 ' + dist + ' AP，现在只有 ' + u.ap); return; }
-          u.ap -= dist;
+          if(ba.ok && ba.kind === 'char' && ba.spd <= 0 && !isAdmin()){ toast('移速为 0（负重脱力），走不动'); return; }
+          var perAp = ba.perAp > 0 ? ba.perAp : C.cellMeters;
+          var need = Math.max(1, Math.ceil(meters / perAp));
+          if(u.ap < need){
+            toast('走 ' + dist + ' 格（' + metersText(meters) + '）要 ' + need + ' AP，现在只有 ' + u.ap + '（移速 ' + metersText(ba.spd) + '/回合，每 AP 约 ' + metersText(perAp) + '）');
+            return;
+          }
+          u.ap -= need;
         }
         u.px = x; u.py = y;
-        log(u.name + ' 移动到 (' + x + ',' + y + ')' + (C.started && dist > 1 ? '，' + dist + ' 格，AP −' + dist : ''));
+        log(u.name + (crossed ? ' 跃过 ' + crossed.name + ' 移动到 ' : ' 移动到 ') + '(' + x + ',' + y + ')' +
+          (C.started ? '，' + dist + ' 格 / ' + metersText(meters) + '，AP −' + Math.max(1, Math.ceil(meters / (ba.perAp > 0 ? ba.perAp : C.cellMeters))) : ''));
         commit();
       };
     });
@@ -7013,6 +7159,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var u = unitById(selId) || myUnit(); if(!u) return;
       u.camp = q('#fbMvCamp').value; commit();
     };
+    var ac = q('#fbAimCancel');
+    if(ac) ac.onclick = function(){ aim = null; render(); };
     var du = q('#fbDelUnit');
     if(du) du.onclick = function(){
       var u = unitById(selId) || myUnit(); if(!u) return;
@@ -7047,16 +7195,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(turnLocked(u)){ toast(lockTip(u)); return; }
         var sp = null; (S.spells || []).forEach(function(s){ if(s.id === b.dataset.useSpell) sp = s; });
         if(!sp) return;
-        var cost = 0; (sp.costs || []).forEach(function(x){ if(/魔力|MP/i.test(x.k || '')) cost += Number(x.v) || 0; });
-        var castAp = sp.chant ? (Number(sp.chantVal) || 0) : 0;
-        if(castAp > u.ap){ toast('AP 不足：吟唱需要 ' + castAp + ' AP，当前 ' + u.ap); return; }
-        if(cost > 0) u.mp = Math.max(0, u.mp - cost);
-        if(castAp > 0) u.ap = Math.max(0, u.ap - castAp);
-        var v = Number(sp.coolVal) || 0;
-        var turns = !v ? 0 : (/回合|轮/.test(sp.coolUnit || '') ? v : Math.ceil(v / 6));
-        if(turns > 0) u.cds[sp.id] = turns;
-        log(u.name + ' 使用魔法「' + (sp.name || '未命名') + '」' + (cost ? '，魔力 −' + cost : '') + (castAp ? '，吟唱 −' + castAp + ' AP' : '') + (turns ? '，CD ' + turns + ' 回合' : ''));
-        commit();
+        /* 未开战 / 不能操作这个单位：保持原来的直接施放（不校验地形） */
+        if(!C.started || !canControl(u)){
+          if(castSpell(u, sp, null)){ aim = null; commit(); }
+          return;
+        }
+        var cd = Number(u.cds[sp.id]) || 0;
+        if(cd > 0){ toast('「' + (sp.name || '魔法') + '」还在冷却，剩 ' + cd + ' 回合'); return; }
+        aim = {spellId: sp.id, uid: u.id};
+        toast('选一个格子作为「' + (sp.name || '魔法') + '」的落点（射程 ' + rangeText(sp) + '、范围 ' + areaText(sp) + '）');
+        render();
       };
     });
     pane.querySelectorAll('[data-use-spec]').forEach(function(b){

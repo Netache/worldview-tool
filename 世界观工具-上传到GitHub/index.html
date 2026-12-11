@@ -7047,6 +7047,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .fb-crow{display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0}
 #paneFight .fb-crow .fb-cn{flex:1}
 #paneFight .fb-log{font-size:11px;line-height:1.75;color:#aab4c3;max-height:210px;overflow:auto}
+#paneFight .fb-logrow{cursor:pointer;border-radius:6px;padding:1px 5px;margin:0 -5px}
+#paneFight .fb-logrow:hover{background:#2b333f;color:#dce8f8}
+#paneFight .fb-logrow.nosnap{cursor:default}
+#paneFight .fb-logrow.nosnap:hover{background:transparent;color:#aab4c3}
+#paneFight .fb-loghint{font-size:10px;color:#7d8797;margin-top:4px}
 #paneFight .fb-vex{position:relative;width:100%;max-width:820px;background-color:#1c222b;border-right:1px dashed #3a424f;border-bottom:1px dashed #3a424f;border-radius:4px;touch-action:manipulation}
 #paneFight .fb-lines{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0}
 #paneFight .vnode{position:absolute;width:20px;height:20px;transform:translate(-50%,-50%);border-radius:50%;cursor:pointer;z-index:2;display:flex;align-items:center;justify-content:center}
@@ -7230,7 +7235,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }catch(e){}
     return r;
   }
-  function persist(){ try{ localStorage.setItem(K, JSON.stringify(C)); }catch(e){} }
+  function persist(){ try{ localStorage.setItem(K, JSON.stringify(C, function(k, v){ return k === 'snap' ? undefined : v; })); }catch(e){} }
   var pubTimer = null, lastPub = 0;
   function sendNow(){
     try{ if(window.__net && window.__net.sendCombat) window.__net.sendCombat(C); }catch(e){}
@@ -7594,6 +7599,23 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       txt: (mode === 'melee' ? '近战' : '远程') + '判定 ' + dtxt + ' = ' + atk + ' vs 闪避 ' + dfn + '（2D反 ' + e1 + '+' + e2 + ' + 1D爆 ' + e3 + '）'};
   }
   function r1(n){ return Math.round((Number(n) || 0) * 10) / 10; }
+  /* 命中判定的期望出值：近战 壮硕+1D壮硕+1D爆发；远程 协调+2D协调 */
+  function hitEV(u, mode){
+    var F = statsOfU(u).F;
+    var z = Math.max(0, Number(F.zhuo) || 0), b = Math.max(0, Number(F.bao) || 0), x = Math.max(0, Number(F.xie) || 0);
+    return mode === 'melee' ? (z + (z + 1) / 2 + (b + 1) / 2) : (x + (x + 1));
+  }
+  function canMeleeHit(u){
+    var m = battleAttrs(u).melee;
+    return C.units.some(function(o){
+      return o.id !== u.id && (Number(o.hp) || 0) > 0 && distMeters(u, o) <= m + 1e-9;
+    });
+  }
+  function defaultHitMode(u){
+    if(!u) return 'ranged';
+    if(!canMeleeHit(u)) return 'ranged';
+    return hitEV(u, 'melee') >= hitEV(u, 'ranged') ? 'melee' : 'ranged';
+  }
   /* 属性对抗：d属性 + 属性/2；可用「最高属性 / 最低属性」自动取 */
   function attrPick(u, key){
     var F = (u && statsOfU(u).F) || {};
@@ -7674,7 +7696,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       hit = hit.filter(function(o){ return (Number(o.hp) || 0) > 0; });
       /* 命中判定：只有需判定的魔法才掷骰；近战距离内可选，超出强制远程 */
       if(sp.hit === 'roll'){
-        var aimMode = (aim && aim.mode === 'melee') ? 'melee' : '';
+        var aimMode = (aim && (aim.mode === 'melee' || aim.mode === 'ranged')) ? aim.mode : '';
         var mlDist = battleAttrs(u).melee;
         var kept = [];
         hit.forEach(function(o){
@@ -7807,9 +7829,31 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     log((C.started ? '中途加入：' : '加入战斗：') + u.name + (C.started ? '（当回合 AP 为 0）' : ''));
     return u;
   }
+  function snapshotState(){
+    try{
+      return {round:C.round, activeId:C.activeId, started:C.started,
+        units:JSON.parse(JSON.stringify(C.units || []))};
+    }catch(e){ return null; }
+  }
   function log(txt){
-    C.log.unshift({t:Date.now(), txt:txt});
+    C.log.unshift({t:Date.now(), txt:txt, pre:!C.started, snap:snapshotState()});
     if(C.log.length > 80) C.log.length = 80;
+  }
+  /* 点战斗记录：回到这条记录刚发生完的状态，之后的记录一并丢弃 */
+  function rewindLog(i){
+    var e = C.log[i];
+    if(!e) return;
+    if(!e.snap){ toast('这条记录没有可回溯的状态'); return; }
+    var s = e.snap;
+    C.round = Number(s.round) || 0;
+    C.activeId = s.activeId || '';
+    C.started = !!s.started;
+    C.units = JSON.parse(JSON.stringify(s.units || []));
+    C.log = C.log.slice(0, i + 1);
+    aim = null;
+    if(C.activeId) selId = C.activeId;
+    toast('已回溯到：' + e.txt);
+    commit();
   }
 
   /* ---------- 战斗流程 ---------- */
@@ -7817,6 +7861,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(C.started) return;
     if(!C.units.length){ toast('先加入至少一个单位'); return; }
     C.started = true; C.round = 1;
+    /* 新一场战斗：只留下开战前的「加入战斗」记录，上一场的过程清掉 */
+    C.log = (C.log || []).filter(function(l){ return l && l.pre; });
     C.units.forEach(function(u){
       var src = srcOf(u); if(!src) return;
       var s = statsOf(src.obj);
@@ -7969,9 +8015,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return h;
   }
   function logHtml(){
-    return '<div class="fb-card"><div class="fb-ct">战斗记录</div><div class="fb-log">' +
-      (C.log.length ? C.log.slice(0, 18).map(function(l){ return '<div>' + esc(l.txt) + '</div>'; }).join('') : '<div class="fb-empty">暂无</div>') +
-      '</div></div>';
+    var rows = C.log.length ? C.log.slice(0, 18).map(function(l, i){
+      return '<div class="fb-logrow' + (l.snap ? '' : ' nosnap') + '" data-logi="' + i + '" title="' +
+        (l.snap ? '点击回溯到这条记录时的状态' : '这条记录没有可回溯的状态') + '">' + esc(l.txt) + '</div>';
+    }).join('') : '<div class="fb-empty">暂无</div>';
+    var any = C.log.some(function(l){ return l.snap; });
+    return '<div class="fb-card"><div class="fb-ct">战斗记录</div><div class="fb-log">' + rows + '</div>' +
+      (any ? '<div class="fb-loghint">点任意一条可回溯到当时的状态（之后的记录会被丢弃）</div>' : '') + '</div>';
   }
   function gridHtml(){
     var aimU = aim ? unitById(aim.uid) : null;
@@ -7986,7 +8036,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var canMeleeNow = C.units.some(function(o){
         return o.id !== aimU.id && (Number(o.hp) || 0) > 0 && distMeters(aimU, o) <= mlSel + 1e-9;
       });
-      var curMode = (aim && aim.mode === 'melee') ? 'melee' : (canMeleeNow ? 'melee' : 'ranged');
+      var curMode = (aim && (aim.mode === 'melee' || aim.mode === 'ranged')) ? aim.mode : defaultHitMode(aimU);
       h += '<div class="fb-row fb-aimrow">命中判定：' +
         '<button class="fb-btn' + (curMode === 'melee' ? ' on' : '') + '" data-aimmode="melee"' + (canMeleeNow ? '' : ' disabled') + '>近战（壮硕+1D壮硕+1D爆发）</button>' +
         '<button class="fb-btn' + (curMode === 'ranged' ? ' on' : '') + '" data-aimmode="ranged">远程（协调+2D协调）</button>' +
@@ -8309,6 +8359,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var nx = q('#fbNext');
     if(nx) nx.onclick = function(){ if(nx.disabled) return; nextTurn(); };
     var rs = q('#fbReset'); if(rs) rs.onclick = resetBattle;
+    pane.querySelectorAll('[data-logi]').forEach(function(el){
+      el.onclick = function(){ rewindLog(Number(el.dataset.logi)); };
+    });
     var cb = q('#fbCell');
     if(cb) cb.onchange = function(){ C.cellMeters = Math.max(0.5, Number(cb.value) || 1.5); commit(); };
     var sel = q('#fbTgt');
@@ -8421,7 +8474,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         }
         var cd = Number(u.cds[sp.id]) || 0;
         if(cd > 0){ toast('「' + (sp.name || '魔法') + '」还在冷却，剩 ' + cd + ' 回合'); return; }
-        aim = {spellId: sp.id, uid: u.id};
+        aim = {spellId: sp.id, uid: u.id, mode: defaultHitMode(u)};
         toast('选一个交点作为「' + (sp.name || '魔法') + '」的落点（射程 ' + rangeText(sp) + '、范围 ' + areaText(sp) + '）');
         render();
       };
@@ -8455,7 +8508,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   window.__cbtRemote = function(obj){
     var incoming = norm(obj);
     C = incoming;
-    try{ localStorage.setItem(K, JSON.stringify(C)); }catch(e){}
+    try{ localStorage.setItem(K, JSON.stringify(C, function(k, v){ return k === 'snap' ? undefined : v; })); }catch(e){}
     if(fightBusy()){ fightPending = true; return; }
     if(document.getElementById('paneFight') && !document.getElementById('paneFight').hidden) render();
   };

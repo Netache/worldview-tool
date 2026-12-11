@@ -825,6 +825,9 @@ const EFF_TRIGGERS = [
   ['act','使用动作时'], ['move','移动时']
 ];
 const EFF_ATTRS = [['zhuo','壮硕'],['bao','爆发'],['xie','协调'],['fan','反应'],['jing','精神'],['xing','幸运']];
+/* 能由状态/专长临时加成的非一级属性（减伤是独立一层防御） */
+const EFF_MORE = [['jian','减伤']];
+const EFF_STAT_OPTS = EFF_ATTRS.concat(EFF_MORE);
 /* 位阶：结算优先级 + 图鉴排序，S 最高、E 最低（默认 C） */
 const EFF_RANKS = ['E','D','C','B','A','S'];
 /* 状态分类：正面 / 负面 / 特殊 */
@@ -857,7 +860,7 @@ function effTriggerName(k){
 const EFF_RES = [['hp','HP'],['mp','MP'],['ap','AP']];
 function EFF_RES_NAME(k){ for(const r of EFF_RES) if(r[0]===k) return r[1]; return 'HP'; }
 function effAttrName(k){
-  for(const a of EFF_ATTRS) if(a[0]===k) return a[1];
+  for(const a of EFF_STAT_OPTS) if(a[0]===k) return a[1];
   return '壮硕';
 }
 /* 公式支持：5d6 / 5d精神 / 2d6+3 / 1d6-1 / 7；加减号串联多段 */
@@ -963,9 +966,9 @@ function normalizeSpellUses(){
 }
 /* 这两个名字表必须在 load() 之前就位：normalizeChar 在解析阶段就会用到它们
    （放在后面会命中 TDZ，导致整份角色表加载失败被清空——2026-12-08 定位） */
-const SEC_NAMES = ['生命上限 HP','魔力上限 MP','行动力上限 AP','基础伤害','基础防御','负重上限','移动速度','跳跃高度','跳跃距离','飞行高度','视野距离','最大发力','全判定加成'];
+const SEC_NAMES = ['生命上限 HP','魔力上限 MP','行动力上限 AP','基础伤害','基础防御','减伤','负重上限','移动速度','跳跃高度','跳跃距离','飞行高度','视野距离','最大发力','全判定加成'];
 /* 二级属性分组：战斗部分 / 战外部分 */
-const SEC_COMBAT = ['生命上限 HP','魔力上限 MP','行动力上限 AP','基础伤害','基础防御','全判定加成'];
+const SEC_COMBAT = ['生命上限 HP','魔力上限 MP','行动力上限 AP','基础伤害','基础防御','减伤','全判定加成'];
 /* 旧属性名：只为兼容老存档的装备加成，不在下拉里出现 */
 const SEC_ALIAS = {'基础物理伤害':'基础伤害','最大爆发力度':'最大发力','幸运判定加成':'全判定加成','AP 上限':'行动力上限 AP'};
 const SEC_LEGACY = ['定性力量','躯体力度','SAN 上限'];
@@ -3138,6 +3141,7 @@ function statRowsHtml(c){
     ['行动力上限 AP','3+⌊基础协调/15⌋+⌊附加协调/25⌋', 3+Math.floor((Number(c.xie)||0)/15)+Math.floor(Math.max(0,x-(Number(c.xie)||0))/25)],
     ['基础伤害','爆发+精神', b+j],
     ['基础防御','(反应+壮硕+协调)/2', (fq+z+x)/2],
+    ['减伤','0（常驻，只能靠装备/状态等增加）', 0],
     ['近战距离','体型²×0.3+武器体积', meleeReach(c)],
     ['全判定加成','⌊幸运/3⌋', Math.floor(k/3)]
   ];
@@ -3670,7 +3674,7 @@ function specBlocksHtml(it){
         h += '<span class="fxnum"><input type="number" min="1" step="1" data-sps="'+bi+':'+oi+'" value="'+(Number(o.stacks)||1)+'" title="每次施加的层数"><i>层</i></span>';
       }
       if(o.k==='stat'){
-        h += '<select data-spstat="'+bi+':'+oi+'">'+EFF_ATTRS.map(function(a){ return '<option value="'+a[0]+'"'+(o.stat===a[0]?' selected':'')+'>'+a[1]+'</option>'; }).join('')+'</select>';
+        h += '<select data-spstat="'+bi+':'+oi+'">'+EFF_STAT_OPTS.map(function(a){ return '<option value="'+a[0]+'"'+(o.stat===a[0]?' selected':'')+'>'+a[1]+'</option>'; }).join('')+'</select>';
         h += '<input type="number" step="1" data-spv="'+bi+':'+oi+'" value="'+esc(o.v==null?'0':o.v)+'" style="width:80px">';
       } else if(o.k==='res'){
         h += '<select data-spres="'+bi+':'+oi+'">'+EFF_RES.map(function(r){ return '<option value="'+r[0]+'"'+((o.res||'hp')===r[0]?' selected':'')+'>'+r[1]+'</option>'; }).join('')+'</select>';
@@ -3900,7 +3904,7 @@ function renderDetailEff(i){
         h += '<span class="fxnum"><input type="number" min="1" step="1" data-ops="'+bi+':'+oi+'" value="'+(Number(o.stacks)||1)+'" title="每次施加的层数"><i>层</i></span>';
       }
       if(o.k==='stat'){
-        h += '<select data-opstat="'+bi+':'+oi+'">'+EFF_ATTRS.map(function(a){ return '<option value="'+a[0]+'"'+(o.stat===a[0]?' selected':'')+'>'+a[1]+'</option>'; }).join('')+'</select>';
+        h += '<select data-opstat="'+bi+':'+oi+'">'+EFF_STAT_OPTS.map(function(a){ return '<option value="'+a[0]+'"'+(o.stat===a[0]?' selected':'')+'>'+a[1]+'</option>'; }).join('')+'</select>';
         h += '<input type="number" step="1" data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'0':o.v)+'" style="width:80px">';
       } else if(o.k==='res'){
         h += '<select data-opres="'+bi+':'+oi+'">'+EFF_RES.map(function(r){ return '<option value="'+r[0]+'"'+((o.res||'hp')===r[0]?' selected':'')+'>'+r[1]+'</option>'; }).join('')+'</select>';
@@ -7302,13 +7306,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       apMax: 3 + Math.floor(xb / 15) + Math.floor(xExtra / 25),
       dmg: Math.round(b + j),
       def: Math.round((f + z + x) / 2 * 100) / 100,
+      dr: Math.round((Number(equipBonuses(src)['减伤']) || 0) * 100) / 100,
       judge: Math.floor(k / 3),
       melee: meleeReach(src)
     };
   }
   function statsOfU(u){
     var src = srcOf(u);
-    if(!src) return {F:{zhuo:0,bao:0,xie:0,fan:0,jing:0,xing:0}, dmg:0, def:0, judge:0, melee:0, hpMax:0, mpMax:0, apMax:0};
+    if(!src) return {F:{zhuo:0,bao:0,xie:0,fan:0,jing:0,xing:0}, dmg:0, def:0, dr:0, judge:0, melee:0, hpMax:0, mpMax:0, apMax:0};
     var s = statsOf(src.obj), m = (u && u.mods) || {};
     var F = {};
     EFF_ATTRS.forEach(function(a){ F[a[0]] = (Number(s.F[a[0]]) || 0) + (Number(m[a[0]]) || 0); });
@@ -7317,6 +7322,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       hpMax:s.hpMax, mpMax:s.mpMax, apMax:s.apMax,
       dmg:Math.round(F.bao + F.jing),
       def:Math.round((F.fan + F.zhuo + F.xie) / 2 * 100) / 100,
+      dr:Math.round(((Number(s.dr) || 0) + (Number(m.jian) || 0)) * 100) / 100,
       judge:Math.floor(F.xing / 3),
       melee:meleeReach(src.obj)
     };
@@ -7435,8 +7441,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           if(o.k !== 'dmg') return;
           var r = rollDiceExprTotal(o.v, statsOfU(u).F);
           var dmg = Math.max(0, Math.round(r.total));
-          u.hp = Math.max(0, u.hp - dmg);
-          log(u.name + ' 的专长「' + (it.name || '专长') + '」触发（' + effTriggerName(at) + '）：伤害 ' + dmg + '（' + (o.v || '0') + ' → ' + r.detail + '），剩余 HP ' + u.hp);
+          var mP = mitigate(u, dmg);
+          u.hp = Math.max(0, Math.round((u.hp - mP.fin) * 100) / 100);
+          log(u.name + ' 的专长「' + (it.name || '专长') + '」触发（' + effTriggerName(at) + '）：伤害 ' + dmg + '（' + (o.v || '0') + ' → ' + r.detail + '）' + mitText(mP) + '，实扣 ' + mP.fin + '，剩余 HP ' + u.hp);
           if(u.hp <= 0) log(u.name + ' 倒下了');
         });
       });
@@ -7472,8 +7479,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(!target || target.id === u.id || (Number(target.hp) || 0) <= 0) target = u;
       var r = rollDiceExprTotal(o.v, statsOfU(u).F);
       var dmg = Math.max(0, Math.round(r.total));
-      target.hp = Math.max(0, target.hp - dmg);
-      log(u.name + ' 使用专长「' + (spec.name || '专长') + '」对 ' + target.name + ' 造成 ' + dmg + ' 伤害（' + (o.v || '0') + '），剩余 HP ' + target.hp);
+      var mS = mitigate(target, dmg);
+      target.hp = Math.max(0, Math.round((target.hp - mS.fin) * 100) / 100);
+      log(u.name + ' 使用专长「' + (spec.name || '专长') + '」对 ' + target.name + ' 造成 ' + mS.fin + ' 伤害（' + (o.v || '0') + mitText(mS) + '），剩余 HP ' + target.hp);
       if(target.hp <= 0) log(target.name + ' 倒下了');
     });
     return true;
@@ -7490,8 +7498,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         var dr = rollDiceExprTotal(d.v, dAttrs);
         var stkD = Math.max(1, Number(d.stacks) || 1);
         var dd = Math.max(0, Math.round(dr.total)) * stkD;
-        u.hp = Math.max(0, u.hp - dd);
-        log(u.name + ' 受「' + (d.name || '持续伤害') + '」侵蚀：伤害 ' + dd + (stkD > 1 ? '（' + stkD + ' 层）' : '') + '，剩余 HP ' + u.hp);
+        var mDot = mitigate(u, dd);
+        u.hp = Math.max(0, Math.round((u.hp - mDot.fin) * 100) / 100);
+        log(u.name + ' 受「' + (d.name || '持续伤害') + '」侵蚀：伤害 ' + dd + (stkD > 1 ? '（' + stkD + ' 层）' : '') + mitText(mDot) + '，实扣 ' + mDot.fin + '，剩余 HP ' + u.hp);
         d.turns = (Number(d.turns) || 0) - 1;
         if(d.turns > 0) keepDots.push(d);
         else log(u.name + ' 的「' + (d.name || '持续伤害') + '」结束');
@@ -7532,8 +7541,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           var r = rollDiceExprTotal(o.v, attrs);
           var stkN = Math.max(1, Number(inst.stacks) || 1);
           var dmg = Math.max(0, Math.round(r.total)) * stkN;
-          u.hp = Math.max(0, u.hp - dmg);
-          log(u.name + ' 的「' + (eff.name || '状态') + '」触发（' + effTriggerName(at) + '）：伤害 ' + dmg + (useOwn ? '（按持有者属性）' : '') + '，剩余 HP ' + u.hp);
+          var mE = mitigate(u, dmg);
+          u.hp = Math.max(0, Math.round((u.hp - mE.fin) * 100) / 100);
+          log(u.name + ' 的「' + (eff.name || '状态') + '」触发（' + effTriggerName(at) + '）：伤害 ' + dmg + (useOwn ? '（按持有者属性）' : '') + mitText(mE) + '，实扣 ' + mE.fin + '，剩余 HP ' + u.hp);
           if(u.hp <= 0){ log(u.name + ' 倒下了'); return; }
         });
       });
@@ -7593,7 +7603,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function alive(){ return order().filter(function(u){ return (Number(u.hp) || 0) > 0; }); }
   /* 把角色的二级属性换算成战场参数 */
   function battleAttrs(u){
-    var out = {spd:0, perAp:0, jump:0, judge:0, melee:0, dmg:0, def:0, ok:false};
+    var out = {spd:0, perAp:0, jump:0, judge:0, melee:0, dmg:0, def:0, dr:0, ok:false};
     var src = srcOf(u);
     if(!src || !src.obj) return out;
     var o = src.obj, d = null;
@@ -7607,6 +7617,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     out.melee = Number(st.melee) || 0;                       /* 近战距离（米） */
     out.dmg = Number(st.dmg) || 0;
     out.def = Number(st.def) || 0;
+    out.dr = Number(st.dr) || 0;
     out.perAp = out.spd > 0 ? out.spd : 0;                   /* 1 AP 可移动米数 = 移速 */
     return out;
   }
@@ -7617,6 +7628,26 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return Math.sqrt(dx * dx + dy * dy) * (Number(C.cellMeters) || 1.5);
   }
   function dside(side){ return 1 + Math.floor(Math.random() * Math.max(1, Number(side) || 1)); }
+  function fmtNum(v){ return Math.round((Number(v) || 0) * 100) / 100; }
+  /* 三层防御：格挡（临时，优先扣）→ 基础防御（常驻）→ 减伤（常驻且不可贯穿） */
+  function mitigate(o, raw, blkOverride){
+    var st = statsOfU(o);
+    var armor = Math.max(0, Number(st.def) || 0);
+    var dr = Math.max(0, Number(st.dr) || 0);
+    var blk = (blkOverride === undefined) ? Math.max(0, Number(o.block) || 0) : Math.max(0, Number(blkOverride) || 0);
+    var left = Math.max(0, Number(raw) || 0);
+    var b1 = Math.min(left, blk); left = left - b1;
+    var a1 = Math.min(left, armor); left = left - a1;
+    var d1 = Math.min(left, dr); left = left - d1;
+    return {raw: raw, block: fmtNum(b1), armor: fmtNum(a1), dr: fmtNum(d1), fin: fmtNum(left)};
+  }
+  function mitText(m){
+    var parts = [];
+    if(m.block > 0) parts.push('格挡 ' + fmtNum(m.block));
+    if(m.armor > 0) parts.push('防御 ' + fmtNum(m.armor));
+    if(m.dr > 0) parts.push('减伤 ' + fmtNum(m.dr));
+    return parts.length ? (' − ' + parts.join(' − ')) : '';
+  }
   /* 命中判定：近战→壮硕+1D壮硕+1D爆发；远程→协调+2D协调；应对→2D反应+1D爆发 */
   function hitCheck(att, def, mode){
     var a = statsOfU(att), d = statsOfU(def);
@@ -7831,9 +7862,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             };
             hit.forEach(function(o){
               var d1 = dmgRoll(o);
-              var fin = Math.max(0, Math.round(d1.raw));
-              o.hp = Math.max(0, o.hp - fin);
-              extra += '；对 ' + o.name + (o.name === u.name ? '（自身）' : '') + ' 造成 ' + fin + ' 伤害（' + d1.txt + '），剩余 HP ' + o.hp;
+              var m = mitigate(o, d1.raw);
+              o.hp = Math.max(0, Math.round((o.hp - m.fin) * 100) / 100);
+              extra += '；对 ' + o.name + (o.name === u.name ? '（自身）' : '') + ' 造成 ' + m.fin + ' 伤害（' + d1.txt + mitText(m) + '），剩余 HP ' + o.hp;
             });
           }
         } else if(f.k === 'eff'){
@@ -8074,10 +8105,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       def.cg = C.round;
       note += '对攻成功，本次伤害被抵消';
     } else {
-      var reduce = blockOk ? Math.round(Number(def.block) || Math.round(B.z * 3)) : 0;
-      var fin = Math.max(0, dmg - reduce);
-      def.hp = Math.max(0, def.hp - fin);
-      note += '命中，伤害 ' + dmg + (reduce ? ' − 格挡 ' + reduce : '') + ' → 实扣 ' + fin + '，剩余 HP ' + def.hp;
+      var blkV = blockOk ? Math.round(Number(def.block) || Math.round(B.z * 3)) : 0;
+      var m = mitigate(def, dmg, blkV);
+      def.hp = Math.max(0, Math.round((def.hp - m.fin) * 100) / 100);
+      note += '命中，伤害 ' + dmg + mitText(m) + ' → 实扣 ' + m.fin + '，剩余 HP ' + def.hp;
       if(counter === 'block' && !blockOk) note += '（防御对抗失败，没有减伤）';
       if(counter === 'counter') note += cgUsed ? '（对攻本小回合已用过，按命中结算）' : '（对攻失败）';
       if(counter === 'active'){ def.ap = Math.min(def.apMax || 99, (Number(def.ap) || 0) + 1); note += '，返还 1 AP 用于结算后的主动动作'; }
@@ -8219,6 +8250,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       '<tr><td>行动力 AP</td><td><b class="v-ap">' + u.ap + ' / ' + u.apMax + '</b></td><td class="fx">3+⌊基础协调/15⌋+⌊附加协调/25⌋</td></tr>' +
       '<tr><td>基础伤害</td><td>' + s.dmg + '</td><td class="fx">爆发+精神</td></tr>' +
       '<tr><td>基础防御</td><td>' + s.def + '</td><td class="fx">(反应+壮硕+协调)/2</td></tr>' +
+      '<tr><td>减伤</td><td><b class="v-dr">' + (s.dr || 0) + '</b></td><td class="fx">0（常驻，只能靠装备/状态等增加）</td></tr>' +
       '<tr><td>全判定加成</td><td>' + s.judge + '</td><td class="fx">⌊幸运/3⌋</td></tr>' +
       '<tr><td>移速</td><td>' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.spd) + ' / AP' : '—'; })() + '</td><td class="fx">(爆发+协调)/4 ×负重</td></tr>' +
       '<tr><td>近战距离</td><td><b class="v-melee">' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.melee) : '—'; })() + '</b></td><td class="fx">体型²×0.3+武器体积</td></tr>' +

@@ -1970,7 +1970,7 @@ function renderRoster(){
         '<option value="-1"'+(LIST_SORT.char.dir===-1?' selected':'')+'>从高到低</option></select>'
     ].join('')+
     '<button id="newChar" class="primary" style="margin-left:8px"'+(canMakeChar()?'':' disabled title="每个账号只能创建一个角色"')+'>＋ 新建角色</button></div>'+
-    '<div class="onlinecard"><h3>在线状态</h3><div id="rosterOnline">'+(window.__onlineHtml ? window.__onlineHtml() : '<div class="hint">连接中…</div>')+'</div></div>';
+    '';
   if(list.length===0){
     html += '<div class="hint" style="padding:24px">'+(q?'没有名字包含「'+esc(charQ)+'」的角色。':'还没有角色，点右上角「＋ 新建角色」开始。')+'</div>';
   } else {
@@ -6399,7 +6399,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         localStorage.setItem('wt_snap_tag', String(tag || ''));
         if(snap.ts) localStorage.setItem('wt_snap_ts', String(snap.ts));
         lastSig = hashStr(localRaw());   /* 已同步到的最新状态：别再把这份原样推回去 */
-        syncState.muteUntil = Date.now() + 2500;   /* 短暂静默，防止两边来回对推 */
       }
     }catch(e){}
     return wrote;
@@ -6536,7 +6535,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       }
     }catch(e){ cloud.msg = '存档出错 ' + e.message; }
     cloud.pushing = false;
-    paintOnline();
+    paintCloud();
     return true;
   }
   function cloudPushSoon(){
@@ -6584,253 +6583,32 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }
     return btoa(bin);
   }
-  /* ---------- 多人房间：浏览器 MQTT 长连接，改动即时推给房间内所有人 ---------- */
-  var SYNC_KEY = 'wt_sync';
-  var SYNC_DEF = {server:'wss://broker.emqx.io:8084/mqtt', room:'wv-world', name:'', on:true};
-  var syncState = {ok:false, msg:'未连接', peers:{}, pending:null, lastOk:''};
-  var mq = {ws:null, ready:false, seq:2, retry:0, timer:null, ping:null};
-  var SELF_ID = 'x' + Math.random().toString(36).slice(2, 10);
-  var pushTimer = null, pushPending = false, lastSig = null, lastDirty = null;
-
-  function syncCfg(){
-    var o = {};
-    try{ o = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}; }catch(e){ o = {}; }
-    for(var k in SYNC_DEF){ if(o[k] === undefined) o[k] = SYNC_DEF[k]; }
-    o.server = SYNC_DEF.server;   /* 所有人固定同一台服务器 */
-    o.room = 'wv-world';          /* 所有人固定同一个房间，不再显示房间号 */
-    o.on = true;                  /* 必须自动连接 */
-    return o;
-  }
-  function roomKey(cfg){
-    return 'wv/' + String(cfg.room || 'default').replace(/[^0-9A-Za-z_-]/g, '-') + '/';
-  }
+  /* ---------- 云存档：只做本机保存 + 写回 GitHub 存档，没有多人房间 ---------- */
+  var lastSig = null, lastDirty = null;
   function myName(){
-    var cfg = syncCfg();
-    var nm = String(cfg.name || '').trim();
-    /* 「访客」只是没登录时的占位名，不能盖住真实账号 */
-    if(nm && nm !== '访客') return nm;
     var u = '';
     try{ u = localStorage.getItem('wt_session') || ''; }catch(e){}
-    if(u) return u;
-    try{ u = localStorage.getItem('wt_last_user') || ''; }catch(e){}
+    if(!u){ try{ u = localStorage.getItem('wt_last_user') || ''; }catch(e){} }
     return u || '访客';
   }
-
-  /* --- 最小 MQTT 3.1.1 over WebSocket --- */
-  function mqLen(n){
-    var out = [];
-    do{ var d = n % 128; n = Math.floor(n / 128); if(n > 0) d |= 0x80; out.push(d); }while(n > 0);
-    return new Uint8Array(out);
-  }
-  function mqStr(s){
-    var b = new TextEncoder().encode(s);
-    var out = new Uint8Array(2 + b.length);
-    out[0] = (b.length >> 8) & 255; out[1] = b.length & 255; out.set(b, 2);
-    return out;
-  }
-  function mqJoin(parts){
-    var total = 0; parts.forEach(function(p){ total += p.length; });
-    var out = new Uint8Array(total), off = 0;
-    parts.forEach(function(p){ out.set(p, off); off += p.length; });
-    return out;
-  }
-  function mqPacket(header, payload){
-    var len = mqLen(payload.length);
-    var out = new Uint8Array(1 + len.length + payload.length);
-    out[0] = header; out.set(len, 1); out.set(payload, 1 + len.length);
-    return out;
-  }
-  function mqConnect(id){
-    var vh = mqJoin([mqStr('MQTT'), new Uint8Array([4, 0x02, 0, 60])]);
-    return mqPacket(0x10, mqJoin([vh, mqStr(id)]));
-  }
-  function mqSubscribe(topic){
-    var id = mq.seq++;
-    var vh = mqJoin([new Uint8Array([(id >> 8) & 255, id & 255]), mqStr(topic), new Uint8Array([0])]);
-    return mqPacket(0x82, vh);
-  }
-  function mqPublish(topic, text, retain){
-    var body = mqJoin([mqStr(topic), new TextEncoder().encode(text)]);
-    return mqPacket(retain ? 0x31 : 0x30, body);
-  }
-  function mqParse(buf){
-    var i = 0, mul = 1, len = 0, b;
-    var type = buf[0] >> 4;
-    i = 1;
-    do{ b = buf[i++]; len += (b & 127) * mul; mul *= 128; }while(b & 128);
-    if(type === 3){
-      var tl = (buf[i] << 8) | buf[i + 1]; i += 2;
-      var topic = new TextDecoder().decode(buf.subarray(i, i + tl)); i += tl;
-      var payload = new TextDecoder().decode(buf.subarray(i, i + len));
-      return {type: 3, topic: topic, payload: payload};
-    }
-    return {type: type};
-  }
-
-  function mqStatus(txt, ok){
-    syncState.msg = txt;
-    if(ok !== undefined) syncState.ok = ok;
-    var dot = document.getElementById('syncDot');
-    if(dot){
-      dot.textContent = ok ? '已连接' : '未连接';
-      dot.style.color = ok ? 'var(--ok)' : 'var(--mut)';
-    }
-    var box = document.getElementById('syncMsg');
-    if(box) box.textContent = syncState.msg;
-    paintOnline();
-  }
-  function peerList(){
-    var now = Date.now(), map = {}, order = [];
-    for(var k in syncState.peers){
-      var p = syncState.peers[k];
-      if(!p || now - (Number(p.ts) || 0) >= 12000) continue;
-      var n = String(p.n || k), ts = Number(p.ts) || 0;
-      var e = map[n];
-      if(!e){
-        e = map[n] = {n:n, c:p.c || '', t:p.t || '', ts:ts, cTs:p.c ? ts : -1, tTs:p.t ? ts : -1, k:1};
-        order.push(n);
-      } else {
-        e.k++;
-        if(ts > e.ts) e.ts = ts;
-        /* 角色/页面取「最近一条有内容的」，避免新状态是「未选角色」时把角色名盖掉 */
-        if(p.c && ts >= e.cTs){ e.c = p.c; e.cTs = ts; }
-        if(p.t && ts >= e.tTs){ e.t = p.t; e.tTs = ts; }
-      }
-    }
-    var out = order.map(function(n){ return map[n]; });
-    out.sort(function(a, b){ return String(a.n).localeCompare(String(b.n), 'zh'); });
-    return out;
-  }
-  function peerCount(){ return peerList().length; }
-  function paintOnline(){
-    var box = document.getElementById('syOnline');
-    if(box) box.textContent = '在线：' + peerCount();
-    if(window.__paintRosterOnline) window.__paintRosterOnline();
+  function paintCloud(){
     var chip = document.getElementById('netChip');
-    if(chip){
-      var tag = mq.ready ? ('在线 ' + peerCount()) : '连接中…';
-      if(cloud.lastOk && Date.now() - cloud.lastOk < 300000) tag += ' · 已存档';
-      var isAdmin = !!(window.__perm && window.__perm.admin && window.__perm.admin());
-      if(isAdmin && localStorage.getItem('wt_session') && !cloudToken()){
-        tag += ' · 点我连云存档';
-        chip.style.cursor = 'pointer';
-        chip.onclick = function(){
-          var t = prompt('粘贴 GitHub 令牌（ghp_ 或 github_pat_ 开头，只会存在这台设备的浏览器里）');
-          if(t && t.trim().length > 20){ try{ localStorage.setItem(CLOUD_KEY, t.trim()); }catch(e){} cloudPushSoon(); }
-        };
-      }
-      chip.textContent = tag;
-      chip.title = cloud.msg || '';
+    if(!chip) return;
+    var tag = '本机';
+    if(cloud.lastOk && Date.now() - cloud.lastOk < 300000) tag = '已存档';
+    var isAdmin = !!(window.__perm && window.__perm.admin && window.__perm.admin());
+    if(isAdmin && localStorage.getItem('wt_session') && !cloudToken()){
+      tag += ' · 点我连云存档';
+      chip.style.cursor = 'pointer';
+      chip.onclick = function(){
+        var t = prompt('粘贴 GitHub 令牌（ghp_ 或 github_pat_ 开头，只会存在这台设备的浏览器里）');
+        if(t && t.trim().length > 20){ try{ localStorage.setItem(CLOUD_KEY, t.trim()); }catch(e){} cloudPushSoon(); }
+      };
     }
+    chip.textContent = tag;
+    chip.title = cloud.msg || '';
   }
-
-  function mqClose(){
-    mq.ready = false;
-    if(mq.ping){ clearInterval(mq.ping); mq.ping = null; }
-    if(mq.ws){ try{ mq.ws.close(); }catch(e){} mq.ws = null; }
-  }
-  function mqStart(){
-    var cfg = syncCfg();
-    if(!cfg.on){ mqStatus('已关闭', false); return; }
-    mqClose();
-    mqStatus('连接中…', false);
-    var ws;
-    try{ ws = new WebSocket(cfg.server, 'mqtt'); }catch(e){ mqStatus('连接失败：' + e.message, false); mqRetry(); return; }
-    ws.binaryType = 'arraybuffer';
-    mq.ws = ws;
-    ws.onopen = function(){
-      ws.send(mqConnect('wv_' + Math.random().toString(36).slice(2, 10)));
-    };
-    ws.onmessage = function(ev){
-      var pkt = mqParse(new Uint8Array(ev.data));
-      if(pkt.type === 2){
-        mq.ready = true; mq.retry = 0;
-        mqStatus('已连接', true);
-        ws.send(mqSubscribe(roomKey(syncCfg()) + 's'));
-        ws.send(mqSubscribe(roomKey(syncCfg()) + 'p'));
-        ws.send(mqSubscribe(roomKey(syncCfg()) + 'q'));
-        ws.send(mqSubscribe(roomKey(syncCfg()) + 'c'));
-        mqHello();
-        mqSend(roomKey(syncCfg()) + 'q', {from: myName(), cid: SELF_ID, ts: Date.now()}, false);
-        if(mq.ping) clearInterval(mq.ping);
-        mq.ping = setInterval(function(){ if(ws.readyState === 1) ws.send(new Uint8Array([0xC0, 0])); }, 45000);
-        return;
-      }
-      if(pkt.type === 3) onMqMessage(pkt.topic, pkt.payload);
-    };
-    ws.onclose = function(){
-      if(mq.ws !== ws) return;
-      mq.ready = false; mqStatus('连接断开', false); mqRetry();
-    };
-    ws.onerror = function(){ mqStatus('连接出错', false); };
-  }
-  function mqRetry(){
-    mq.retry = Math.min(mq.retry + 1, 6);
-    if(mq.timer) clearTimeout(mq.timer);
-    mq.timer = setTimeout(function(){ if(syncCfg().on) mqStart(); }, mq.retry * 2000);
-  }
-  function mqSend(topic, obj, retain){
-    if(!mq.ws || mq.ws.readyState !== 1) return false;
-    mq.ws.send(mqPublish(topic, JSON.stringify(obj), retain));
-    return true;
-  }
-  function whoAmI(){
-    var cname = '';
-    try{ if(window.__authAPI && window.__curName) cname = window.__curName() || ''; }catch(e){}
-    return cname;
-  }
-  function mqHello(){
-    var cfg = syncCfg();
-    mqSend(roomKey(cfg) + 'p', {n: myName(), c: whoAmI(), t: (document.body.dataset.tab || ''), cid: SELF_ID, ts: Date.now()}, false);
-  }
-
-  function onMqMessage(topic, text){
-    var base = roomKey(syncCfg());
-    if(topic === base + 'q'){
-      var qq = null; try{ qq = JSON.parse(text); }catch(e){}
-      if(qq && qq.cid === SELF_ID) return;
-      var now = Date.now();
-      if(syncState.lastAnswer && now - syncState.lastAnswer < 800) return;
-      syncState.lastAnswer = now;
-      if(!localStorage.getItem('chartool')) return;
-      mqPublishState(false);
-      return;
-    }
-    if(topic === base + 'p'){
-      var p = null; try{ p = JSON.parse(text); }catch(e){}
-      if(p && p.n){ syncState.peers[p.cid || p.n] = {n: p.n, ts: p.ts || Date.now(), c: p.c || '', t: p.t || ''}; mqStatus(syncState.msg, syncState.ok); }
-      return;
-    }
-    if(topic === base + 'c'){
-      var cp = null; try{ cp = JSON.parse(text); }catch(e){ return; }
-      if(!cp || !cp.cbt) return;
-      if(cp.cid === SELF_ID || (!cp.cid && cp.from === myName())) return;
-      try{ localStorage.setItem('wvcombat', JSON.stringify(cp.cbt)); }catch(e){}
-      if(window.__cbtRemote) window.__cbtRemote(cp.cbt);
-      return;
-    }
-    var data = null;
-    try{ data = JSON.parse(text); }catch(e){ return; }
-    if(!data || !data.snap) return;
-    var snap = data.snap;
-    var tag = Number(localStorage.getItem('wt_snap_tag') || 0);
-    if(Number(snap.t) && Number(snap.t) === tag) return;
-    var inTs = Number(snap.ts || 0), loTs = Number(localStorage.getItem('wt_snap_ts') || 0);
-    if(inTs && loTs && inTs <= loTs) return;
-    if(data.cid === SELF_ID || (!data.cid && data.from === myName())) return;
-    if(!canApplyNow()){ syncState.pending = snap; mqStatus('有更新，等这次输入结束再载入', syncState.ok); return; }
-    applySnap(snap, snap.t, 'full');
-    syncState.lastOk = '刚刚同步';
-    mqStatus('已载入他人改动', true);
-    if(!window.__softReload || !window.__softReload()) location.reload();
-    lastSig = hashStr(localRaw());
-  }
-  function canApplyNow(){
-    var a = document.activeElement;
-    if(!a) return true;
-    return !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
-  }
-
+  /* 本机数据的指纹：角色（去掉界面状态）+ 地图 + 天赋树，用来判断「有没有真的改过」 */
   function localRaw(){
     var c = '';
     try{
@@ -6843,15 +6621,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }catch(e){ c = localStorage.getItem('chartool') || ''; }
     return c + '\u0001' + (localStorage.getItem('maptree') || '') + '\u0001' + (localStorage.getItem('talenttree') || '');
   }
-  function hashStr(s){
+  function hashStr(str){
     var hh = 2166136261;
-    for(var i = 0; i < s.length; i++){ hh ^= s.charCodeAt(i); hh = Math.imul(hh, 16777619); }
+    for(var i = 0; i < str.length; i++){ hh ^= str.charCodeAt(i); hh = Math.imul(hh, 16777619); }
     return (hh >>> 0).toString(16);
   }
+  /* 把本机四份数据打成一个快照（云端存档用；界面状态不写上云） */
   function snapFromLocal(){
     var o = {v:1, t:Date.now(), ts:Date.now(), char:null, map:null, talent:null, combat:null};
     try{ o.char = JSON.parse(localStorage.getItem('chartool') || 'null'); }catch(e){}
-    if(o.char && typeof o.char === 'object'){ delete o.char.lastTab; delete o.char.currentId; }   /* 界面状态不上传 */
+    if(o.char && typeof o.char === 'object'){ delete o.char.lastTab; delete o.char.currentId; }
     try{ o.map = JSON.parse(localStorage.getItem('maptree') || 'null'); }catch(e){}
     try{ o.talent = JSON.parse(localStorage.getItem('talenttree') || 'null'); }catch(e){}
     try{ o.combat = JSON.parse(localStorage.getItem('wvcombat') || 'null'); }catch(e){}
@@ -6860,98 +6639,21 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function stampOfLocal(){
     return parseInt(hashStr(localRaw()), 16);
   }
-  function mqPublishState(manual){
-    var cfg = syncCfg();
-    var snap = snapFromLocal();
-    snap.t = stampOfLocal();
-    snap.ts = snap.ts || Date.now();
-    try{ localStorage.setItem('wt_snap_tag', String(snap.t)); localStorage.setItem('wt_snap_ts', String(snap.ts)); }catch(e){}
-    var ok = mqSend(roomKey(cfg) + 's', {snap: snap, from: myName(), cid: SELF_ID}, false);
-    if(!ok){ if(manual) mqStatus('发送失败', false); return false; }
-    lastSig = hashStr(localRaw());
-    syncState.lastOk = '刚刚同步';
-    mqStatus(manual ? '已同步' : '已同步改动', true);
-    return true;
-  }
-  function mqPush(manual){
-    var cfg = syncCfg();
-    if(!cfg.on){ if(manual) mqStatus('已关闭', false); return false; }
-    if(!mq.ready){ if(manual) mqStatus('还没连上服务器', false); return false; }
-    return mqPublishState(manual);
-  }
+  /* 数据一有改动就自动写回云端存档（12 秒一次上限时） */
   function bootSync(){
-    var cfg = syncCfg();
     lastSig = hashStr(localRaw());
-    mqStatus('准备连接…', false);
-    if(cfg.on) mqStart();
+    paintCloud();
     setInterval(function(){
-      var c = syncCfg();
-      if(!c.on || !mq.ready) return;
-      mqHello();
-      paintOnline();
-    }, 3000);
-    setInterval(function(){
-      var c = syncCfg();
-      if(!c.on || !mq.ready || pushPending) return;
-      if(syncState.muteUntil && Date.now() < syncState.muteUntil) return;
+      if(!cloudToken()) return;
       if(window.__dataDirty === lastDirty) return;
       lastDirty = window.__dataDirty;
-      if(hashStr(localRaw()) === lastSig) return;
-      pushPending = true;
-      if(pushTimer) clearTimeout(pushTimer);
-      pushTimer = setTimeout(function(){
-        var ok = mqPush(false);
-        pushPending = false;
-        if(!ok) lastSig = null;
-        if(ok) cloudPushSoon();
-      }, 100);
-    }, 250);
-    document.addEventListener('focusout', function(){
-      if(syncState.pending && canApplyNow()){
-        var s = syncState.pending; syncState.pending = null;
-        applySnap(s, s.t, 'full'); if(!window.__softReload || !window.__softReload()) location.reload();
-        lastSig = hashStr(localRaw());
-      }
-    }, true);
-    window.addEventListener('beforeunload', function(){
-      var c = syncCfg();
-      if(mq.ws && mq.ws.readyState === 1){
-        try{ mq.ws.send(mqPublish(roomKey(c) + 'p', JSON.stringify({n: myName(), ts: 0}), false)); }catch(e){}
-      }
-    });
+      var sig = hashStr(localRaw());
+      if(sig === lastSig) return;
+      lastSig = sig;
+      cloudPushSoon();
+    }, 1500);
+    setInterval(paintCloud, 8000);
   }
-
-  window.__net = {
-    ready: function(){ return mq.ready; },
-    me: myName,
-    peers: peerList,
-    sendCombat: function(obj){
-      var cfg = syncCfg();
-      return mqSend(roomKey(cfg) + 'c', {cbt: obj, from: myName(), cid: SELF_ID, ts: Date.now()}, false);
-    },
-    send: function(obj){ mqHello(); return true; },
-    cloudPush: cloudPush,
-    cloudPull: cloudPull,
-    cloudToken: cloudToken
-  };
-  window.__onlineHtml = function(){
-    var list = peerList();
-    if(!list.length) return '<div class="hint">' + (mq.ready ? '目前只有你在线上' : '正在连接…') + '</div>';
-    var me = myName();
-    return '<div class="online-list">' + list.map(function(p){
-      var isMe = p.n === me;
-      var nm = p.n === '访客' ? '访客（未登录）' : p.n;
-      return '<div class="online-row"><span class="online-dot"></span><b>' + esc(nm) + (isMe ? '<i class="online-me">你</i>' : '') +
-        (p.k > 1 ? '<i class="online-k">×' + p.k + '</i>' : '') + '</b>' +
-        '<span class="online-c">' + esc(p.c || '未选角色') + '</span>' +
-        '<span class="online-t">' + ({char:'角色',spells:'魔法',specs:'专长',races:'种族',tree:'天赋',map:'地图',fight:'战斗'}[p.t] || '') + '</span></div>';
-    }).join('') + '</div>';
-  };
-  window.__paintRosterOnline = function(){
-    var box = document.getElementById('rosterOnline');
-    if(box) box.innerHTML = window.__onlineHtml();
-  };
-
 
   migrateAdmin();
   var ses = null;
@@ -7075,11 +6777,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   #paneRoster .rbar #newChar{margin-left:0!important}
   /* ===== 手机端可滚动 / 顺滑操作 ===== */
   button,.stab,.rcard,.item,.chip,.pnavbtn{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-  .rlist,.rcard,.onlinecard,#paneProfile,#detail,#list,#paneMap #mp-detail,#paneMap #mp-tree,#paneMap #mp-facDetail,#paneMap #mp-facList,#paneFight .fb-body,#paneTree #tt-wrap{-webkit-overflow-scrolling:touch}
+  .rlist,.rcard,#paneProfile,#detail,#list,#paneMap #mp-detail,#paneMap #mp-tree,#paneMap #mp-facDetail,#paneMap #mp-facList,#paneFight .fb-body,#paneTree #tt-wrap{-webkit-overflow-scrolling:touch}
   /* 选人界面整页滚动，工具栏吸顶 */
   #paneRoster{overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
   #paneRoster .rlist{display:grid;grid-template-columns:1fr;gap:10px;padding:12px}
-  #paneRoster .onlinecard{margin:10px 12px 0}
   #paneRoster .rcard{width:auto}
   #paneRoster .racts button{min-height:32px;padding:6px 14px;font-size:13px}
   /* 角色页底部别被系统/应用底栏压住 */
@@ -7248,16 +6949,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 .moneytbl .moneyrow>input[type=number]{width:100%;min-width:0;box-sizing:border-box;text-align:right}
 .moneytbl .moneyrow .dbtn{width:100%}
 /* 选人界面：在线状态 */
-.onlinecard{background:#242a34;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 14px}
-.onlinecard h3{font-size:13px;color:#b9c1cd;margin-bottom:8px}
-.online-list{display:flex;flex-direction:column;gap:4px}
-.online-row{display:flex;align-items:center;gap:8px;font-size:12px;color:#cdd6e2}
-.online-dot{width:7px;height:7px;border-radius:50%;background:#4ade80;flex:none}
-.online-row b{font-weight:600}
-.online-c{color:#9fd0ff}
-.online-t{color:#8b95a5;font-size:11px}
-.online-me,.online-k{font-style:normal;font-size:10px;padding:0 5px;border-radius:6px;margin-left:5px;background:#2f3742;color:#9aa6b6}
-.online-me{background:#26364d;color:#7fb2ff}
 
 </style>
 <script id="fight-module">
@@ -7373,21 +7064,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       }catch(e2){}
     }
   }
-  var pubTimer = null, lastPub = 0;
-  function sendNow(){
-    try{ if(window.__net && window.__net.sendCombat) window.__net.sendCombat(C); }catch(e){}
-  }
-  function publish(){
-    persist();
-    var now = Date.now();
-    if(now - lastPub < 40){
-      if(!pubTimer) pubTimer = setTimeout(function(){ pubTimer = null; lastPub = Date.now(); sendNow(); }, 40);
-      return;
-    }
-    lastPub = now;
-    sendNow();
-  }
-  function commit(){ publish(); render(); }
+  function commit(){ persist(); render(); }
 
   /* ---------- 数值 ---------- */
   function statsOf(src){

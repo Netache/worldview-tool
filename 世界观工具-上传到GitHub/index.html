@@ -694,6 +694,10 @@ button:disabled { opacity:.45;cursor:not-allowed }
 "use strict";
 const $ = s => document.querySelector(s);
 const uid = () => 'c' + Math.random().toString(36).slice(2,9);
+/* 当前登录账号名：角色归属、云端合并都靠它 */
+function myUser(){
+  try{ return String(localStorage.getItem('wt_session') || '溪月'); }catch(e){ return '溪月'; }
+}
 const PROF_STAGES = ['入门','熟练','掌控','炉火纯青','登峰造极','技近乎道','返璞归真','臻至化境','以身合道'];
 const PROF_TH = [0,10,100,1e3,1e4,1e5,1e6,1e7,1e8];
 const SPELL_CATS = ['炼金','死灵','召唤','塑能','变形','灵能','战法'];
@@ -747,7 +751,7 @@ const ATTR_CUR = '属性点'; // 锁定货币：数量由总属性点 − 一级
 const ATTR_KEYS = ['zhuo','bao','xie','fan','jing','xing'];  // 一级属性键（PK 声明在后面，这里单独一份供读档时用）
 
 function blankChar(){
-  return {id:uid(), name:'新建角色', race:'魔女', age:'', gender:'', rank:'魔女', size:2, desc:'',
+  return {id:uid(), name:'新建角色', owner:myUser(), race:'魔女', age:'', gender:'', rank:'魔女', size:2, desc:'',
     zhuo:0, bao:0, xie:0, fan:0, jing:0, xing:0, load:0, attrPoints:0,
     loc:{u:'',w:'',g:'',r:'',p:''}, facs:[], spellIds:[], specIds:[], favSpells:[], favSpecs:[], favFacs:[],
     talentPoints:0, talent:{}, items:[], summons:[], money:[{name:TP_CUR,amount:0,locked:true},{name:ATTR_CUR,amount:0,locked:true},{name:'金元',amount:0}], equip:{}, slots:{eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']},
@@ -770,6 +774,8 @@ function normalizeChar(c){
   x.favSpells = Array.isArray(c.favSpells) ? c.favSpells : [];
   x.favSpecs = Array.isArray(c.favSpecs) ? c.favSpecs : [];
   x.favFacs = Array.isArray(c.favFacs) ? c.favFacs : [];
+  x.owner = String(c.owner || myUser());
+  x._ts = Number(c._ts) || 0;
   x.talentPoints = Number(c.talentPoints) || 0;
   x.talent = (c.talent && typeof c.talent==='object' && !Array.isArray(c.talent)) ? c.talent : {};
   x.items = Array.isArray(c.items) ? c.items.filter(it=>it && typeof it==='object') : [];
@@ -1066,6 +1072,7 @@ function save(){
     const oldPrev = localStorage.getItem('chartool_prev');
     if(oldPrev) localStorage.setItem('chartool_bak', oldPrev);
     if(prev) localStorage.setItem('chartool_prev', prev);
+    try{ const cc = S.chars.find(v=>v && v.id === S.currentId); if(cc) cc._ts = Date.now(); }catch(e){}
     localStorage.setItem('chartool', JSON.stringify(S));
     window.__dataDirty = Date.now();
   }catch(e){ toast('保存失败：'+e.message+'（可能超出浏览器存储上限）'); }
@@ -1381,7 +1388,9 @@ function renderRoster(){
   if(window.__perm && !window.__perm.admin() && cur()){ setTab('char'); return; }
   const box = $('#paneRoster');
   $('#paneRoster').hidden = false;
-  const all = sortRows('char', S.chars.map((c,i)=>({it:c, i}))).map(x=>x.it);
+  const isA = !!(window.__perm && window.__perm.admin && window.__perm.admin());
+  const mineChars = S.chars.filter(function(c){ return isA || String(c.owner || '溪月') === myUser(); });
+  const all = sortRows('char', mineChars.map((c,i)=>({it:c, i}))).map(x=>x.it);
   const q = charQ.trim().toLowerCase();
   const list = q ? all.filter(c=>String(c.name||'').toLowerCase().includes(q)) : all;
 
@@ -1407,6 +1416,7 @@ function renderRoster(){
       html += '<div class="rcard" data-id="'+c.id+'">'+
         '<div class="rname">'+esc(c.name||'未命名')+'</div>'+
         '<div class="rmeta">'+esc(c.race||'')+(c.rank?' · '+esc(c.rank):'')+(c.gender?' · '+esc(c.gender):'')+'</div>'+
+        '<div class="rmeta">创建者：'+esc(c.owner || '溪月')+'</div>'+
         '<div class="rmeta">地点：'+esc(locLabel(c))+'</div>'+
         '<div class="rmeta">势力：'+esc(facNames(c)||'无')+'</div>'+
         '<div class="racts"><button data-open="'+c.id+'">进入</button>'+
@@ -1429,7 +1439,14 @@ function renderRoster(){
   box.querySelectorAll('[data-del]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); delChar(b.dataset.del); });
   box.querySelectorAll('.rcard').forEach(el=>el.onclick=()=>enterChar(el.dataset.id));
 }
-function enterChar(id){ S.currentId=id; bagSel = -1; save(); setTab('char'); }
+function enterChar(id){
+  const t = S.chars.find(c=>c && c.id === id);
+  if(t && !(window.__perm && window.__perm.admin()) && String(t.owner || '溪月') !== myUser()){
+    if(window.__ui) window.__ui.toast('这个角色属于 '+t.owner+'，只有管理员能查看别人的角色');
+    return;
+  }
+  S.currentId=id; bagSel = -1; save(); setTab('char');
+}
 function delChar(id){
   if(!confirm('删除该角色？')) return;
   S.chars = S.chars.filter(c=>c.id!==id);
@@ -2544,7 +2561,7 @@ function statRowsHtml(c){
     ['体型','位数(背景体积)', sizeDigits(c.size)],
     ['携带体积','10^体型', Math.pow(10, sizeDigits(c.size))],
     ['负重上限','壮硕+爆发', z+b],
-    ['当前负重','负重 / 负重上限', ld+' / '+(z+b)],
+    ['当前负重','当前/上限', ld+' / '+(z+b)],
     ['移动速度','(爆发+协调)/4 ×负重状态', (b+x)/4, v=>v*d.moveMult],
     ['跳跃高度','(爆发+壮硕−负重)×0.2', (b+z-ld)*0.2],
     ['跳跃距离','(爆发+壮硕−负重)×0.5', (b+z-ld)*0.5],
@@ -5112,7 +5129,20 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!snap) return false;
     var wrote = false;
     try{
-      if(mode !== 'world' && snap.char){ localStorage.setItem('chartool', JSON.stringify(snap.char)); wrote = true; }
+      if(mode !== 'world' && snap.char){
+        var mergedChar = snap.char;
+        try{
+          var lo = JSON.parse(localStorage.getItem('chartool') || 'null');
+          if(lo && Array.isArray(lo.chars) && Array.isArray(snap.char.chars)){
+            mergedChar = {};
+            for(var k in snap.char) mergedChar[k] = snap.char[k];
+            mergedChar.chars = mergeCharLists(lo.chars, snap.char.chars);
+            if(!lo.currentId) mergedChar.currentId = snap.char.currentId;
+            else mergedChar.currentId = lo.currentId;
+          }
+        }catch(e){}
+        localStorage.setItem('chartool', JSON.stringify(mergedChar)); wrote = true;
+      }
       if(snap.map){ localStorage.setItem('maptree', JSON.stringify(snap.map)); wrote = true; }
       if(snap.talent){ localStorage.setItem('talenttree', JSON.stringify(snap.talent)); wrote = true; }
       if(snap.combat){ localStorage.setItem('wvcombat', JSON.stringify(snap.combat)); try{ if(window.__cbtRemote) window.__cbtRemote(snap.combat); }catch(e){} wrote = true; }
@@ -5120,6 +5150,21 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }catch(e){}
     return wrote;
   }
+  function mergeCharLists(a, b){
+    var map = {}, order = [];
+    var put = function(c){ if(c && c.id){ if(!map[c.id]) order.push(c.id); map[c.id] = c; } };
+    (b || []).forEach(put);
+    (a || []).forEach(function(c){
+      if(!c || !c.id) return;
+      var old = map[c.id];
+      if(!old){ order.push(c.id); map[c.id] = c; return; }
+      if((Number(c._ts) || 0) > (Number(old._ts) || 0)) map[c.id] = c;
+    });
+    var out = [];
+    order.forEach(function(k){ if(map[k]) out.push(map[k]); });
+    return out;
+  }
+  try{ window.__mergeChars = mergeCharLists; }catch(e){}
   function hasLocalData(){ try{ return !!localStorage.getItem('chartool'); }catch(e){ return false; } }
   async function pullHashLink(){
     var hash = location.hash || '';
@@ -5168,13 +5213,20 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var snap = snapFromLocal();
       snap.t = stampOfLocal();
       snap.ts = Date.now();
-      var text = JSON.stringify({v:1, snap: snap, from: myName(), ts: snap.ts});
       var hdr = {'Authorization':'token ' + tok, 'Accept':'application/vnd.github+json', 'Content-Type':'application/json'};
-      var sha = '';
+      var sha = '', remoteSnap = null;
       try{
         var g = await fetch(cloudApi() + '?ref=' + CLOUD.branch + '&t=' + Date.now(), {headers: hdr, cache:'no-store'});
-        if(g.ok){ var gj = await g.json(); sha = gj.sha || ''; }
+        if(g.ok){
+          var gj = await g.json(); sha = gj.sha || '';
+          try{ var ro = JSON.parse(utf8FromB64(gj.content || '')); remoteSnap = ro && ro.snap; }catch(e){}
+        }
       }catch(e){}
+      if(remoteSnap && remoteSnap.char && snap.char && Array.isArray(remoteSnap.char.chars) && Array.isArray(snap.char.chars)){
+        snap.char = Object.assign({}, snap.char);
+        snap.char.chars = mergeCharLists(remoteSnap.char.chars, snap.char.chars);
+      }
+      var text = JSON.stringify({v:1, snap: snap, from: myName(), ts: snap.ts});
       var body = {message: '存档 ' + new Date().toLocaleString('zh-CN'), branch: CLOUD.branch,
         content: b64FromUtf8(text)};
       if(sha) body.sha = sha;
@@ -5225,6 +5277,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return false;
   }
   function pullCloud(force){ return cloudPull(); }
+  function utf8FromB64(b64){
+    var bin = atob(String(b64 || '').replace(/\s+/g, ''));
+    var bytes = new Uint8Array(bin.length);
+    for(var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
   function b64FromUtf8(str){
     var bytes = new TextEncoder().encode(str), bin = '', chunk = 0x8000;
     for(var i = 0; i < bytes.length; i += chunk){
@@ -5653,9 +5711,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   .attrpool{flex-wrap:wrap;gap:6px}
   .attrpool input{width:64px!important}
   .attrpool .ap-meta{margin-left:0;width:100%}
-  .attrrow{grid-template-columns:minmax(92px,1fr) 48px 34px 48px;gap:5px;padding:6px 8px;align-items:start}
-  .attrrow>span:first-child{font-size:13px;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
-  .attrrow .fx{display:block;margin-left:0;font-size:10px;line-height:1.35;word-break:break-word;color:#8d98a9}
+  .attrrow{grid-template-columns:minmax(84px,1fr) 42px 30px minmax(46px,max-content);gap:5px;padding:6px 8px;align-items:start}
+  .attrrow>span:first-child{display:flex;flex-wrap:wrap;column-gap:6px;align-items:baseline;font-size:13px;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
+  .attrrow .fx{display:inline;margin-left:0;font-size:10px;line-height:1.35;word-break:break-word;color:#8d98a9}
   .attrrow input{padding:3px 4px;font-size:12px}
   .attrrow b{font-size:12px;padding-top:1px}
   .attrrow.head{align-items:center;padding:0 8px}
@@ -5713,10 +5771,26 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   #paneRoster .rbar select{flex:1 1 96px}
   #paneRoster .rbar .lbl{font-size:12px;color:var(--mut)}
   #paneRoster .rbar #newChar{margin-left:0!important}
+  /* ===== 手机端可滚动 / 顺滑操作 ===== */
+  button,.stab,.rcard,.item,.chip,.pnavbtn{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .rlist,.rcard,.onlinecard,#paneProfile,#detail,#list,#paneMap #mp-detail,#paneMap #mp-tree,#paneMap #mp-facDetail,#paneMap #mp-facList,#paneFight .fb-body,#paneTree #tt-wrap{-webkit-overflow-scrolling:touch}
+  /* 选人界面整页滚动，工具栏吸顶 */
+  #paneRoster{overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  #paneRoster .rlist{display:grid;grid-template-columns:1fr;gap:10px;padding:12px}
+  #paneRoster .onlinecard{margin:10px 12px 0}
+  #paneRoster .rcard{width:auto}
+  #paneRoster .racts button{min-height:32px;padding:6px 14px;font-size:13px}
+  /* 角色页底部别被系统/应用底栏压住 */
+  #paneProfile{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))!important}
+  #paneMap #mp-detail,#paneMap #mp-facDetail{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  #paneFight .fb-body{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+  #paneTree #tt-wrap{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+  #list{padding-bottom:64px}
+  #paneMap{padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
 }
 @media (max-width: 420px){
   #bar .switch button{padding:6px 9px;font-size:11px}
-  .attrrow{grid-template-columns:minmax(80px,1fr) 44px 30px 44px;gap:4px;padding:5px 7px}
+  .attrrow{grid-template-columns:minmax(74px,1fr) 38px 26px minmax(44px,max-content);gap:4px;padding:5px 7px}
   .attrrow>span:first-child{font-size:12px}
   .attrrow .fx{font-size:9.5px}
   .attrrow b{font-size:12px}

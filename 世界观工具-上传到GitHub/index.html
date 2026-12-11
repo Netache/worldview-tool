@@ -3213,6 +3213,30 @@ $('#back').onclick = ()=>{ S.currentId = null; save(); setTab('char'); };
 $('#export').onclick = exportJson;
 $('#import').onclick = importJson;
 
+/* ---------- 同步到别人的改动时：只替换数据，不动我这边正在看的界面 ---------- */
+window.__softReload = function(){
+  try{
+    if(!window.__appInit) return false;
+    const keepTab = tab, keepChar = S.currentId, keepSec = (typeof charSec === 'string') ? charSec : '';
+    const keepY = window.scrollY || document.documentElement.scrollTop || 0;
+    const fresh = load();
+    Object.keys(S).forEach(k=>{ delete S[k]; });
+    Object.assign(S, fresh);
+    S.lastTab = keepTab;   /* 页面归属本地 */
+    S.currentId = (keepChar && S.chars.some(c=>c && c.id===keepChar)) ? keepChar : null;
+    if(keepSec) charSec = keepSec;
+    saveUI();
+    setTab(keepTab);
+    try{ window.scrollTo(0, keepY); }catch(e){}
+    try{ if(window.__talentIO){ const t = localStorage.getItem('talenttree'); if(t) window.__talentIO.apply(JSON.parse(t)); } }catch(e){}
+    try{ if(window.__mapIO){ const m = localStorage.getItem('maptree'); if(m) window.__mapIO.apply(JSON.parse(m)); } }catch(e){}
+    try{ if(window.__fightRefresh) window.__fightRefresh(); }catch(e){}
+    try{ if(tab==='tree' && window.__ttRefresh) window.__ttRefresh(); }catch(e){}
+    try{ if(tab==='map' && window.__mpRefresh) window.__mpRefresh(); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+};
+
 /* ---------- 初始：回到上次离开时的具体页面 ---------- */
 (function restoreUI(){
   try{
@@ -5326,6 +5350,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function fullSnap(){
     var o = {v:1, t:Date.now(), char:null, map:null, talent:null};
     try{ o.char = JSON.parse(localStorage.getItem('chartool') || 'null'); }catch(e){}
+    if(o.char && typeof o.char === 'object'){ delete o.char.lastTab; delete o.char.currentId; }
     try{ if(window.__mapIO) o.map = window.__mapIO.data(); }catch(e){}
     try{ if(window.__talentIO) o.talent = window.__talentIO.data(); }catch(e){}
     return o;
@@ -5368,8 +5393,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             mergedChar = {};
             for(var k in snap.char) mergedChar[k] = snap.char[k];
             mergedChar.chars = mergeCharLists(lo.chars, snap.char.chars);
-            if(!lo.currentId) mergedChar.currentId = snap.char.currentId;
-            else mergedChar.currentId = lo.currentId;
+            /* 界面归属本地：别人切角色/切页不该把我带走 */
+            mergedChar.currentId = (lo.currentId && mergedChar.chars.some(function(c){ return c && c.id === lo.currentId; })) ? lo.currentId : null;
+            mergedChar.lastTab = lo.lastTab || 'char';
           }
         }catch(e){}
         localStorage.setItem('chartool', JSON.stringify(mergedChar)); wrote = true;
@@ -5377,7 +5403,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(snap.map){ localStorage.setItem('maptree', JSON.stringify(snap.map)); wrote = true; }
       if(snap.talent){ localStorage.setItem('talenttree', JSON.stringify(snap.talent)); wrote = true; }
       if(snap.combat){ localStorage.setItem('wvcombat', JSON.stringify(snap.combat)); try{ if(window.__cbtRemote) window.__cbtRemote(snap.combat); }catch(e){} wrote = true; }
-      if(wrote){ localStorage.setItem('wt_snap_tag', String(tag || '')); if(snap.ts) localStorage.setItem('wt_snap_ts', String(snap.ts)); }
+      if(wrote){
+        localStorage.setItem('wt_snap_tag', String(tag || ''));
+        if(snap.ts) localStorage.setItem('wt_snap_ts', String(snap.ts));
+        lastSig = hashStr(localRaw());   /* 已同步到的最新状态：别再把这份原样推回去 */
+        syncState.muteUntil = Date.now() + 2500;   /* 短暂静默，防止两边来回对推 */
+      }
     }catch(e){}
     return wrote;
   }
@@ -5500,7 +5531,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(localStorage.getItem('wt_snap_tag') === tag) return false;
         if(applySnap(snap, tag, 'full')){
           try{ localStorage.setItem('wt_snap_ts', String(inTs || Date.now())); }catch(e){}
-          location.reload();
+          if(!window.__softReload || !window.__softReload()) location.reload();
           return true;
         }
       }catch(e){}
@@ -5760,7 +5791,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     applySnap(snap, snap.t, 'full');
     syncState.lastOk = '刚刚同步';
     mqStatus('已载入他人改动', true);
-    location.reload();
+    if(!window.__softReload || !window.__softReload()) location.reload();
+    lastSig = hashStr(localRaw());
   }
   function canApplyNow(){
     var a = document.activeElement;
@@ -5769,7 +5801,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
 
   function localRaw(){
-    return (localStorage.getItem('chartool') || '') + '\u0001' + (localStorage.getItem('maptree') || '') + '\u0001' + (localStorage.getItem('talenttree') || '');
+    var c = '';
+    try{
+      var o = JSON.parse(localStorage.getItem('chartool') || 'null');
+      if(o && typeof o === 'object'){
+        var cc = {};
+        for(var k in o){ if(k !== 'lastTab' && k !== 'currentId') cc[k] = o[k]; }
+        c = JSON.stringify(cc);
+      } else c = localStorage.getItem('chartool') || '';
+    }catch(e){ c = localStorage.getItem('chartool') || ''; }
+    return c + '\u0001' + (localStorage.getItem('maptree') || '') + '\u0001' + (localStorage.getItem('talenttree') || '');
   }
   function hashStr(s){
     var hh = 2166136261;
@@ -5779,6 +5820,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function snapFromLocal(){
     var o = {v:1, t:Date.now(), ts:Date.now(), char:null, map:null, talent:null, combat:null};
     try{ o.char = JSON.parse(localStorage.getItem('chartool') || 'null'); }catch(e){}
+    if(o.char && typeof o.char === 'object'){ delete o.char.lastTab; delete o.char.currentId; }   /* 界面状态不上传 */
     try{ o.map = JSON.parse(localStorage.getItem('maptree') || 'null'); }catch(e){}
     try{ o.talent = JSON.parse(localStorage.getItem('talenttree') || 'null'); }catch(e){}
     try{ o.combat = JSON.parse(localStorage.getItem('wvcombat') || 'null'); }catch(e){}
@@ -5820,6 +5862,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     setInterval(function(){
       var c = syncCfg();
       if(!c.on || !mq.ready || pushPending) return;
+      if(syncState.muteUntil && Date.now() < syncState.muteUntil) return;
       if(window.__dataDirty === lastDirty) return;
       lastDirty = window.__dataDirty;
       if(hashStr(localRaw()) === lastSig) return;
@@ -5835,7 +5878,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     document.addEventListener('focusout', function(){
       if(syncState.pending && canApplyNow()){
         var s = syncState.pending; syncState.pending = null;
-        applySnap(s, s.t, 'full'); location.reload();
+        applySnap(s, s.t, 'full'); if(!window.__softReload || !window.__softReload()) location.reload();
+        lastSig = hashStr(localRaw());
       }
     }, true);
     window.addEventListener('beforeunload', function(){

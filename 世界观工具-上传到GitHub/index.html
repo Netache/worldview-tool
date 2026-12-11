@@ -289,8 +289,9 @@ button:hover{background:#2f3744;border-color:#4a5464}
 <div id="paneProfile" class="pane" hidden></div>
 <div id="paneList" class="pane" hidden>
   <div id="subtabs"></div>
-  <div class="split">
+  <div class="split" id="listSplit">
     <aside id="list"></aside>
+    <div id="lSplit" title="上下拖动调整列表与详情"></div>
     <section id="detail"></section>
   </div>
 </div>
@@ -567,6 +568,12 @@ button:disabled { opacity:.45;cursor:not-allowed }
 #paneMap #mp-fPlaceAdd select { flex:1 }
 #paneMap #mp-fPlaceAdd button { white-space:nowrap }
 #paneMap .plempty { font-size:12px;color:var(--mut);padding:2px 0 4px }
+/* 分栏拖拽条（列表页） */
+#lSplit { flex:0 0 auto;position:relative;width:9px;background:transparent;cursor:col-resize;touch-action:none;-webkit-user-select:none;user-select:none }
+#lSplit::after { content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:2px;height:40px;border-radius:2px;background:#3a424f }
+#lSplit:hover::after { background:#5b8def }
+#lSplit.on { background:rgba(91,141,239,.14) }
+#lSplit.on::after { background:#5b8def }
 /* 分栏拖拽条 */
 #paneMap #mp-split, #paneMap #mp-fSplit { flex:0 0 auto;position:relative;width:9px;background:transparent;cursor:col-resize;touch-action:none;-webkit-user-select:none;user-select:none }
 #paneMap #mp-split::after, #paneMap #mp-fSplit::after { content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:2px;height:40px;border-radius:2px;background:#3a424f }
@@ -3908,8 +3915,10 @@ function importMaidWorld(){
     restore();
     addEventListener('resize', restore);
   }
+  try{ window.__makeSplit = makeSplit; }catch(e){}
   makeSplit('mp-split','mp-tree','mp-main','mp_split_h','mp_split_w');
   makeSplit('mp-fSplit','mp-facList','mp-facMain','mpf_split_h','mpf_split_w');
+  makeSplit('lSplit','list','listSplit','list_split_h','list_split_w');
 })();
 
 })();
@@ -5720,8 +5729,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   .attrrow.head .fx{display:none}
   #subtabs{padding:6px 8px;gap:5px}
   .split{flex-direction:column}
-  #list{width:100%;min-width:0;max-height:40vh;border-right:0;border-bottom:1px solid var(--line)}
-  #detail{padding:12px}
+  #list{width:100%;min-width:0;max-height:32vh;border-right:0;border-bottom:0}
+  #detail{padding:12px;padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  #lSplit{width:auto;height:16px;cursor:row-resize;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  #lSplit::after{width:52px;height:3px}
   .lbar{padding:6px 8px!important}
   .lbar select.fsel{min-width:88px}
   #paneTree #tt-bar,#paneMap #mp-bar{padding:8px 10px;gap:6px}

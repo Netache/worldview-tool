@@ -748,7 +748,7 @@ const ATTR_KEYS = ['zhuo','bao','xie','fan','jing','xing'];  // 一级属性键�
 
 function blankChar(){
   return {id:uid(), name:'新建角色', race:'魔女', age:'', gender:'', rank:'魔女', size:2, desc:'',
-    zhuo:10, bao:10, xie:10, fan:10, jing:10, xing:10, load:0, attrPoints:60,
+    zhuo:0, bao:0, xie:0, fan:0, jing:0, xing:0, load:0, attrPoints:0,
     loc:{u:'',w:'',g:'',r:'',p:''}, facs:[], spellIds:[], specIds:[], favSpells:[], favSpecs:[], favFacs:[],
     talentPoints:0, talent:{}, items:[], summons:[], money:[{name:TP_CUR,amount:0,locked:true},{name:ATTR_CUR,amount:0,locked:true},{name:'金元',amount:0}], equip:{}, slots:{eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']},
     ledger:[], template:{name:'', members:[], bonus:''}};
@@ -805,6 +805,11 @@ function normalizeChar(c){
     ? attrBaseSum(x)
     : Math.max(0, Number(c.attrPoints)||0);
   x.ledger = Array.isArray(c.ledger) ? c.ledger.filter(r=>r && typeof r==='object' && r.cur) : [];
+  // 老存档把「属性点」直接存在 attrPoints：转成一条收入记录，此后只能靠收支增减
+  if((Number(x.attrPoints)||0) > 0){
+    x.ledger.push({kind:'in', cur:ATTR_CUR, amount:Number(x.attrPoints)||0, note:'初始属性点（自动迁移）'});
+    x.attrPoints = 0;
+  }
   x.equip = (c.equip && typeof c.equip==='object') ? c.equip : {};
   x.slots = (c.slots && c.slots.eq && c.slots.acc) ? c.slots : {eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']};
   x.template = Object.assign({name:'',members:[],bonus:''}, (c.template && typeof c.template==='object') ? c.template : {});
@@ -1737,7 +1742,7 @@ function renderMain(c, box){
     '<div class="card"><h3>一级属性</h3>',
       '<div class="attrpool'+(left<0?' over':'')+'">'+
         '<span class="ap-k">总属性点</span>'+
-        '<span class="ap-val" title="等于账单里货币「属性点」的数值，只能去账单页改">'+pool+'</span>'+
+        '<span class="ap-val" title="＝ 账单里「属性点」的收入 − 支出；只能去账单页用收支增减">'+pool+'</span>'+
         '<span class="ap-meta">已分配 <b>'+used+'</b> ／ 剩余 <b>'+left+'</b></span></div>',
       '<div class="attrrow head"><span>属性</span><span>基础</span><span>额外</span><span>最终</span></div>',
       PK.map(([k,n])=>'<div class="attrrow"><span>'+n+'</span>'+
@@ -2203,7 +2208,7 @@ function renderLedger(c, box){
       } else if(n===ATTR_CUR){
         const ap = manualCur(c, ATTR_CUR);
         ins = (Number(c.attrPoints)||0) + ap.inSum;
-        outs = attrBaseSum(c) + ap.outSum;
+        outs = ap.outSum;
       } else {
         const m = manualCur(c, n);
         ins = m.inSum; outs = m.outSum;
@@ -2240,22 +2245,11 @@ function renderLedger(c, box){
         ? '＝ 总属性点 ＋ 属性点收支净额（自动，不可改）'
         : '＝ 该货币收支收入 − 支出（自动，不可改）';
       if(m.name===ATTR_CUR){
-        am.readOnly = false;
-        am.style.opacity = '1';
-        am.title = '这里就是总属性点，主要数据里的「总属性点」只显示不能改；填多少＝总属性点多少';
-        am.onchange = ()=>{
-          let v = Math.floor(Number(am.value));
-          if(!isFinite(v) || v<0) v = 0;
-          const u = attrBaseSum(c);
-          if(v < u){ v = u; toast('总属性点不能低于已分配的基础值（'+u+'）'); }
-          const nm2 = manualCur(c, ATTR_CUR);
-          c.attrPoints = Math.max(0, v - (nm2.inSum - nm2.outSum));
-          save(); renderProfile();
-        };
+        am.title = '＝「属性点」收支的收入 − 支出（自动，不可直接填）；要加或减，请用下面的「＋ 添加收支」记一条';
       }
       row.appendChild(am);
       const tag = document.createElement('span'); tag.className='hint';
-      tag.style.width='52px'; tag.style.textAlign='center'; tag.textContent = (m.name===ATTR_CUR) ? '绑定' : '自动';
+      tag.style.width='52px'; tag.style.textAlign='center'; tag.textContent = (m.name===ATTR_CUR) ? '收支' : '自动';
       row.appendChild(tag);
       if(m.locked){
         const pad = document.createElement('span'); pad.style.width='52px';

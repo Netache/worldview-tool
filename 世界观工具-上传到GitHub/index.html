@@ -80,6 +80,7 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .tag{font-size:10px;padding:1px 7px;border-radius:999px;color:#fff;font-weight:700}
 .tN{background:#64748b}.tR{background:#0891b2}.tSR{background:#7c3aed}.tSSR{background:#d97706}.tUR{background:#dc2626}
 .rowline{display:flex;gap:8px;align-items:center}
+.unitfix{display:inline-flex;align-items:center;justify-content:center;min-width:80px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#242a34;color:#9fb0c6;font-size:12px;line-height:1.2}
 .blockcard{border:1px solid #333b47;border-radius:12px;padding:10px;margin-top:10px;background:#22272f}
 .bhdr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .bhdr>select{flex:0 0 158px;min-width:0;max-width:66%}
@@ -754,15 +755,33 @@ function migrateSpellTime(list){
   if(!Array.isArray(list)) return;
   list.forEach(it=>{
     if(!it) return;
-    if(CHANT_UNITS.indexOf(it.chantUnit) < 0){
-      const v = Number(it.chantVal)||0;
-      it.chantVal = v > 0 ? Math.ceil(v * (SEC_OF[it.chantUnit] || 1) / 6) : 0;
-      it.chantUnit = 'AP';
-    }
-    if(COOL_UNITS.indexOf(it.coolUnit) < 0){
-      const v = Number(it.coolVal)||0;
-      it.coolVal = v > 0 ? Math.ceil(v * (SEC_OF[it.coolUnit] || 1) / 6) : 0;
-      it.coolUnit = '回合';
+    const combat = ((Array.isArray(it.uses) && it.uses[0] ? it.uses[0] : '战斗') === '战斗');
+    if(combat){
+      // 战斗魔法：保持 AP / 回合，任何旧时间单位按 6 秒 = 1 回合折算
+      if(CHANT_UNITS.indexOf(it.chantUnit) < 0){
+        const v = Number(it.chantVal)||0;
+        it.chantVal = v > 0 ? Math.ceil(v * (SEC_OF[it.chantUnit] || 1) / 6) : 0;
+        it.chantUnit = 'AP';
+      }
+      if(COOL_UNITS.indexOf(it.coolUnit) < 0){
+        const v = Number(it.coolVal)||0;
+        it.coolVal = v > 0 ? Math.ceil(v * (SEC_OF[it.coolUnit] || 1) / 6) : 0;
+        it.coolUnit = '回合';
+      }
+    }else{
+      // 非战斗魔法：允许 秒/分/时/日/月/年，AP / 回合 换成秒（1 回合 = 6 秒）
+      if(UNITS.indexOf(it.chantUnit) < 0){
+        const v = Number(it.chantVal)||0;
+        it.chantVal = v > 0 ? v * (it.chantUnit === 'AP' || it.chantUnit === '回合' ? 6 : 1) : 0;
+        it.chantUnit = '秒';
+      }
+      if(UNITS.indexOf(it.coolUnit) < 0){
+        const v = Number(it.coolVal)||0;
+        it.coolVal = v > 0 ? v * (it.coolUnit === 'AP' || it.coolUnit === '回合' ? 6 : 1) : 0;
+        it.coolUnit = '秒';
+      }
+      if(it.chantVal == null) it.chantVal = 0;
+      if(it.coolVal == null) it.coolVal = 0;
     }
     if(it.diff == null) it.diff = 1;
   });
@@ -1186,8 +1205,8 @@ window.__perm = { role:'admin', admin:function(){ return window.__perm.role === 
 
 let S = load();
 migrateSpellCats(S.spells);   // 旧档：精神→灵能，魔药/预言两类已下线
-migrateSpellTime(S.spells);   // 旧档：吟唱时间→AP，冷却时间→回合
-normalizeSpellUses();         // 旧档：用途 → 战斗 / 非战斗
+normalizeSpellUses();         // 旧档：用途 → 战斗 / 非战斗（须先于时间单位归一）
+migrateSpellTime(S.spells);   // 战斗魔法→AP/回合；非战斗魔法→秒/分/时/日/月/年
 let tab = 'char';
 let sub = {spells:'全部', specs:'全部', effLib:'全部'};
 if(sub.spells !== '全部' && SPELL_USES.indexOf(sub.spells) < 0) sub.spells = '全部';
@@ -3368,6 +3387,8 @@ function renderDetailSpells(i){
     it.prof = PROF_TH[k0];
   }
   const uses = it.uses||[], cats = it.cats||[], prins = it.prins||[];
+  const combatSpell = ((uses[0] || '战斗') === '战斗');
+  const timeOpts = v => UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'+u+'</option>').join('');
   const unitOpts = v => UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'+u+'</option>').join('');
 const chantUnitOpts = v => CHANT_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'+u+'</option>').join('');
 const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'+u+'</option>').join('');
@@ -3393,8 +3414,10 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
     '</div>',
     '<div class="card"><h3>吟唱 / 冷却</h3>',
       '<div class="grid">',
-        fld('吟唱时间（AP）','<div class="rowline"><input type="number" id="chantVal" style="width:110px" min="0"><select id="chantUnit" style="width:80px">'+chantUnitOpts(it.chantUnit)+'</select></div>'),
-        fld('冷却时间（回合）','<div class="rowline"><input type="number" id="coolVal" style="width:110px" min="0"><select id="coolUnit" style="width:80px">'+coolUnitOpts(it.coolUnit)+'</select></div>'),
+        fld(combatSpell ? '吟唱时间（AP）' : '吟唱时间', '<div class="rowline"><input type="number" id="chantVal" style="width:110px" min="0">'+
+          (combatSpell ? '<span class="unitfix">AP</span>' : '<select id="chantUnit" style="width:80px">'+timeOpts(it.chantUnit)+'</select>')+'</div>'),
+        fld(combatSpell ? '冷却时间（回合）' : '冷却时间', '<div class="rowline"><input type="number" id="coolVal" style="width:110px" min="0">'+
+          (combatSpell ? '<span class="unitfix">回合</span>' : '<select id="coolUnit" style="width:80px">'+timeOpts(it.coolUnit)+'</select>')+'</div>'),
       '</div>',
     '</div>',
     '<div class="card"><h3>射程 / 范围</h3>',
@@ -3425,6 +3448,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
   box.querySelectorAll('#useChips .chip').forEach(ch=>{
     ch.onclick = ()=>{
       it.uses = [ch.dataset.u];
+      migrateSpellTime([it]);
       save(); renderDetailSpells(i); renderList('spells');
     };
   });
@@ -3841,6 +3865,7 @@ function importJson(){
       migrateSpellCats(S.spells);
       S.specs = Array.isArray(o.specs) ? o.specs : [];
       normalizeSpellUses();
+      migrateSpellTime(S.spells);
   normalizeSpecUses();
       S.specTypes = o.specTypes || S.specTypes;
       S.effects = Array.isArray(o.effects) && o.effects.length ? o.effects : S.effects;

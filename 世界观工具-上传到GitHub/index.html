@@ -826,7 +826,7 @@ const EFF_TRIGGERS = [
 ];
 const EFF_ATTRS = [['zhuo','壮硕'],['bao','爆发'],['xie','协调'],['fan','反应'],['jing','精神'],['xing','幸运']];
 /* 能由状态/专长临时加成的非一级属性（减伤是独立一层防御） */
-const EFF_MORE = [['jian','减伤'],['blk','格挡']];
+const EFF_MORE = [['jian','减伤'],['blk','格挡'],['hpr','生命恢复'],['mpr','魔力恢复']];
 const EFF_STAT_OPTS = EFF_ATTRS.concat(EFF_MORE);
 /* 位阶：结算优先级 + 图鉴排序，S 最高、E 最低（默认 C） */
 const EFF_RANKS = ['E','D','C','B','A','S'];
@@ -968,7 +968,7 @@ function normalizeSpellUses(){
 }
 /* 这两个名字表必须在 load() 之前就位：normalizeChar 在解析阶段就会用到它们
    （放在后面会命中 TDZ，导致整份角色表加载失败被清空——2026-12-08 定位） */
-const SEC_NAMES = ['生命上限 HP','魔力上限 MP','行动力上限 AP','基础伤害','基础防御','减伤','负重上限','移动速度','跳跃高度','跳跃距离','飞行高度','视野距离','最大发力','全判定加成'];
+const SEC_NAMES = ['生命上限 HP','魔力上限 MP','行动力上限 AP','基础伤害','基础防御','减伤','负重上限','移动速度','跳跃高度','跳跃距离','飞行高度','视野距离','最大发力','全判定加成','生命恢复','魔力恢复'];
 /* 二级属性分组：战斗部分 / 战外部分 */
 const SEC_COMBAT = ['生命上限 HP','魔力上限 MP','行动力上限 AP','基础伤害','基础防御','减伤','全判定加成'];
 /* 旧属性名：只为兼容老存档的装备加成，不在下拉里出现 */
@@ -993,11 +993,11 @@ function blankChar(){
   return {id:uid(), name:'新建角色', owner:myUser(), race:'魔女', age:'', gender:'', rank:'魔女', size:2, desc:'',
     zhuo:0, bao:0, xie:0, fan:0, jing:0, xing:0, load:0, attrPoints:0,
     loc:{u:'',w:'',g:'',r:'',p:''}, facs:[], spellIds:[], specIds:[], favSpells:[], favSpecs:[], favFacs:[],
-    talentPoints:0, talent:{}, items:[], summons:[], money:[{name:TP_CUR,amount:0,locked:true},{name:ATTR_CUR,amount:0,locked:true},{name:'金元',amount:0}], equip:{}, slots:{eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']},
+    hpNow:null, mpNow:null, talentPoints:0, talent:{}, items:[], summons:[], money:[{name:TP_CUR,amount:0,locked:true},{name:ATTR_CUR,amount:0,locked:true},{name:'金元',amount:0}], equip:{}, slots:{eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']},
     ledger:[], template:{name:'', members:[], bonus:''}};
 }
 function defaults(){
-  return {chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], effLib:[], cdxDel:{}, charDel:{},
+  return {clock:{y:1,m:1,d:1,h:0,mi:0,s:0}, chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], effLib:[], cdxDel:{}, charDel:{},
     purposes:SPELL_USES.slice(),
     specTypes:['被动','主动','特殊'],
     effects:DEFAULT_EFFECTS.slice()};
@@ -1014,6 +1014,8 @@ function normalizeChar(c){
   x.favSpecs = Array.isArray(c.favSpecs) ? c.favSpecs : [];
   x.favFacs = Array.isArray(c.favFacs) ? c.favFacs : [];
   x.owner = String(c.owner || myUser());
+  x.hpNow = (c.hpNow === undefined || c.hpNow === null || c.hpNow === '') ? null : Math.max(0, Number(c.hpNow) || 0);
+  x.mpNow = (c.mpNow === undefined || c.mpNow === null || c.mpNow === '') ? null : Math.max(0, Number(c.mpNow) || 0);
   x._ts = Number(c._ts) || 0;
   x.talentPoints = Number(c.talentPoints) || 0;
   x.talent = (c.talent && typeof c.talent==='object' && !Array.isArray(c.talent)) ? c.talent : {};
@@ -1147,6 +1149,7 @@ function loadInner(){
       d.specTypes = Array.isArray(o.specTypes) ? o.specTypes : d.specTypes;
       d.cdxDel = (o.cdxDel && typeof o.cdxDel === 'object' && !Array.isArray(o.cdxDel)) ? o.cdxDel : {};
       d.charDel = (o.charDel && typeof o.charDel === 'object' && !Array.isArray(o.charDel)) ? o.charDel : {};
+      d.clock = (o.clock && typeof o.clock === 'object' && !Array.isArray(o.clock)) ? o.clock : d.clock;
       d.effects = Array.isArray(o.effects) && o.effects.length ? o.effects.slice() : DEFAULT_EFFECTS.slice();
     d.effects = d.effects.filter(x=>['核心','分支','成长','天赋','学术','特殊'].indexOf(x)<0);
     if(!d.effects.length) d.effects = DEFAULT_EFFECTS.slice();
@@ -1545,7 +1548,7 @@ function attrPool(c){
   return (Number(c.attrPoints)||0) + m.inSum - m.outSum;
 }
 /* ---------- 通用选择器：先点按钮，再在面板里挑一个已有条目 ---------- */
-let pickState = {q:'', items:[], title:'', emptyText:'', onPick:null, clear:null, clearText:'', current:''};
+let pickState = {q:'', items:[], itemsFn:null, title:'', emptyText:'', onPick:null, clear:null, clearText:'', current:'', clock:false};
 function closePicker(){
   const m = document.getElementById('pick-mask');
   if(m) m.remove();
@@ -1562,20 +1565,25 @@ function renderPicker(){
     document.addEventListener('keydown', pickEsc);
   }
   const q = String(pickState.q||'').trim().toLowerCase();
-  const items = pickState.items.filter(x=>!q || String(x.name||'').toLowerCase().includes(q));
+  const all = (pickState.itemsFn ? (pickState.itemsFn() || []) : pickState.items) || [];
+  const items = all.filter(x=>!q || String(x.name||'').toLowerCase().includes(q));
   const rows = items.length
     ? items.map(x=>'<div class="abprow'+(x.id===pickState.current?' sel':'')+'" data-pid="'+x.id+'">'+
         '<span class="abname">'+esc(x.name||'未命名')+'</span>'+
         '<span class="abmeta">'+esc(x.meta||'')+'</span><span class="abplus">＋</span></div>').join('')
-    : '<div class="abempty">'+esc(pickState.items.length ? ('没有名字包含「'+pickState.q+'」的条目') : pickState.emptyText)+'</div>';
+    : '<div class="abempty">'+esc(all.length ? ('没有名字包含「'+pickState.q+'」的条目') : pickState.emptyText)+'</div>';
   m.innerHTML = '<div class="abpick pickbox">'+
     '<div class="abpickhead"><b class="picktitle">'+esc(pickState.title)+'</b><span class="spacer"></span><button id="pickClose">关闭</button></div>'+
     '<input id="pickQ" placeholder="搜索名字" value="'+esc(pickState.q)+'">'+
+    (pickState.clock ? clockBarHtml() : '')+
     (pickState.clear ? '<div class="abprow" data-pclear="1"><span class="abname" style="color:var(--warn)">'+esc(pickState.clearText||'清除')+'</span><span class="spacer"></span></div>' : '')+
     '<div class="abplist" style="margin-top:8px">'+rows+'</div></div>';
   const qi = m.querySelector('#pickQ');
   qi.oninput = ()=>{ pickState.q = qi.value; renderPicker(); const n=document.querySelector('#pickQ'); if(n){ n.focus(); n.setSelectionRange(n.value.length,n.value.length); } };
   m.querySelector('#pickClose').onclick = closePicker;
+  m.querySelectorAll('[data-clk]').forEach(b=>{
+    b.onclick = ()=>{ clockAddHours(Number(b.dataset.clk)||0); renderPicker(); };
+  });
   m.querySelectorAll('[data-pid]').forEach(el=>el.onclick=()=>{
     const cb = pickState.onPick; const id = el.dataset.pid;
     closePicker(); if(cb) cb(id);
@@ -1584,9 +1592,76 @@ function renderPicker(){
   if(cl) cl.onclick = ()=>{ const cb = pickState.clear; closePicker(); if(cb) cb(); };
   qi.focus();
 }
+/* ---------- 世界时钟 & 战外恢复 ---------- */
+const CLOCK_KEYS = ['y','m','d','h','mi','s'];
+function clockObj(){
+  if(!S.clock || typeof S.clock !== 'object') S.clock = {y:1,m:1,d:1,h:0,mi:0,s:0};
+  const c = S.clock;
+  CLOCK_KEYS.forEach(k=>{ c[k] = Math.max(0, Math.floor(Number(c[k]) || 0)); });
+  if(c.y < 1) c.y = 1;
+  if(c.m < 1) c.m = 1; if(c.m > 12) c.m = 12;
+  if(c.d < 1) c.d = 1;
+  return c;
+}
+function clockPad(n, len){ let t = String(Math.max(0, Math.floor(n))); while(t.length < len) t = '0' + t; return t; }
+function clockText(){
+  const c = clockObj();
+  return clockPad(c.y, 4) + '年' + c.m + '月' + c.d + '日 ' + c.h + '时' + c.mi + '分' + c.s + '秒';
+}
+function daysInMonth(y, m){ return [31, ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1] || 30; }
+function charHpMp(c){
+  const d = derived(c), ex = equipBonuses(c);
+  const hMax = Math.max(0, Math.round(d.hp)), mMax = Math.max(0, Math.round(d.mp));
+  const hNow = (c.hpNow == null) ? hMax : Math.max(0, Math.min(hMax, Math.round(Number(c.hpNow) || 0)));
+  const mNow = (c.mpNow == null) ? mMax : Math.max(0, Math.min(mMax, Math.round(Number(c.mpNow) || 0)));
+  return {hMax, mMax, hNow, mNow, hpRec: Math.max(0, Math.round(Number(ex['生命恢复']) || 0)), mpRec: Math.max(0, Math.round(Number(ex['魔力恢复']) || 0))};
+}
+function hpNowText(c){
+  const v = charHpMp(c);
+  return '当前 生命 <b>' + v.hNow + ' / ' + v.hMax + '</b> · 魔力 <b>' + v.mNow + ' / ' + v.mMax + '</b>　<span class="hint">战斗结束时写回；战斗外每过 1 小时恢复 10% 上限</span>';
+}
+/* 战斗外恢复：每满 1 小时 +10% 上限 + 生命/魔力恢复（装备、状态加成） */
+function healOutside(hours){
+  if(typeof window.__cbtActive === 'function' && window.__cbtActive()) return 0;
+  let n = 0;
+  (S.chars || []).forEach(c=>{
+    const v = charHpMp(c);
+    let hp = v.hNow, mp = v.mNow;
+    for(let i = 0; i < hours; i++){
+      hp = Math.min(v.hMax, hp + Math.round(v.hMax * 0.1) + v.hpRec);
+      mp = Math.min(v.mMax, mp + Math.round(v.mMax * 0.1) + v.mpRec);
+    }
+    if(hp !== v.hNow || mp !== v.mNow){ c.hpNow = hp; c.mpNow = mp; n++; }
+    else if(c.hpNow == null && v.hNow >= v.hMax && v.mNow >= v.mMax){ c.hpNow = v.hNow; c.mpNow = v.mNow; }
+  });
+  return n;
+}
+function clockAddHours(n){
+  n = Math.floor(Number(n) || 0);
+  if(!n) return clockText();
+  const c = clockObj();
+  const step = n > 0 ? 1 : -1;
+  for(let i = 0; i < Math.abs(n); i++){
+    c.h += step;
+    if(c.h >= 24){ c.h -= 24; c.d++; }
+    if(c.h < 0){ c.h += 24; c.d--; }
+    while(c.d > daysInMonth(c.y, c.m)){ c.d -= daysInMonth(c.y, c.m); c.m++; if(c.m > 12){ c.m = 1; c.y++; } }
+    while(c.d < 1){ c.m--; if(c.m < 1){ c.m = 12; c.y = Math.max(1, c.y - 1); } c.d = daysInMonth(c.y, c.m); }
+  }
+  if(n > 0) healOutside(n);
+  save();
+  return clockText();
+}
+function clockBarHtml(){
+  return '<div class="abclock" style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:6px 8px;border-radius:8px;background:var(--soft);font-size:12px" title="战斗外每经过 1 小时恢复 10% 生命与魔力上限">' +
+    '<span style="color:var(--muted)">当前时间</span><b>' + esc(clockText()) + '</b><span class="spacer"></span>' +
+    '<button data-clk="1">＋1 时</button><button data-clk="24">＋1 日</button></div>';
+}
+
 function openPicker(cfg){
   pickState = {q:'', items:cfg.items||[], title:cfg.title||'选择', emptyText:cfg.emptyText||'没有可选的条目',
-               onPick:cfg.onPick||null, clear:cfg.clear||null, clearText:cfg.clearText||'', current:cfg.current||''};
+               onPick:cfg.onPick||null, clear:cfg.clear||null, clearText:cfg.clearText||'', current:cfg.current||'',
+               itemsFn:cfg.itemsFn||null, clock:!!cfg.clock};
   renderPicker();
 }
 
@@ -2311,7 +2386,7 @@ function renderMain(c, box){
         '<input type="number" data-f="'+k+'">'+
         '<span class="ex">'+(f[k]-(Number(c[k])||0))+'</span><b>'+f[k]+'</b></div>').join(''),
     '</div>',
-    '<div class="card"><h3>二级属性</h3><div id="statGrid"></div></div>'
+    '<div class="card"><h3>二级属性</h3><div class="hint" id="hpNowLine" style="margin-bottom:6px">'+hpNowText(c)+'</div><div id="statGrid"></div></div>'
   ].join('');
   bindFields(box, c);
   renderStatsInto(c);
@@ -3121,6 +3196,8 @@ function statRowsHtml(c){
     ['基础伤害','爆发+精神', b+j],
     ['基础防御','(反应+壮硕+协调)/2', (fq+z+x)/2],
     ['减伤','0（常驻，只能靠装备/状态等增加）', 0],
+    ['生命恢复','0（每回合，只能靠装备/状态等增加）', 0],
+    ['魔力恢复','0（每回合，只能靠装备/状态等增加）', 0],
     ['近战距离','体型²×0.3+武器体积', meleeReach(c)],
     ['全判定加成','⌊幸运/3⌋', Math.floor(k/3)]
   ];
@@ -7279,12 +7356,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       dr: Math.round((Number(equipBonuses(src)['减伤']) || 0) * 100) / 100,
       blk: Math.max(0, Math.round(z * 3 + (Number(equipBonuses(src)['格挡']) || 0))),
       judge: Math.floor(k / 3),
-      melee: meleeReach(src)
+      melee: meleeReach(src),
+      hpRec: Math.max(0, Number(equipBonuses(src)['生命恢复']) || 0),
+      mpRec: Math.max(0, Number(equipBonuses(src)['魔力恢复']) || 0)
     };
   }
   function statsOfU(u){
     var src = srcOf(u);
-    if(!src) return {F:{zhuo:0,bao:0,xie:0,fan:0,jing:0,xing:0}, dmg:0, def:0, dr:0, blk:0, judge:0, melee:0, hpMax:0, mpMax:0, apMax:0};
+    if(!src) return {F:{zhuo:0,bao:0,xie:0,fan:0,jing:0,xing:0}, dmg:0, def:0, dr:0, blk:0, judge:0, melee:0, hpMax:0, mpMax:0, apMax:0, hpRec:0, mpRec:0};
     var s = statsOf(src.obj), m = (u && u.mods) || {};
     var F = {};
     EFF_ATTRS.forEach(function(a){ F[a[0]] = (Number(s.F[a[0]]) || 0) + (Number(m[a[0]]) || 0); });
@@ -7296,7 +7375,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       dr:Math.round(((Number(s.dr) || 0) + (Number(m.jian) || 0)) * 100) / 100,
       blk:Math.max(0, Math.round((Number(s.blk) || 0) + (Number(m.blk) || 0))),
       judge:Math.floor(F.xing / 3),
-      melee:meleeReach(src.obj)
+      melee:meleeReach(src.obj),
+      hpRec:Math.max(0, Math.round((Number(s.hpRec) || 0) + (Number(m.hpr) || 0))),
+      mpRec:Math.max(0, Math.round((Number(s.mpRec) || 0) + (Number(m.mpr) || 0)))
     };
   }
   function effDef(eid){
@@ -7957,6 +8038,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
 
   /* ---------- 单位增删 ---------- */
+  function clampNow(v, max){
+    if(v === null || v === undefined || v === '') return max;
+    return Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
+  }
   function addChar(c, campId){
     if(!c) return null;
     var has = C.units.filter(function(u){ return u.charId === c.id && u.kind === 'char'; })[0];
@@ -7965,7 +8050,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var p = freeCell(campId || C.camps[0].id);
     var u = {id:uid2(), name:c.name || '未命名', camp:campId || C.camps[0].id, charId:c.id, kind:'char',
       owner:(function(){ try{ return localStorage.getItem('wt_session') || ''; }catch(e){ return ''; } })(),
-      hp:s.hpMax, hpMax:s.hpMax, mp:s.mpMax, mpMax:s.mpMax,
+      hp:clampNow(c.hpNow, s.hpMax), hpMax:s.hpMax, mp:clampNow(c.mpNow, s.mpMax), mpMax:s.mpMax,
       ap:C.started ? 0 : s.apMax, apMax:s.apMax,
       init:Math.round(s.b), mid:!!C.started, joined:C.units.length, cds:{}, st:[], effs:[], mods:{}, px:p.px, py:p.py,
       mv:0, mvAp:0,
@@ -8002,6 +8087,21 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
 
   /* ---------- 战斗流程 ---------- */
+  /* 每回合恢复：来源是「生命恢复 / 魔力恢复」二级属性（基础 0，靠装备/状态加） */
+  function regenRound(){
+    var out = [];
+    C.units.forEach(function(u){
+      if((Number(u.hp) || 0) <= 0) return;
+      var s = statsOfU(u);
+      var dh = Math.max(0, Math.round(Number(s.hpRec) || 0));
+      var dm = Math.max(0, Math.round(Number(s.mpRec) || 0));
+      var ah = 0, am = 0;
+      if(dh && u.hp < u.hpMax){ ah = Math.min(u.hpMax - u.hp, dh); u.hp += ah; }
+      if(dm && u.mp < u.mpMax){ am = Math.min(u.mpMax - u.mp, dm); u.mp += am; }
+      if(ah || am) out.push(u.name + ' HP+' + ah + ' / MP+' + am);
+    });
+    if(out.length) log('回合恢复：' + out.join('；'));
+  }
   function startBattle(){
     if(C.started) return;
     if(!C.units.length){ toast('先加入至少一个单位'); return; }
@@ -8019,6 +8119,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       u.mid = false; u.joined = C.units.indexOf(u); u.mv = 0; u.mvAp = 0;
       applySpecMods(u, true);
     });
+    regenRound();
     var o = alive();
     C.activeId = o.length ? o[0].id : '';
     if(o.length){
@@ -8047,6 +8148,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         });
       });
       C.units.forEach(function(x){ fireEff(x, 'roundStart'); });
+      regenRound();
       log('第 ' + C.round + ' 回合开始，全体 AP 重置，格挡清零，CD −1');
     }
     C.activeId = o[i].id;
@@ -8058,9 +8160,26 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     fireEff(u, 'turnStart');
     commit();
   }
+  /* 清空战斗：先把 HP / MP 写回角色数据，再把战场（单位、记录、阵营、回合）整个清掉 */
+  function writeBackHpMp(){
+    var n = 0;
+    (C.units || []).forEach(function(u){
+      if(u.kind !== 'char') return;
+      var src = srcOf(u);
+      if(!src || src.kind !== 'char' || !src.obj) return;
+      src.obj.hpNow = Math.max(0, Math.round(Number(u.hp) || 0));
+      src.obj.mpNow = Math.max(0, Math.round(Number(u.mp) || 0));
+      n++;
+    });
+    if(n && typeof save === 'function') save();
+    return n;
+  }
   function resetBattle(){
-    if(!confirm('清空当前战斗？阵营保留，所有单位移除。')) return;
-    C = blank(); persist(); render();
+    if(!confirm('清空当前战斗？单位、记录、阵营会全部删掉；角色当前的 HP / MP 会写回角色数据。')) return;
+    var n = writeBackHpMp();
+    C = blank(); persist();
+    if(n && typeof toast === 'function') toast('已把 ' + n + ' 个角色的 HP / MP 写回角色数据');
+    render();
   }
 
   /* ---------- 骰子 ---------- */
@@ -8292,6 +8411,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     hp:'壮硕×6', mp:'壮硕×3+精神×3', ap:'3+⌊基础协调/15⌋+⌊附加协调/25⌋',
     dmg:'爆发+精神', def:'(反应+壮硕+协调)/2', dr:'0（常驻，只能靠装备/状态增加）',
     blk:'壮硕×3', judge:'⌊幸运/3⌋', move:'(爆发+协调)/4×负重', melee:'体型²×0.3+武器体积',
+    hpRec:'0（每回合，只能靠装备/状态增加；战外 10% 上限 / 时）',
+    mpRec:'0（每回合，只能靠装备/状态增加；战外 10% 上限 / 时）',
     chain:['基础防御','减伤','格挡','护盾','HP']
   };
   function defenseChainHtml(u){
@@ -8327,6 +8448,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       '<tr><td>减伤</td><td><b class="v-dr">' + (s.dr || 0) + '</b></td><td class="fx">' + RULES.dr + '</td></tr>' +
       '<tr><td>格挡</td><td><b class="v-blk">' + (u.block || 0) + ' / ' + (s.blk || 0) + '</b></td><td class="fx">' + RULES.blk + '（防御成功补满；每回合开始清零）</td></tr>' +
       '<tr><td>护盾</td><td><b class="v-shd">' + (u.shield || 0) + '</b></td><td class="fx">状态/专长给予（跨回合保留，格挡扣完后结算）</td></tr>' +
+      '<tr><td>生命恢复</td><td><b class="v-hpr">' + (s.hpRec || 0) + '</b></td><td class="fx">' + RULES.hpRec + '</td></tr>' +
+      '<tr><td>魔力恢复</td><td><b class="v-mpr">' + (s.mpRec || 0) + '</b></td><td class="fx">' + RULES.mpRec + '</td></tr>' +
       '<tr><td>全判定加成</td><td>' + s.judge + '</td><td class="fx">' + RULES.judge + '</td></tr>' +
       '<tr><td>移速</td><td>' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.spd) + ' / AP' : '—'; })() + '</td><td class="fx">' + RULES.move + '</td></tr>' +
       '<tr><td>近战距离</td><td><b class="v-melee">' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.melee) : '—'; })() + '</b></td><td class="fx">' + RULES.melee + '</td></tr>' +
@@ -8557,12 +8680,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     };
     var au = q('#fbAddUnit');
     if(au) au.onclick = function(){
-      var joined = {};
-      C.units.forEach(function(u){ if(u.kind === 'char') joined[u.charId] = 1; });
-      var items = S.chars.filter(function(c){ return !joined[c.id]; }).map(function(c){
-        return {id:c.id, name:c.name || '未命名', meta:(c.race || '') + (c.rank ? ' · ' + c.rank : '')};
-      });
-      openPicker({title:'选择加入战斗的角色', items:items, emptyText:'所有角色都已在战斗中',
+      var buildItems = function(){
+        var joined = {};
+        C.units.forEach(function(u){ if(u.kind === 'char') joined[u.charId] = 1; });
+        return S.chars.filter(function(c){ return !joined[c.id]; }).map(function(c){
+          var v = charHpMp(c);
+          return {id:c.id, name:c.name || '未命名',
+            meta:(c.race || '') + (c.rank ? ' · ' + c.rank : '') + ' · HP ' + v.hNow + '/' + v.hMax + ' · MP ' + v.mNow + '/' + v.mMax};
+        });
+      };
+      openPicker({title:'选择加入战斗的角色', itemsFn:buildItems, clock:true, emptyText:'所有角色都已在战斗中',
         onPick:function(id){
           var c = null; S.chars.forEach(function(x){ if(x.id === id) c = x; });
           var u = addChar(c, q('#fbCamp').value);
@@ -8772,6 +8899,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     commit();
   };
   window.__cbtState = function(){ return C || loadCbt(); };
+  window.__cbtActive = function(){ return !!(C && C.started); };
+  window.__cbtWriteBack = writeBackHpMp;
 
   /* 开局只读本地；若启动时就停在战斗页（脚本在 setTab 之后加载），补一次渲染 */
   C = loadCbt();

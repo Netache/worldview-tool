@@ -769,13 +769,28 @@ const SEC_OF = {'秒':1,'分':60,'时':3600,'日':86400,'月':2592000,'年':3110
 const DEFAULT_EFFECTS = ['无'];
 /* ===== 图鉴·效果库：时机 + 效果项 ===== */
 const EFF_TRIGGERS = [
+  ['always','常驻（挂着就生效）'],
   ['turnStart','回合开始时'], ['turnEnd','回合结束时'],
   ['roundStart','轮次开始时'], ['roundEnd','轮次结束时'],
   ['costAP','消耗 AP 时'], ['costMP','消耗 MP 时'], ['costHP','消耗 HP 时'],
   ['act','使用动作时'], ['move','移动时']
 ];
 const EFF_ATTRS = [['zhuo','壮硕'],['bao','爆发'],['xie','协调'],['fan','反应'],['jing','精神'],['xing','幸运']];
+/* 位阶：结算优先级 + 图鉴排序，S 最高、E 最低（默认 C） */
+const EFF_RANKS = ['E','D','C','B','A','S'];
+function effRankName(eff){
+  const r = String((eff && eff.rank) || 'C').toUpperCase();
+  return EFF_RANKS.indexOf(r) < 0 ? 'C' : r;
+}
+function effRankVal(eff){ return EFF_RANKS.indexOf(effRankName(eff)); }
+/* 整条效果的每个时机都是「常驻」→ 永久效果：不计回合、只能手动摘除 */
+function effPermanent(eff){
+  const bs = (eff && eff.blocks) || [];
+  if(!bs.length) return false;
+  return bs.every(function(b){ return b && b.at === 'always'; });
+}
 function effTriggerName(k){
+  if(k === 'always') return '常驻';
   for(const t of EFF_TRIGGERS) if(t[0]===k) return t[1];
   return '回合开始时';
 }
@@ -971,10 +986,11 @@ function sanitizeEffLib(list){
   return list.filter(function(e){ return e && typeof e==='object'; }).map(function(e){
     if(!e.id) e.id = uid();
     e.name = e.name || '未命名效果';
+    e.rank = effRankName(e);
     e.blocks = Array.isArray(e.blocks) ? e.blocks.filter(function(b){ return b && typeof b==='object'; }) : [];
     e.blocks.forEach(function(b){
       if(!b.id) b.id = uid();
-      if(!b.at) b.at = 'turnStart';
+      if(!b.at || !EFF_TRIGGERS.some(function(t){ return t[0] === b.at; })) b.at = 'turnStart';
       b.ops = Array.isArray(b.ops) ? b.ops.filter(function(o){ return o && typeof o==='object'; }) : [];
       b.ops.forEach(function(o){
         if(!o.id) o.id = uid();
@@ -1122,7 +1138,7 @@ const SORT_FIELDS = {
   spells:['名称','环位','熟练度','用途','学习状态'],
   specs:['名称','稀有度','位阶','类型','学习状态'],
   races:['名称','品阶'],
-  effLib:['名称','时机数'],
+  effLib:['名称','位阶','时机数'],
   char:['名称','地图','势力','种族']
 };
 const SORT_KEYS = {
@@ -1142,6 +1158,7 @@ const SORT_KEYS = {
   },
   effLib:{
     '名称':it=>String(it.name||''),
+    '位阶':it=>effRankVal(it),
     '时机数':it=>((it.blocks||[]).length)
   },
   races:{
@@ -3196,7 +3213,7 @@ function subInfo(kind, it){
       ' · 射程 '+(rg===null?'不限':(rg===0?'同格':rg+'格'))+' · 范围 '+(ar?(ar+'格'):'单体');
   }
   if(kind==='races') return (it.tier||'青铜种')+(it.pop?' · 人口 '+(it.pop):'');
-  if(kind==='effLib') return effSummary(it);
+  if(kind==='effLib') return '[' + effRankName(it) + '] ' + (effPermanent(it) ? '常驻 · ' : '') + effSummary(it);
   return (it.rarity||'N')+' · '+(it.rank||'E')+' · '+((it.types||[]).join('/'))+' · '+(it.effect||'');
 }
 function addItem(kind){
@@ -3452,7 +3469,12 @@ function fxRowsHtml(it){
       if(f.eid && !(S.effLib||[]).some(e=>e.id===f.eid)) opts += '<option value="'+esc(f.eid)+'" selected>（已删除的效果）</option>';
       if(!opts) opts = '<option value="">（效果库为空）</option>';
       row += '<select data-fxe="'+x+'" style="flex:1;min-width:110px">'+(opts || '<option value="">（效果库为空）</option>')+'</select>';
-      row += '<input type="number" min="1" step="1" data-fxt="'+x+'" value="'+(Number(f.turns)||2)+'" style="width:64px" title="持续回合">';
+      const effSel = (S.effLib||[]).filter(e=>e.id===f.eid)[0];
+      if(effSel && effPermanent(effSel)){
+        row += '<span class="hint" style="width:64px">常驻 ∞</span>';
+      } else {
+        row += '<input type="number" min="1" step="1" data-fxt="'+x+'" value="'+(Number(f.turns)||2)+'" style="width:64px" title="持续回合">';
+      }
     } else {
       row += '<input data-fxv="'+x+'" value="'+esc(f.v==null?'1d6':f.v)+'" placeholder="5d精神 / 2d6+3" style="flex:1;min-width:110px">';
       row += '<span class="hint">'+esc(diceExprText(f.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span>';
@@ -3479,7 +3501,7 @@ function bindFx(box, it, i){
     };
   });
   fbox.querySelectorAll('[data-fxv]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxv); it.fx[x].v = el.value; save(); }; });
-  fbox.querySelectorAll('[data-fxe]').forEach(el=>{ el.onchange = ()=>{ const x=Number(el.dataset.fxe); it.fx[x].eid = el.value; save(); }; });
+  fbox.querySelectorAll('[data-fxe]').forEach(el=>{ el.onchange = ()=>{ const x=Number(el.dataset.fxe); it.fx[x].eid = el.value; save(); refresh(); renderList('spells'); }; });
   fbox.querySelectorAll('[data-fxt]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxt); it.fx[x].turns = Math.max(1, Number(el.value)||1); save(); }; });
   fbox.querySelectorAll('[data-delfx]').forEach(el=>{ el.onclick = ()=>{ it.fx.splice(Number(el.dataset.delfx),1); save(); refresh(); renderList('spells'); }; });
 }
@@ -3491,14 +3513,20 @@ function renderDetailEff(i){
   }
   const it = S.effLib[i];
   it.blocks = Array.isArray(it.blocks) ? it.blocks : [];
+  it.rank = effRankName(it);
   const chip = function(txt, ins){ return '<span class="chip" data-ins="'+esc(ins)+'">'+esc(txt)+'</span>'; };
-  let h = '<div class="card"><h3>效果</h3>'+fld('名称','<input data-f="name">')+fld('说明（可省略）','<textarea data-f="desc" style="min-height:60px"></textarea>')+'</div>';
+  let h = '<div class="card"><h3>效果</h3><div class="grid">'+
+    fld('名称','<input data-f="name">')+
+    fld('位阶 / 优先级','<select data-f="rank">'+EFF_RANKS.slice().reverse().map(function(r){ return '<option value="'+r+'"'+(it.rank===r?' selected':'')+'>'+r+'</option>'; }).join('')+'</select>')+
+    '</div>'+fld('说明（可省略）','<textarea data-f="desc" style="min-height:60px"></textarea>') +
+    '<div class="hint">位阶只决定「谁先结算」（S 最先、E 最后），不会让属性修正互相抵消，仍然叠加。</div></div>';
   h += '<div class="card"><h3>触发时机 / 效果项</h3>';
   it.blocks.forEach(function(b, bi){
     b.ops = Array.isArray(b.ops) ? b.ops : [];
     h += '<div class="blockcard" data-bi="'+bi+'">';
     h += '<div class="rowline"><select data-at="'+bi+'">'+EFF_TRIGGERS.map(function(t){ return '<option value="'+t[0]+'"'+(b.at===t[0]?' selected':'')+'>'+t[1]+'</option>'; }).join('')+'</select>'+
-      '<button class="dbtn" data-delblock="'+bi+'" style="margin-left:auto">删除时机</button></div>';
+      '<button class="dbtn" data-delblock="'+bi+'" style="margin-left:auto">删除时机</button></div>'+
+      (b.at === 'always' ? '<div class="hint">常驻：这一段的「属性变化」挂着就一直生效；「造成伤害 / 资源变化」是瞬间结算，常驻下不触发，请改选具体时机。整条效果全为常驻时视为永久，不按回合递减。</div>' : '');
     b.ops.forEach(function(o, oi){
       h += '<div class="oprow" data-oi="'+oi+'">';
       h += '<select data-opk="'+bi+':'+oi+'"><option value="dmg"'+(o.k==='dmg'?' selected':'')+'>造成伤害</option><option value="stat"'+(o.k==='stat'?' selected':'')+'>属性变化</option><option value="res"'+(o.k==='res'?' selected':'')+'>资源变化</option></select>';
@@ -3518,7 +3546,7 @@ function renderDetailEff(i){
     h += '</div>';
   });
   h += '<button id="addBlock" class="primary" style="margin-top:6px">＋ 触发时机</button>';
-  h += '<div class="hint" style="margin-top:6px">公式写法：<b>5d精神</b> = 掷 5 个「精神」面骰求和；可写 <b>2d6+3</b>、<b>1d6-1</b>，也能只写数字。属性变化填正负数，挂到目标身上后实时改变战斗属性；资源变化在触发时机直接增减 HP / MP / AP。</div>';
+  h += '<div class="hint" style="margin-top:6px">公式写法：<b>5d精神</b> = 掷 5 个「精神」面骰求和；可写 <b>2d6+3</b>、<b>1d6-1</b>，也能只写数字。属性变化填正负数，挂到目标身上后实时改变战斗属性；资源变化在触发时机直接增减 HP / MP / AP。多个效果同时触发时按位阶从高到低依次结算。</div>';
   h += '<div class="chips" style="margin-top:6px">'+chip('1d6','1d6')+chip('2d6','2d6')+chip('5d精神','5d精神')+chip('3d爆发','3d爆发')+chip('+2','+2')+chip('-1','-1')+'</div>';
   h += '</div>';
   box.innerHTML = h;
@@ -3526,6 +3554,8 @@ function renderDetailEff(i){
   const saveAnd = function(){ save(); renderList('effLib'); };
   const nameEl = box.querySelector('[data-f="name"]');
   if(nameEl) nameEl.addEventListener('input', function(){ renderList('effLib'); renderTools(); });
+  const rankEl = box.querySelector('[data-f="rank"]');
+  if(rankEl) rankEl.addEventListener('change', function(){ renderList('effLib'); renderTools(); });
   box.querySelectorAll('[data-at]').forEach(function(el){ el.onchange = function(){ const bi=Number(el.dataset.at); it.blocks[bi].at = el.value; saveAnd(); }; });
   box.querySelectorAll('[data-delblock]').forEach(function(el){ el.onclick = function(){ const bi=Number(el.dataset.delblock); if(!confirm('删除这个时机块？')) return; it.blocks.splice(bi,1); saveAnd(); renderDetailEff(i); }; });
   const ab = box.querySelector('#addBlock');
@@ -6873,7 +6903,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         deltas[o.stat] = (deltas[o.stat] || 0) + d;
       });
     });
-    var t = Math.max(1, Number(turns) || 2);
+    var perm = effPermanent(eff);
+    var t = perm ? 0 : Math.max(1, Number(turns) || 2);
     var old = null;
     u.effs.forEach(function(x){ if(x.eid === eff.id) old = x; });
     if(old){
@@ -6881,23 +6912,27 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       Object.keys(od).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) - od[k]; });
       Object.keys(deltas).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) + deltas[k]; });
       old.deltas = deltas;
-      old.turns = Math.max(Number(old.turns) || 0, t);
+      old.perm = perm;
+      old.turns = perm ? 0 : Math.max(Number(old.turns) || 0, t);
       old.name = eff.name || '效果';
       if(srcU && srcU.id) old.srcId = srcU.id;
-      log(u.name + ' 的效果「' + (eff.name || '效果') + '」刷新，剩余 ' + old.turns + ' 回合');
+      log(u.name + ' 的效果「' + (eff.name || '效果') + '」刷新，' + (perm ? '常驻' : '剩余 ' + old.turns + ' 回合'));
       return;
     }
     Object.keys(deltas).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) + deltas[k]; });
-    u.effs.push({eid:eff.id, name:eff.name || '效果', turns:t, deltas:deltas, srcId:(srcU && srcU.id) || ''});
-    log(u.name + ' 获得效果「' + (eff.name || '效果') + '」' + t + ' 回合');
+    u.effs.push({eid:eff.id, name:eff.name || '效果', turns:t, deltas:deltas, srcId:(srcU && srcU.id) || '', perm:perm});
+    log(u.name + ' 获得效果「' + (eff.name || '效果') + '」' + (perm ? '（常驻，直到被移除）' : ' ' + t + ' 回合'));
   }
   function fireEff(u, at){
     if(!u || (Number(u.hp) || 0) <= 0) return;
     if(!Array.isArray(u.effs) || !u.effs.length) return;
-    u.effs.forEach(function(inst){
+    var ordered = u.effs.slice().sort(function(a, b){
+      return effRankVal(effDef(b.eid)) - effRankVal(effDef(a.eid));
+    });
+    ordered.forEach(function(inst){
       var eff = effDef(inst.eid); if(!eff) return;
       (eff.blocks || []).forEach(function(b){
-        if(b.at !== at) return;
+        if(b.at !== at || at === 'always') return;
         (b.ops || []).forEach(function(o){
           if(o.k === 'res'){
             var dv = Math.round(Number(o.v) || 0);
@@ -6924,6 +6959,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!u || !Array.isArray(u.effs) || !u.effs.length) return;
     var keep = [];
     u.effs.forEach(function(inst){
+      if(inst.perm){ keep.push(inst); return; }
       inst.turns = (Number(inst.turns) || 0) - 1;
       if(inst.turns > 0){ keep.push(inst); return; }
       var d = inst.deltas || {};
@@ -7369,7 +7405,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var h = '<div class="fb-ct">效果</div><div class="fb-chips">';
     if(!list.length && !mk.length) h += '<span class="fb-empty">无</span>';
     list.forEach(function(e, i){
-      h += '<span class="fb-chip">' + esc(e.name || '效果') + ' <b style="color:#e0b34d">' + e.turns + '</b>' +
+      var rk = effRankName(effDef(e.eid) || {});
+      h += '<span class="fb-chip">' + esc(e.name || '效果') +
+        ' <i style="font-style:normal;color:#8b96a8">' + rk + '</i>' +
+        ' <b style="color:#e0b34d">' + (e.perm ? '∞' : e.turns) + '</b>' +
         (editable ? '<i data-delleff="' + i + '" title="移除这个效果（属性修正同时撤销）">×</i>' : '') + '</span>';
     });
     mk.forEach(function(k){ h += '<span class="fb-chip">' + effAttrName(k) + ' ' + (Number(mods[k])>0?'+':'') + mods[k] + '</span>'; });
@@ -7677,8 +7716,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       openPicker({title:'给 ' + u.name + ' 添加效果', items:items, emptyText:'效果库里还没有条目（图鉴 → 效果）',
         onPick:function(eid){
           var eff = effDef(eid); if(!eff) return;
-          var t = Number(prompt('持续几回合？（回合结束 −1，归零自动撤销）', '2'));
-          attachEff(u, eff, t || 2, u);
+          var t = effPermanent(eff) ? 0 : (Number(prompt('持续几回合？（回合结束 −1，归零自动撤销）', '2')) || 2);
+          attachEff(u, eff, t, u);
           commit();
         }});
     };

@@ -88,6 +88,8 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .oprow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
 .oprow>select{flex:0 0 auto;min-width:0}
 .oprow>select[data-opk]{flex:0 0 100px}
+.oprow>select[data-opsrc]{flex:0 0 82px}
+.oprow>select[data-fxs]{flex:0 0 78px}
 .oprow>select[data-opstat],.oprow>select[data-opres]{flex:0 0 84px}
 .oprow>select[data-fxe]{flex:1 1 130px;min-width:0}
 .oprow>input[type=number]{flex:0 1 76px;min-width:56px}
@@ -883,7 +885,7 @@ function effSummary(eff){
   if(!bs.length) return '无效果项';
   return bs.map(function(b){
     const ops = (b.ops||[]).map(function(o){
-      if(o.k==='dmg') return '伤害 ' + (o.v||'0');
+      if(o.k==='dmg') return '伤害 ' + (o.v||'0') + (o.src==='own' ? '（持有者）' : '');
       if(o.k==='res') return EFF_RES_NAME(o.res||'hp') + ' ' + (Number(o.v)>=0?'+':'') + (o.v||0);
       return effAttrName(o.stat) + ' ' + (Number(o.v)>=0?'+':'') + (o.v||0);
     }).join('，');
@@ -1020,6 +1022,7 @@ function sanitizeEffLib(list){
         if(!o.id) o.id = uid();
         if(o.k !== 'dmg' && o.k !== 'stat' && o.k !== 'res') o.k = 'dmg';
         if(o.k === 'dmg' && (o.v === null || o.v === undefined || o.v === '')) o.v = '1d6';
+        if(o.k === 'dmg') o.src = (o.src === 'own') ? 'own' : 'src';
         if(o.k === 'stat' && !o.stat) o.stat = 'zhuo';
         if(o.k === 'res' && !o.res) o.res = 'hp';
       });
@@ -1032,12 +1035,27 @@ function sanitizeLists(d){
   d.effLib = sanitizeEffLib(d.effLib);
   (d.spells || []).forEach(function(sp){
     if(!sp) return;
+    sp.costs = Array.isArray(sp.costs) ? sp.costs.filter(function(x){ return x && typeof x === 'object'; }) : [];
+    sp.costs.forEach(function(x){ if(x.k == null) x.k = ''; if(x.v == null) x.v = ''; });
+    sp.uses = Array.isArray(sp.uses) ? sp.uses : [];
+    sp.cats = Array.isArray(sp.cats) ? sp.cats : [];
+    sp.prins = Array.isArray(sp.prins) ? sp.prins : [];
+    sp.pre = Array.isArray(sp.pre) ? sp.pre : [];
+    if(sp.ring == null) sp.ring = 1;
+    if(sp.fx == null) sp.fx = [];
     sp.fx = Array.isArray(sp.fx) ? sp.fx.filter(function(f){ return f && (f.k === 'dmg' || f.k === 'eff'); }) : [];
     sp.fx.forEach(function(f){
       if(!f.id) f.id = uid();
       if(f.k === 'dmg' && (f.v === null || f.v === undefined || f.v === '')) f.v = '1d6';
+      if(f.k === 'dmg') f.src = (f.src === 'own') ? 'own' : 'src';
       if(f.k === 'eff'){ if(!f.eid) f.eid = ''; f.turns = Math.max(1, Number(f.turns) || 2); }
     });
+  });
+  (d.specs || []).forEach(function(sp){
+    if(!sp) return;
+    sp.costs = Array.isArray(sp.costs) ? sp.costs.filter(function(x){ return x && typeof x === 'object'; }) : [];
+    sp.costs.forEach(function(x){ if(x.k == null) x.k = ''; if(x.v == null) x.v = ''; });
+    sp.types = Array.isArray(sp.types) ? sp.types : [];
   });
   return d;
 }
@@ -3275,6 +3293,7 @@ function stagesOf(prof){
   return PROF_STAGES[idx];
 }
 function costRows(rows){
+  rows = Array.isArray(rows) ? rows : [];
   return rows.map((r,i)=>'<div class="costrow"><input data-k="'+i+'" value="'+esc(r.k)+'" placeholder="种类"><input data-v="'+i+'" value="'+esc(r.v)+'" placeholder="数量"><button data-del="'+i+'" class="danger">删除</button></div>').join('');
 }
 function bindCosts(root, obj, onChange){
@@ -3334,7 +3353,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
     '</div>',
     '<div class="card"><h3>战斗效果</h3><div id="fxBox"></div>',
       '<button id="addFx" style="margin-top:4px">＋ 添加效果</button>',
-      '<div class="hint">「造成伤害」按施法者的属性掷骰，写法同 5d精神 / 2d6+3；「施加效果」从「图鉴 · 效果」里选，命中后挂到目标身上并按它的时机触发。</div>',
+      '<div class="hint">「造成伤害」公式写法同 5d精神 / 2d6+3，前面的下拉决定属性取自「施放者」还是「目标」；「施加效果」从「图鉴 · 效果」里选，命中后挂到目标身上并按它的时机触发。</div>',
     '</div>',
     '<div class="card"><h3>施法消耗</h3><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button></div>',
     '<div class="card"><h3>学习前置 / 学习难度</h3>',
@@ -3488,6 +3507,7 @@ function fxRowsHtml(it){
   return it.fx.map(function(f, x){
     let row = '<div class="oprow" data-fxi="'+x+'">';
     row += '<select data-fxk="'+x+'"><option value="dmg"'+(f.k!=='eff'?' selected':'')+'>造成伤害</option><option value="eff"'+(f.k==='eff'?' selected':'')+'>施加效果</option></select>';
+    if(f.k !== 'eff') row += '<select data-fxs="'+x+'" title="公式里的属性取自谁"><option value="src"'+(f.src==='own'?'':' selected')+'>施放者</option><option value="own"'+(f.src==='own'?' selected':'')+'>目标</option></select>';
     if(f.k === 'eff'){
       let opts = (S.effLib||[]).map(e=>'<option value="'+e.id+'"'+(f.eid===e.id?' selected':'')+'>'+esc(e.name||'未命名')+'</option>').join('');
       if(f.eid && !(S.effLib||[]).some(e=>e.id===f.eid)) opts += '<option value="'+esc(f.eid)+'" selected>（已删除的效果）</option>';
@@ -3525,6 +3545,7 @@ function bindFx(box, it, i){
   });
   fbox.querySelectorAll('[data-fxv]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxv); it.fx[x].v = el.value; save(); }; });
   fbox.querySelectorAll('[data-fxe]').forEach(el=>{ el.onchange = ()=>{ const x=Number(el.dataset.fxe); it.fx[x].eid = el.value; save(); refresh(); renderList('spells'); }; });
+  fbox.querySelectorAll('[data-fxs]').forEach(el=>{ el.onchange = ()=>{ const x = Number(el.dataset.fxs), f = it.fx[x]; f.src = (el.value==='own'?'own':'src'); save(); renderList('spells'); }; });
   fbox.querySelectorAll('[data-fxt]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxt); it.fx[x].turns = Math.max(1, Number(el.value)||1); save(); }; });
   fbox.querySelectorAll('[data-delfx]').forEach(el=>{ el.onclick = ()=>{ it.fx.splice(Number(el.dataset.delfx),1); save(); refresh(); renderList('spells'); }; });
 }
@@ -3552,6 +3573,9 @@ function renderDetailEff(i){
     b.ops.forEach(function(o, oi){
       h += '<div class="oprow" data-oi="'+oi+'">';
       h += '<select data-opk="'+bi+':'+oi+'"><option value="dmg"'+(o.k==='dmg'?' selected':'')+'>造成伤害</option><option value="stat"'+(o.k==='stat'?' selected':'')+'>属性变化</option><option value="res"'+(o.k==='res'?' selected':'')+'>资源变化</option></select>';
+      if(o.k==='dmg'){
+        h += '<select data-opsrc="'+bi+':'+oi+'" title="公式里的属性取自谁"><option value="src"'+(o.src==='own'?'':' selected')+'>施放者</option><option value="own"'+(o.src==='own'?' selected':'')+'>持有者</option></select>';
+      }
       if(o.k==='stat'){
         h += '<select data-opstat="'+bi+':'+oi+'">'+EFF_ATTRS.map(function(a){ return '<option value="'+a[0]+'"'+(o.stat===a[0]?' selected':'')+'>'+a[1]+'</option>'; }).join('')+'</select>';
         h += '<input type="number" step="1" data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'0':o.v)+'" style="width:80px">';
@@ -3581,6 +3605,7 @@ function renderDetailEff(i){
   box.querySelectorAll('[data-addop]').forEach(function(el){ el.onclick = function(){ const bi=Number(el.dataset.addop); it.blocks[bi].ops.push({id:uid(), k:'dmg', v:'1d6'}); saveAnd(); renderDetailEff(i); }; });
   box.querySelectorAll('[data-delop]').forEach(function(el){ el.onclick = function(){ const p=el.dataset.delop.split(':').map(Number); it.blocks[p[0]].ops.splice(p[1],1); saveAnd(); renderDetailEff(i); }; });
   box.querySelectorAll('[data-opk]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opk.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.k = el.value; if(o.k==='stat'){ o.stat=o.stat||'zhuo'; o.v=0; } else if(o.k==='res'){ o.res=o.res||'hp'; o.v=0; } else { o.v = o.v==null||typeof o.v==='number' ? '1d6' : o.v; } saveAnd(); renderDetailEff(i); }; });
+  box.querySelectorAll('[data-opsrc]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opsrc.split(':').map(Number); it.blocks[p[0]].ops[p[1]].src = (el.value==='own'?'own':'src'); saveAnd(); }; });
   box.querySelectorAll('[data-opstat]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opstat.split(':').map(Number); it.blocks[p[0]].ops[p[1]].stat = el.value; saveAnd(); }; });
   box.querySelectorAll('[data-opres]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opres.split(':').map(Number); it.blocks[p[0]].ops[p[1]].res = el.value; saveAnd(); }; });
   box.querySelectorAll('[data-opv]').forEach(function(el){ el.oninput = function(){ const p=el.dataset.opv.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.v = (o.k==='stat' || o.k==='res') ? (Number(el.value)||0) : el.value; const pv=box.querySelector('[data-prev="'+el.dataset.opv+'"]'); if(pv) pv.textContent = diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}); saveAnd(); }; });
@@ -6962,11 +6987,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           }
           if(o.k !== 'dmg') return;
           var srcU = inst.srcId ? unitById(inst.srcId) : null;
-          var attrs = statsOfU(srcU || u).F;
+          var useOwn = o.src === 'own';
+          var attrs = (useOwn ? statsOfU(u) : statsOfU(srcU || u)).F;
           var r = rollDiceExprTotal(o.v, attrs);
           var dmg = Math.max(0, Math.round(r.total));
           u.hp = Math.max(0, u.hp - dmg);
-          log(u.name + ' 的「' + (eff.name || '效果') + '」触发（' + effTriggerName(at) + '）：伤害 ' + dmg + '，剩余 HP ' + u.hp);
+          log(u.name + ' 的「' + (eff.name || '效果') + '」触发（' + effTriggerName(at) + '）：伤害 ' + dmg + (useOwn ? '（按持有者属性）' : '') + '，剩余 HP ' + u.hp);
           if(u.hp <= 0){ log(u.name + ' 倒下了'); return; }
         });
       });
@@ -7089,10 +7115,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       fx.forEach(function(f){
         if(f.k === 'dmg'){
           hit.forEach(function(o){
-            var r = rollDiceExprTotal(f.v, statsOfU(u).F);
+            var useOwn = f.src === 'own';
+            var r = rollDiceExprTotal(f.v, (useOwn ? statsOfU(o) : statsOfU(u)).F);
             var dmg = Math.max(0, Math.round(r.total));
             o.hp = Math.max(0, o.hp - dmg);
-            extra += '；对 ' + o.name + (o.name === u.name ? '（自身）' : '') + ' 造成 ' + dmg + ' 伤害（' + (f.v || '0') + ' → ' + r.detail + '），剩余 HP ' + o.hp;
+            extra += '；对 ' + o.name + (o.name === u.name ? '（自身）' : '') + ' 造成 ' + dmg + ' 伤害（' + (f.v || '0') + (useOwn ? '，按目标属性' : '') + ' → ' + r.detail + '），剩余 HP ' + o.hp;
           });
         } else if(f.k === 'eff'){
           var eff = effDef(f.eid);

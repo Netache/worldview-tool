@@ -1581,9 +1581,23 @@ function renderPicker(){
   const qi = m.querySelector('#pickQ');
   qi.oninput = ()=>{ pickState.q = qi.value; renderPicker(); const n=document.querySelector('#pickQ'); if(n){ n.focus(); n.setSelectionRange(n.value.length,n.value.length); } };
   m.querySelector('#pickClose').onclick = closePicker;
-  m.querySelectorAll('[data-clk]').forEach(b=>{
-    b.onclick = ()=>{ clockAddHours(Number(b.dataset.clk)||0); renderPicker(); };
-  });
+  const cf = m.querySelector('[data-clkflow]');
+  if(cf) cf.onclick = ()=>{ clkFlow.open = !clkFlow.open; renderPicker(); };
+  const cu = m.querySelector('[data-clkunit]');
+  if(cu) cu.onchange = ()=>{ clkFlow.unit = cu.value; };
+  const cv = m.querySelector('[data-clkval]');
+  if(cv) cv.oninput = ()=>{ clkFlow.val = cv.value; };
+  const cg = m.querySelector('[data-clkgo]');
+  if(cg) cg.onclick = ()=>{
+    const n = Number((m.querySelector('[data-clkval]') || {}).value);
+    const unit = (m.querySelector('[data-clkunit]') || {}).value || clkFlow.unit;
+    if(!(n > 0)){ toast('请输入大于 0 的数值'); return; }
+    const t0 = clockText();
+    const r = clockAddUnits(unit, n);
+    clkFlow.open = false;
+    toast(t0 + ' → ' + r.text);
+    renderPicker();
+  };
   m.querySelectorAll('[data-pid]').forEach(el=>el.onclick=()=>{
     const cb = pickState.onPick; const id = el.dataset.pid;
     closePicker(); if(cb) cb(id);
@@ -1626,36 +1640,71 @@ function healOutside(hours){
   let n = 0;
   (S.chars || []).forEach(c=>{
     const v = charHpMp(c);
-    let hp = v.hNow, mp = v.mNow;
-    for(let i = 0; i < hours; i++){
-      hp = Math.min(v.hMax, hp + Math.round(v.hMax * 0.1) + v.hpRec);
-      mp = Math.min(v.mMax, mp + Math.round(v.mMax * 0.1) + v.mpRec);
-    }
+    const incH = Math.round(v.hMax * 0.1) + v.hpRec;
+    const incM = Math.round(v.mMax * 0.1) + v.mpRec;
+    const needH = incH > 0 ? Math.ceil((v.hMax - v.hNow) / incH) : Infinity;
+    const needM = incM > 0 ? Math.ceil((v.mMax - v.mNow) / incM) : Infinity;
+    const hp = Math.min(v.hMax, v.hNow + incH * Math.min(hours, needH));
+    const mp = Math.min(v.mMax, v.mNow + incM * Math.min(hours, needM));
     if(hp !== v.hNow || mp !== v.mNow){ c.hpNow = hp; c.mpNow = mp; n++; }
     else if(c.hpNow == null && v.hNow >= v.hMax && v.mNow >= v.mMax){ c.hpNow = v.hNow; c.mpNow = v.mNow; }
   });
   return n;
 }
-function clockAddHours(n){
-  n = Math.floor(Number(n) || 0);
-  if(!n) return clockText();
+const CLOCK_UNITS = ['秒','分','时','日','月','年'];
+let clkFlow = {open:false, unit:'时', val:1};
+/* 时间流逝：按单位换算推进日历，再按「满 1 小时」结算战外恢复 */
+function clockAddUnits(unit, val){
+  val = Math.max(0, Math.floor(Number(val) || 0));
+  if(!val) return {text:clockText(), hours:0};
   const c = clockObj();
-  const step = n > 0 ? 1 : -1;
-  for(let i = 0; i < Math.abs(n); i++){
-    c.h += step;
-    if(c.h >= 24){ c.h -= 24; c.d++; }
-    if(c.h < 0){ c.h += 24; c.d--; }
+  let hours = 0;
+  if(unit === '秒' || unit === '分' || unit === '时'){
+    const secs = val * (unit === '秒' ? 1 : unit === '分' ? 60 : 3600);
+    hours = Math.floor(secs / 3600);
+    c.s += secs;
+    c.mi += Math.floor(c.s / 60); c.s = c.s % 60;
+    c.h += Math.floor(c.mi / 60); c.mi = c.mi % 60;
+    c.d += Math.floor(c.h / 24); c.h = c.h % 24;
     while(c.d > daysInMonth(c.y, c.m)){ c.d -= daysInMonth(c.y, c.m); c.m++; if(c.m > 12){ c.m = 1; c.y++; } }
-    while(c.d < 1){ c.m--; if(c.m < 1){ c.m = 12; c.y = Math.max(1, c.y - 1); } c.d = daysInMonth(c.y, c.m); }
+  } else if(unit === '日'){
+    hours = val * 24;
+    c.d += val;
+    while(c.d > daysInMonth(c.y, c.m)){ c.d -= daysInMonth(c.y, c.m); c.m++; if(c.m > 12){ c.m = 1; c.y++; } }
+  } else if(unit === '月'){
+    for(let i = 0; i < val; i++){
+      c.m++;
+      if(c.m > 12){ c.m = 1; c.y++; }
+      hours += daysInMonth(c.y, c.m) * 24;
+    }
+    const dm = daysInMonth(c.y, c.m);
+    if(c.d > dm) c.d = dm;
+  } else if(unit === '年'){
+    for(let i = 0; i < val; i++){
+      c.y++;
+      hours += (daysInMonth(c.y, 2) === 29 ? 366 : 365) * 24;
+    }
+    const dy = daysInMonth(c.y, c.m);
+    if(c.d > dy) c.d = dy;
   }
-  if(n > 0) healOutside(n);
+  if(hours > 0) healOutside(hours);
   save();
-  return clockText();
+  return {text:clockText(), hours:hours};
 }
 function clockBarHtml(){
-  return '<div class="abclock" style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:6px 8px;border-radius:8px;background:var(--soft);font-size:12px" title="战斗外每经过 1 小时恢复 10% 生命与魔力上限">' +
+  const f = clkFlow;
+  let h = '<div class="abclock" style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:6px 8px;border-radius:8px;background:var(--soft);font-size:12px" title="战斗外每经过 1 小时恢复 10% 生命与魔力上限">' +
     '<span style="color:var(--muted)">当前时间</span><b>' + esc(clockText()) + '</b><span class="spacer"></span>' +
-    '<button data-clk="1">＋1 时</button><button data-clk="24">＋1 日</button></div>';
+    '<button data-clkflow="1">' + (f.open ? '收起' : '时间流逝') + '</button></div>';
+  if(f.open){
+    h += '<div class="abclock" style="display:flex;align-items:center;gap:6px;margin-top:6px;padding:6px 8px;border-radius:8px;background:var(--soft);font-size:12px">' +
+      '<span style="color:var(--muted)">时间单位</span>' +
+      '<select data-clkunit="1" style="width:78px">' + CLOCK_UNITS.map(u=>'<option'+(u===f.unit?' selected':'')+'>'+u+'</option>').join('') + '</select>' +
+      '<span style="color:var(--muted)">数值</span>' +
+      '<input data-clkval="1" type="number" min="0" step="1" style="width:92px" value="' + (f.val == null ? 1 : f.val) + '">' +
+      '<button class="primary" data-clkgo="1">流逝</button></div>';
+  }
+  return h;
 }
 
 function openPicker(cfg){

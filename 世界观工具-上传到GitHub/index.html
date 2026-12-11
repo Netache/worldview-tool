@@ -1076,7 +1076,9 @@ function sanitizeLists(d){
       if(!f.id) f.id = uid();
       if(f.k === 'dmg' && (f.v === null || f.v === undefined || f.v === '')) f.v = '1d6';
       if(f.k === 'dmg') f.src = (f.src === 'own') ? 'own' : 'src';
-      if(f.k === 'eff'){ if(!f.eid) f.eid = ''; f.turns = Math.max(1, Number(f.turns) || 2); }
+      f.turns = Math.max(0, Number(f.turns) || 0);
+      f.stacks = Math.max(1, Number(f.stacks) || 1);
+      if(f.k === 'eff'){ if(!f.eid) f.eid = ''; if(!f.turns) f.turns = 2; }
     });
     sp.hit = (sp.hit === 'roll') ? 'roll' : 'auto';
   });
@@ -1281,17 +1283,19 @@ function sortPaneHtml(kind){
   const cfg = LIST_SORT[kind] || {k:'名称', dir:1};
   const keys = SORT_FIELDS[kind] || ['名称'];
   return '<span class="lbl">类型</span>'+
-    '<select class="fsel" id="sortKey">'+keys.map(k=>'<option'+(cfg.k===k?' selected':'')+'>'+k+'</option>').join('')+'</select>'+
+    '<div class="chips sortchips" id="sortKeyChips">'+keys.map(k=>'<span class="chip'+(cfg.k===k?' on':'')+'" data-sortkey="'+esc(k)+'">'+esc(k)+'</span>').join('')+'</div>'+
     '<span class="lbl">方式</span>'+
-    '<select class="fsel" id="sortDir">'+
-      '<option value="1"'+(cfg.dir!==-1?' selected':'')+'>从低到高</option>'+
-      '<option value="-1"'+(cfg.dir===-1?' selected':'')+'>从高到低</option></select>';
+    '<span class="sortdir" id="sortDirChips">'+
+      '<b data-sortdir="1" class="'+(cfg.dir!==-1?'on':'')+'">从低到高</b><i>|</i><b data-sortdir="-1" class="'+(cfg.dir===-1?'on':'')+'">从高到低</b>'+
+    '</span>';
 }
 function bindSortPane(kind, box){
-  const k = box.querySelector('#sortKey');
-  if(k) k.onchange = ()=>{ LIST_SORT[kind] = {k:k.value, dir:(LIST_SORT[kind]||{dir:1}).dir|-0 || 1}; saveUI(); renderList(kind); };
-  const d = box.querySelector('#sortDir');
-  if(d) d.onchange = ()=>{ const old = LIST_SORT[kind] || {k:'名称'}; LIST_SORT[kind] = {k:old.k, dir: Number(d.value)||1}; saveUI(); renderList(kind); };
+  box.querySelectorAll('[data-sortkey]').forEach(el=>{
+    el.onclick = ()=>{ const old = LIST_SORT[kind] || {k:'名称', dir:1}; LIST_SORT[kind] = {k:el.dataset.sortkey, dir:old.dir||1}; saveUI(); renderList(kind); };
+  });
+  box.querySelectorAll('[data-sortdir]').forEach(el=>{
+    el.onclick = ()=>{ const old = LIST_SORT[kind] || {k:'名称', dir:1}; LIST_SORT[kind] = {k:old.k, dir: Number(el.dataset.sortdir)||1}; saveUI(); renderList(kind); };
+  });
 }
 
 /* ---------- 界面位置记忆 ----------
@@ -1591,14 +1595,14 @@ function bindSpellDiff(box, it){
   }
   refresh();
 }
-function preHtml(obj, tag){
+function preHtml(obj, tag, noLabel){
   const pre = obj.pre = Array.isArray(obj.pre) ? obj.pre : [];
   const all = talentList();
   const chips = pre.map(id=>{
     const n = all.find(x=>x.id===id);
     return '<span class="chip on" data-pre-rm="'+id+'">'+esc(n?n.name:'（已删除）')+' ×</span>';
   }).join('');
-  return '<div class="fld"><label>学习前置（天赋，可增删）</label>'+
+  return '<div class="fld">'+(noLabel ? '' : '<label>学习前置</label>')+
     (chips ? '<div class="chips" id="preChips'+tag+'">'+chips+'</div>' : '')+
     '<div class="rowline" style="margin-top:6px"><button id="preAdd'+tag+'">＋ 添加前置</button></div></div>';
 }
@@ -2462,8 +2466,7 @@ function renderSummonList(c, box, admin){
         '<div class="rowline"><button data-senter="'+sm.id+'">查看</button>'+
         (admin?'<button class="dbtn" data-sdel="'+sm.id+'">删除</button>':'')+'</div></div>';
     }).join('')+'</div>' : '<div class="abempty">还没有召唤物</div>')+
-    (admin ? '<button id="sumAdd" class="primary" style="margin-top:8px">＋ 新建召唤物</button>'
-           : '<div class="hint">召唤物由管理员创建与配置。</div>')+
+    (admin ? '<button id="sumAdd" class="primary" style="margin-top:8px">＋ 新建召唤物</button>' : '')+
     '</div>';
   const add = box.querySelector('#sumAdd');
   if(add) add.onclick = ()=>{ const sm = newSummon(); c.summons.push(sm); sumSel = sm.id; sumSec = 'main'; save(); renderProfile(); };
@@ -2634,9 +2637,9 @@ function renderLedger(c, box){
     '<div class="card"><h3>天赋点收支</h3>'+tpHtml+
       '<div class="hint">支出按该角色的天赋加点自动生成，不需要手动记；总天赋点在「天赋」页的编辑模式里改。「天赋点」也可以像货币一样在下面的「货币收支」里记收入/支出。</div></div>',
     '<div class="card"><h3>货币收支</h3>',
-      '<div class="rowline" style="margin-bottom:6px"><span class="hint">货币类型 / 当前持有（按收支自动计算，不可直改）</span><span class="spacer"></span>'+
+      '<div class="rowline" style="margin-bottom:6px"><span class="hint">货币类型 / 当前持有</span><span class="spacer"></span>'+
         '<button id="ledAddType">＋ 添加货币类型</button></div>',
-      '<div id="ledTypes" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>',
+      '<div id="ledTypes" class="moneytbl"></div>',
       '<div class="rowline" style="margin-bottom:8px;border-top:1px solid var(--line);padding-top:10px">'+
         '<span class="hint">按货币筛选</span>'+
         '<select id="ledCur" class="fsel" style="width:130px"></select>'+
@@ -2698,13 +2701,13 @@ function renderLedger(c, box){
   const drawTypes = ()=>{
     typeBox.innerHTML = '';
     moneyList(c).forEach(m=>{
-      const row = document.createElement('div'); row.className = 'rowline moneyrow';
+      const row = document.createElement('div'); row.className = 'moneyrow';
       const nm = document.createElement('span');
       nm.style.flex = '1'; nm.style.fontSize = '13px';
       nm.textContent = m.name;
       row.appendChild(nm);
       const am = document.createElement('input');
-      am.type = 'number'; am.step = '1'; am.style.width = '130px';
+      am.type = 'number'; am.step = '1'; am.style.width = '100%';
       am.readOnly = true;
       am.style.opacity = '.75';
       am.value = curHold(c, m.name);
@@ -2718,15 +2721,15 @@ function renderLedger(c, box){
       }
       row.appendChild(am);
       const tag = document.createElement('span'); tag.className='hint';
-      tag.style.width='52px'; tag.style.textAlign='center'; tag.textContent = (m.name===ATTR_CUR) ? '收支' : '自动';
+      tag.style.textAlign='right'; tag.textContent = (m.name===ATTR_CUR) ? '收支' : '自动';
       row.appendChild(tag);
       if(m.locked){
-        const pad = document.createElement('span'); pad.style.width='52px';
+        const pad = document.createElement('span');
         row.appendChild(pad);
       } else {
         const del = document.createElement('button');
         del.className = 'dbtn'; del.textContent = '删除';
-        del.style.padding = '1px 7px'; del.style.fontSize = '11px'; del.style.width = '52px';
+        del.style.padding = '1px 7px'; del.style.fontSize = '11px';
         del.title = '删除该货币类型';
         del.onclick = ()=>{
           if(!confirm('删除货币类型「'+m.name+'」？已记的收支记录会保留为旧币种。')) return;
@@ -3396,24 +3399,23 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
     '</div>',
     '<div class="card"><h3>射程 / 范围</h3>',
       '<div class="grid">',
-        fld('射程（格；留空=不限，0=必须同格）','<input type="number" id="rangeVal" min="0" step="1" style="width:110px" placeholder="不限">'),
-        fld('范围（格；0=单体）','<input type="number" id="areaVal" min="0" step="1" style="width:110px">'),
+        fld('射程','<input type="number" id="rangeVal" min="0" step="1" style="width:110px" placeholder="不限">'),
+        fld('范围','<input type="number" id="areaVal" min="0" step="1" style="width:110px">'),
       '</div>',
       fld('命中判定','<select id="hitVal"><option value="auto">自动命中（直接结算）</option><option value="roll">需要命中判定（近战/远程按距离选）</option></select>'),
-      '<div class="hint">射程 0：必须与落点在同一格才能施放。范围 0：只作用于落点上的单位（单体）；范围 N：波及落点周围 N 格内所有单位。开战后点「使用」会进入选落点状态。</div>',
     '</div>',
     '<div class="card"><h3>战斗结算</h3><div id="fxBox"></div>',
-      '<button id="addFx" style="margin-top:4px">＋ 添加状态</button>',
-      '<div class="hint">「造成伤害」公式写法同 5d精神 / 2d6+3，前面的下拉决定属性取自「施放者」还是「目标」；「施加状态」从「图鉴 · 状态」里选，命中后挂到目标身上并按它的时机触发。</div>',
+      '<button id="addFx" style="margin-top:4px">＋ 添加</button>',
     '</div>',
     '<div class="card"><h3>施法消耗</h3><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button></div>',
     '<div class="card"><h3>学习前置 / 学习难度</h3>',
-      fld('学习难度（管理员可改）','<div class="rowline"><input type="number" id="diffVal" style="width:110px" min="0" step="1"'+(ADMIN()?'':' disabled')+'><span class="hint" id="diffCost"></span></div>'),
-      preHtml(it, 's'),
+      '<div class="duocol">',
+        '<div>'+preHtml(it, 's')+'</div>',
+        '<div>'+fld('学习难度','<div class="rowline"><input type="number" id="diffVal" style="width:110px" min="0" step="1"'+(ADMIN()?'':' disabled')+'><span class="hint" id="diffCost"></span></div>')+'</div>',
+      '</div>',
     '</div>',
-    '<div class="card"><h3>效果 / 外观</h3>',
+    '<div class="card"><h3>效果 / 备注</h3>',
       fld('法术效果','<textarea data-f="effect" style="min-height:70px"></textarea>'),
-      fld('法术外观（可省略）','<textarea data-f="look" style="min-height:70px"></textarea>'),
       fld('备注','<textarea data-f="desc" style="min-height:70px"></textarea>'),
     '</div>'
   ].join('');
@@ -3535,7 +3537,7 @@ function specDetailHtml(i){
     '</div>',
     (isCombatSpec(it) ? specBlocksHtml(it) : ''),
     '<div class="card"><h3>获取消耗</h3><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button>'+specTpLine(it)+'</div>',
-    '<div class="card"><h3>学习前置</h3>'+preHtml(it, 'p')+'</div>'
+    '<div class="card"><h3>学习前置</h3>'+preHtml(it, 'p', true)+'</div>'
   ].join('');
 }
 function bindSpecDetail(i){
@@ -3652,11 +3654,13 @@ function fxRowsHtml(it){
       if(effSel && effPermanent(effSel)){
         row += '<span class="fxbadge">常驻 ∞</span>';
       } else {
-        row += '<input type="number" min="1" step="1" data-fxt="'+x+'" value="'+(Number(f.turns)||2)+'" title="持续回合">';
+        row += '<span class="fxnum"><input type="number" min="1" step="1" data-fxt="'+x+'" value="'+(Number(f.turns)||2)+'"><i>回合</i></span>';
       }
     } else {
       row += '<div class="fxwrap"><input data-fxv="'+x+'" value="'+esc(f.v==null?'1d6':f.v)+'" placeholder="5d精神 / 2d6+3"><span class="fxpv">'+esc(diceExprText(f.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span></div>';
+      row += '<span class="fxnum"><input type="number" min="0" step="1" data-fxt="'+x+'" value="'+(Number(f.turns)||0)+'" title="0 = 瞬发"><i>回合</i></span>';
     }
+    row += '<span class="fxnum"><input type="number" min="1" step="1" data-fxst="'+x+'" value="'+(Number(f.stacks)||1)+'"><i>层</i></span>';
     row += '<button class="dbtn" data-delfx="'+x+'">×</button></div>';
     return row;
   }).join('');
@@ -3673,15 +3677,17 @@ function bindFx(box, it, i){
     el.onchange = ()=>{
       const x = Number(el.dataset.fxk), f = it.fx[x];
       f.k = el.value;
-      if(f.k === 'eff'){ f.eid = (S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''; f.turns = f.turns || 2; }
+      if(f.k === 'eff'){ f.eid = (S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''; f.turns = Math.max(1, Number(f.turns)||2); }
       else { f.v = f.v || '1d6'; }
+      f.stacks = Math.max(1, Number(f.stacks) || 1);
       save(); refresh(); renderList('spells');
     };
   });
   fbox.querySelectorAll('[data-fxv]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxv); it.fx[x].v = el.value; save(); }; });
   fbox.querySelectorAll('[data-fxe]').forEach(el=>{ el.onchange = ()=>{ const x=Number(el.dataset.fxe); it.fx[x].eid = el.value; save(); refresh(); renderList('spells'); }; });
   fbox.querySelectorAll('[data-fxs]').forEach(el=>{ el.onchange = ()=>{ const x = Number(el.dataset.fxs), f = it.fx[x]; f.src = (el.value==='own'?'own':'src'); save(); renderList('spells'); }; });
-  fbox.querySelectorAll('[data-fxt]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxt); it.fx[x].turns = Math.max(1, Number(el.value)||1); save(); }; });
+  fbox.querySelectorAll('[data-fxt]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxt); it.fx[x].turns = Math.max(0, Number(el.value)||0); save(); }; });
+  fbox.querySelectorAll('[data-fxst]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxst); it.fx[x].stacks = Math.max(1, Number(el.value)||1); save(); }; });
   fbox.querySelectorAll('[data-delfx]').forEach(el=>{ el.onclick = ()=>{ it.fx.splice(Number(el.dataset.delfx),1); save(); refresh(); renderList('spells'); }; });
 }
 function renderDetailEff(i){
@@ -6962,6 +6968,22 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   #paneFight .fb-att{grid-template-columns:1fr 1fr}
   #paneFight .fb-acts{grid-template-columns:1fr}
 }
+.oprow .fxwrap{max-width:260px}
+.fxnum{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto}
+.fxnum input{width:52px!important;flex:0 0 auto!important}
+.fxnum i{font-style:normal;font-size:10px;color:#8b95a5}
+.duocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;align-items:start}
+.duocol .fld{margin:0}
+.sortchips{display:inline-flex;flex-wrap:wrap;gap:4px;margin-right:8px}
+.sortchips .chip{padding:2px 8px;font-size:11px}
+.sortdir{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#8b95a5}
+.sortdir b{cursor:pointer;font-weight:400;padding:2px 4px;border-radius:4px}
+.sortdir b.on{color:#cfe3ff;background:#2f4a72}
+.sortdir i{font-style:normal;color:#4a5464}
+.moneytbl{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.moneytbl .moneyrow{display:grid;grid-template-columns:minmax(0,1fr) 120px 52px 56px;align-items:center;gap:8px;padding:2px 0}
+.moneytbl .moneyrow>input[type=number]{width:100%;min-width:0;box-sizing:border-box;text-align:right}
+.moneytbl .moneyrow .dbtn{width:100%}
 /* 选人界面：在线状态 */
 .onlinecard{background:#242a34;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 14px}
 .onlinecard h3{font-size:13px;color:#b9c1cd;margin-bottom:8px}
@@ -7014,6 +7036,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         mv:Number(u.mv) || 0, mvAp:Number(u.mvAp) || 0,
         effs:Array.isArray(u.effs) ? u.effs.filter(function(x){ return x && x.eid; }) : [],
         specMods:(u.specMods && typeof u.specMods === 'object' && !Array.isArray(u.specMods)) ? u.specMods : {},
+        dots:Array.isArray(u.dots) ? u.dots.filter(function(x){ return x && x.v; }) : [],
         mods:(u.mods && typeof u.mods === 'object' && !Array.isArray(u.mods)) ? u.mods : {}
       };
     });
@@ -7101,38 +7124,46 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     for(var i = 0; i < (S.effLib || []).length; i++) if(S.effLib[i].id === eid) return S.effLib[i];
     return null;
   }
-  function attachEff(u, eff, turns, srcU){
+  function attachEff(u, eff, turns, srcU, stacks){
     if(!u || !eff) return;
     u.effs = Array.isArray(u.effs) ? u.effs : [];
     u.mods = u.mods || {};
-    var deltas = {};
-    (eff.blocks || []).forEach(function(b){
-      (b.ops || []).forEach(function(o){
-        if(o.k !== 'stat') return;
-        var d = Number(o.v) || 0;
-        if(!d) return;
-        deltas[o.stat] = (deltas[o.stat] || 0) + d;
+    var stk = Math.max(1, Number(stacks) || 1);
+    var statDeltaOf = function(mult){
+      var out = {};
+      (eff.blocks || []).forEach(function(b){
+        (b.ops || []).forEach(function(o){
+          if(o.k !== 'stat') return;
+          var d = (Number(o.v) || 0) * mult;
+          if(!d) return;
+          out[o.stat] = (out[o.stat] || 0) + d;
+        });
       });
-    });
+      return out;
+    };
+    var deltas = statDeltaOf(stk);
     var perm = effPermanent(eff);
     var t = perm ? 0 : Math.max(1, Number(turns) || 2);
     var old = null;
     u.effs.forEach(function(x){ if(x.eid === eff.id) old = x; });
     if(old){
+      stk = Math.max(Number(old.stacks) || 1, stk);
+      deltas = statDeltaOf(stk);
       var od = old.deltas || {};
       Object.keys(od).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) - od[k]; });
       Object.keys(deltas).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) + deltas[k]; });
       old.deltas = deltas;
       old.perm = perm;
+      old.stacks = stk;
       old.turns = perm ? 0 : Math.max(Number(old.turns) || 0, t);
       old.name = eff.name || '状态';
       if(srcU && srcU.id) old.srcId = srcU.id;
-      log(u.name + ' 的状态「' + (eff.name || '状态') + '」刷新，' + (perm ? '常驻' : '剩余 ' + old.turns + ' 回合'));
+      log(u.name + ' 的状态「' + (eff.name || '状态') + '」刷新，' + (perm ? '常驻' : '剩余 ' + old.turns + ' 回合') + (old.stacks > 1 ? '，' + old.stacks + ' 层' : ''));
       return;
     }
     Object.keys(deltas).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) + deltas[k]; });
-    u.effs.push({eid:eff.id, name:eff.name || '状态', turns:t, deltas:deltas, srcId:(srcU && srcU.id) || '', perm:perm});
-    log(u.name + ' 获得状态「' + (eff.name || '状态') + '」' + (perm ? '（常驻，直到被移除）' : ' ' + t + ' 回合'));
+    u.effs.push({eid:eff.id, name:eff.name || '状态', turns:t, deltas:deltas, srcId:(srcU && srcU.id) || '', perm:perm, stacks:stk});
+    log(u.name + ' 获得状态「' + (eff.name || '状态') + '」' + (perm ? '（常驻，直到被移除）' : ' ' + t + ' 回合') + (stk > 1 ? '，' + stk + ' 层' : ''));
   }
   function combatSpecsOf(u){
     var src = srcOf(u); if(!src || src.kind !== 'char') return [];
@@ -7210,6 +7241,23 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function fireEff(u, at){
     if(!u || (Number(u.hp) || 0) <= 0) return;
     fireSpecPassive(u, at);
+    if(at === 'turnStart' && Array.isArray(u.dots) && u.dots.length){
+      var keepDots = [];
+      u.dots.forEach(function(d){
+        if(!d || !d.v) return;
+        var dAttrs = (d.src === 'own' ? statsOfU(u) : statsOfU(unitById(d.srcId) || u)).F;
+        var dr = rollDiceExprTotal(d.v, dAttrs);
+        var stkD = Math.max(1, Number(d.stacks) || 1);
+        var dd = Math.max(0, Math.round(dr.total)) * stkD;
+        u.hp = Math.max(0, u.hp - dd);
+        log(u.name + ' 受「' + (d.name || '持续伤害') + '」侵蚀：伤害 ' + dd + (stkD > 1 ? '（' + stkD + ' 层）' : '') + '，剩余 HP ' + u.hp);
+        d.turns = (Number(d.turns) || 0) - 1;
+        if(d.turns > 0) keepDots.push(d);
+        else log(u.name + ' 的「' + (d.name || '持续伤害') + '」结束');
+      });
+      u.dots = keepDots;
+      if(u.hp <= 0){ log(u.name + ' 倒下了'); return; }
+    }
     if(!Array.isArray(u.effs) || !u.effs.length) return;
     var ordered = u.effs.slice().sort(function(a, b){
       return effRankVal(effDef(b.eid)) - effRankVal(effDef(a.eid));
@@ -7228,7 +7276,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             return;
           }
           if(o.k === 'res'){
-            var dv = Math.round(Number(o.v) || 0);
+            var dv = Math.round((Number(o.v) || 0) * Math.max(1, Number(inst.stacks) || 1));
             if(!dv) return;
             if(o.res === 'mp'){ u.mp = Math.max(0, Math.min(u.mpMax || u.mp, u.mp + dv)); }
             else if(o.res === 'ap'){ u.ap = Math.max(0, Math.min(u.apMax || u.ap, u.ap + dv)); }
@@ -7241,7 +7289,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           var useOwn = o.src === 'own';
           var attrs = (useOwn ? statsOfU(u) : statsOfU(srcU || u)).F;
           var r = rollDiceExprTotal(o.v, attrs);
-          var dmg = Math.max(0, Math.round(r.total));
+          var stkN = Math.max(1, Number(inst.stacks) || 1);
+          var dmg = Math.max(0, Math.round(r.total)) * stkN;
           u.hp = Math.max(0, u.hp - dmg);
           log(u.name + ' 的「' + (eff.name || '状态') + '」触发（' + effTriggerName(at) + '）：伤害 ' + dmg + (useOwn ? '（按持有者属性）' : '') + '，剩余 HP ' + u.hp);
           if(u.hp <= 0){ log(u.name + ' 倒下了'); return; }
@@ -7405,18 +7454,29 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var fx = Array.isArray(sp.fx) ? sp.fx : [];
       fx.forEach(function(f){
         if(f.k === 'dmg'){
-          hit.forEach(function(o){
-            var useOwn = f.src === 'own';
-            var r = rollDiceExprTotal(f.v, (useOwn ? statsOfU(o) : statsOfU(u)).F);
-            var dmg = Math.max(0, Math.round(r.total));
-            o.hp = Math.max(0, o.hp - dmg);
-            extra += '；对 ' + o.name + (o.name === u.name ? '（自身）' : '') + ' 造成 ' + dmg + ' 伤害（' + (f.v || '0') + (useOwn ? '，按目标属性' : '') + ' → ' + r.detail + '），剩余 HP ' + o.hp;
-          });
+          var stk = Math.max(1, Number(f.stacks) || 1);
+          var durT = Number(f.turns) || 0;
+          if(durT > 0 && C.started){
+            hit.forEach(function(o){
+              o.dots = Array.isArray(o.dots) ? o.dots : [];
+              o.dots.push({id:'d' + Date.now() + Math.floor(Math.random() * 999), name:(sp.name || '魔法') + '·蚀伤', v:f.v || '1d6', src:(f.src === 'own' ? 'own' : 'src'), srcId:u.id, turns:durT, stacks:stk});
+            });
+            extra += '；对 ' + (hit.length ? hit.map(function(o){ return o.name; }).join('、') : '无人') + ' 施加持续伤害 ' + (f.v || '0') + '，' + durT + ' 回合' + (stk > 1 ? '，' + stk + ' 层' : '');
+          } else {
+            hit.forEach(function(o){
+              var useOwn = f.src === 'own';
+              var r = rollDiceExprTotal(f.v, (useOwn ? statsOfU(o) : statsOfU(u)).F);
+              var dmg = Math.max(0, Math.round(r.total)) * stk;
+              o.hp = Math.max(0, o.hp - dmg);
+              extra += '；对 ' + o.name + (o.name === u.name ? '（自身）' : '') + ' 造成 ' + dmg + ' 伤害（' + (f.v || '0') + (stk > 1 ? ' ×' + stk + ' 层' : '') + (useOwn ? '，按目标属性' : '') + ' → ' + r.detail + '），剩余 HP ' + o.hp;
+            });
+          }
         } else if(f.k === 'eff'){
           var eff = effDef(f.eid);
           if(!eff){ extra += '；状态已不存在'; return; }
-          hit.forEach(function(o){ attachEff(o, eff, f.turns, u); });
-          extra += '；施加「' + (eff.name || '状态') + '」给 ' + (hit.length ? hit.map(function(o){ return o.name; }).join('、') : '无人');
+          var stkE = Math.max(1, Number(f.stacks) || 1);
+          hit.forEach(function(o){ attachEff(o, eff, f.turns, u, stkE); });
+          extra += '；施加「' + (eff.name || '状态') + '」给 ' + (hit.length ? hit.map(function(o){ return o.name; }).join('、') : '无人') + (stkE > 1 ? '（' + stkE + ' 层）' : '');
         }
       });
     }
@@ -7609,7 +7669,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             var rk = effRankName(effDef(e.eid) || {});
             return '<span class="fb-chip" title="' + esc(e.name || '状态') + '">' + esc(e.name || '状态') +
               ' <i style="font-style:normal;color:#8b96a8">' + rk + '</i>' +
-              ' <b style="color:#e0b34d">' + (e.perm ? '∞' : e.turns) + '</b>' +
+              ' <b style="color:#e0b34d">' + (e.perm ? '∞' : (e.turns + ' 回合')) + '</b>' +
+              (Number(e.stacks) > 1 ? ' <b style="color:#9fd0ff">×' + e.stacks + ' 层</b>' : '') +
               (ed ? '<i data-delleff="' + i + '" data-uid="' + u.id + '" title="移除这个状态（属性修正同时撤销）">×</i>' : '') + '</span>';
           }).join('') + '</div>';
         })();

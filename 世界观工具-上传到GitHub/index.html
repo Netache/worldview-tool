@@ -80,6 +80,30 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .tag{font-size:10px;padding:1px 7px;border-radius:999px;color:#fff;font-weight:700}
 .tN{background:#64748b}.tR{background:#0891b2}.tSR{background:#7c3aed}.tSSR{background:#d97706}.tUR{background:#dc2626}
 .rowline{display:flex;gap:8px;align-items:center}
+.blockcard{border:1px solid #333b47;border-radius:12px;padding:10px;margin-top:10px;background:#22272f}
+.bhdr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bhdr>select{flex:0 0 158px;min-width:0;max-width:66%}
+.bhdr>.addop{margin-left:auto;padding:3px 10px;font-size:11px}
+.bhdr>.dbtn{padding:3px 10px;font-size:11px}
+.oprow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
+.oprow>select{flex:0 0 auto;min-width:0}
+.oprow>select[data-opk]{flex:0 0 100px}
+.oprow>select[data-opstat],.oprow>select[data-opres]{flex:0 0 84px}
+.oprow>select[data-fxe]{flex:1 1 130px;min-width:0}
+.oprow>input[type=number]{flex:0 1 76px;min-width:56px}
+.oprow>input[data-fxt]{flex:0 0 84px}
+.oprow>.fxwrap{display:flex;flex:1 1 220px;max-width:540px;min-width:0;align-items:center;gap:6px}
+.oprow>.fxwrap>input{flex:1 1 auto;min-width:0}
+.oprow>.fxpv,.oprow>.fxbadge{flex:0 0 auto;padding:1px 7px;border-radius:7px;background:rgba(120,160,220,.13);color:#9db6d8;font-size:11px;line-height:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.oprow>.fxbadge{background:rgba(120,200,150,.12);color:#8fd0ab}
+.oprow>.dbtn{flex:0 0 auto;margin-left:6px;padding:2px 9px}
+@media (max-width:560px){
+.oprow{row-gap:6px}
+.oprow>.dbtn{order:2}
+.oprow>input[data-fxt]{order:2}
+.oprow>.fxwrap{order:3;flex-basis:100%;max-width:none}
+.oprow>select[data-fxe]{order:3;flex-basis:100%}
+}
 /* 整合：二级属性 / 势力 / 子工具面板 */
 .pane.sub{padding:0;overflow:hidden}
 .ppane{display:flex;gap:16px;align-items:flex-start;height:100%}
@@ -3468,16 +3492,15 @@ function fxRowsHtml(it){
       let opts = (S.effLib||[]).map(e=>'<option value="'+e.id+'"'+(f.eid===e.id?' selected':'')+'>'+esc(e.name||'未命名')+'</option>').join('');
       if(f.eid && !(S.effLib||[]).some(e=>e.id===f.eid)) opts += '<option value="'+esc(f.eid)+'" selected>（已删除的效果）</option>';
       if(!opts) opts = '<option value="">（效果库为空）</option>';
-      row += '<select data-fxe="'+x+'" style="flex:1;min-width:110px">'+(opts || '<option value="">（效果库为空）</option>')+'</select>';
+      row += '<select data-fxe="'+x+'">'+(opts || '<option value="">（效果库为空）</option>')+'</select>';
       const effSel = (S.effLib||[]).filter(e=>e.id===f.eid)[0];
       if(effSel && effPermanent(effSel)){
-        row += '<span class="hint" style="width:64px">常驻 ∞</span>';
+        row += '<span class="fxbadge">常驻 ∞</span>';
       } else {
-        row += '<input type="number" min="1" step="1" data-fxt="'+x+'" value="'+(Number(f.turns)||2)+'" style="width:64px" title="持续回合">';
+        row += '<input type="number" min="1" step="1" data-fxt="'+x+'" value="'+(Number(f.turns)||2)+'" title="持续回合">';
       }
     } else {
-      row += '<input data-fxv="'+x+'" value="'+esc(f.v==null?'1d6':f.v)+'" placeholder="5d精神 / 2d6+3" style="flex:1;min-width:110px">';
-      row += '<span class="hint">'+esc(diceExprText(f.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span>';
+      row += '<div class="fxwrap"><input data-fxv="'+x+'" value="'+esc(f.v==null?'1d6':f.v)+'" placeholder="5d精神 / 2d6+3"><span class="fxpv">'+esc(diceExprText(f.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span></div>';
     }
     row += '<button class="dbtn" data-delfx="'+x+'">×</button></div>';
     return row;
@@ -3514,7 +3537,6 @@ function renderDetailEff(i){
   const it = S.effLib[i];
   it.blocks = Array.isArray(it.blocks) ? it.blocks : [];
   it.rank = effRankName(it);
-  const chip = function(txt, ins){ return '<span class="chip" data-ins="'+esc(ins)+'">'+esc(txt)+'</span>'; };
   let h = '<div class="card"><h3>效果</h3><div class="grid">'+
     fld('名称','<input data-f="name">')+
     fld('位阶 / 优先级','<select data-f="rank">'+EFF_RANKS.slice().reverse().map(function(r){ return '<option value="'+r+'"'+(it.rank===r?' selected':'')+'>'+r+'</option>'; }).join('')+'</select>')+
@@ -3524,8 +3546,8 @@ function renderDetailEff(i){
   it.blocks.forEach(function(b, bi){
     b.ops = Array.isArray(b.ops) ? b.ops : [];
     h += '<div class="blockcard" data-bi="'+bi+'">';
-    h += '<div class="rowline"><select data-at="'+bi+'">'+EFF_TRIGGERS.map(function(t){ return '<option value="'+t[0]+'"'+(b.at===t[0]?' selected':'')+'>'+t[1]+'</option>'; }).join('')+'</select>'+
-      '<button class="dbtn" data-delblock="'+bi+'" style="margin-left:auto">删除时机</button></div>'+
+    h += '<div class="bhdr"><select data-at="'+bi+'">'+EFF_TRIGGERS.map(function(t){ return '<option value="'+t[0]+'"'+(b.at===t[0]?' selected':'')+'>'+t[1]+'</option>'; }).join('')+'</select>'+
+      '<button class="addop" data-addop="'+bi+'">＋ 效果项</button><button class="dbtn" data-delblock="'+bi+'">删除时机</button></div>'+
       (b.at === 'always' ? '<div class="hint">常驻：这一段的「属性变化」挂着就一直生效；「造成伤害 / 资源变化」是瞬间结算，常驻下不触发，请改选具体时机。整条效果全为常驻时视为永久，不按回合递减。</div>' : '');
     b.ops.forEach(function(o, oi){
       h += '<div class="oprow" data-oi="'+oi+'">';
@@ -3537,17 +3559,13 @@ function renderDetailEff(i){
         h += '<select data-opres="'+bi+':'+oi+'">'+EFF_RES.map(function(r){ return '<option value="'+r[0]+'"'+((o.res||'hp')===r[0]?' selected':'')+'>'+r[1]+'</option>'; }).join('')+'</select>';
         h += '<input type="number" step="1" data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'0':o.v)+'" style="width:80px">';
       } else {
-        h += '<input data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'1d6':o.v)+'" placeholder="5d精神 / 2d6+3" style="flex:1;min-width:120px">';
-        h += '<span class="hint" data-prev="'+bi+':'+oi+'">'+esc(diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span>';
+        h += '<div class="fxwrap"><input data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'1d6':o.v)+'" placeholder="5d精神 / 2d6+3"><span class="fxpv" data-prev="'+bi+':'+oi+'">'+esc(diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span></div>';
       }
       h += '<button class="dbtn" data-delop="'+bi+':'+oi+'">×</button></div>';
     });
-    h += '<button data-addop="'+bi+'" style="margin-top:4px">＋ 效果项</button>';
     h += '</div>';
   });
   h += '<button id="addBlock" class="primary" style="margin-top:6px">＋ 触发时机</button>';
-  h += '<div class="hint" style="margin-top:6px">公式写法：<b>5d精神</b> = 掷 5 个「精神」面骰求和；可写 <b>2d6+3</b>、<b>1d6-1</b>，也能只写数字。属性变化填正负数，挂到目标身上后实时改变战斗属性；资源变化在触发时机直接增减 HP / MP / AP。多个效果同时触发时按位阶从高到低依次结算。</div>';
-  h += '<div class="chips" style="margin-top:6px">'+chip('1d6','1d6')+chip('2d6','2d6')+chip('5d精神','5d精神')+chip('3d爆发','3d爆发')+chip('+2','+2')+chip('-1','-1')+'</div>';
   h += '</div>';
   box.innerHTML = h;
   bindFields(box, it);
@@ -3566,7 +3584,6 @@ function renderDetailEff(i){
   box.querySelectorAll('[data-opstat]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opstat.split(':').map(Number); it.blocks[p[0]].ops[p[1]].stat = el.value; saveAnd(); }; });
   box.querySelectorAll('[data-opres]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opres.split(':').map(Number); it.blocks[p[0]].ops[p[1]].res = el.value; saveAnd(); }; });
   box.querySelectorAll('[data-opv]').forEach(function(el){ el.oninput = function(){ const p=el.dataset.opv.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.v = (o.k==='stat' || o.k==='res') ? (Number(el.value)||0) : el.value; const pv=box.querySelector('[data-prev="'+el.dataset.opv+'"]'); if(pv) pv.textContent = diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}); saveAnd(); }; });
-  box.querySelectorAll('.chip[data-ins]').forEach(function(c){ c.onclick = function(){ const inp = box.querySelector('[data-opv]'); if(!inp) return; inp.value = (inp.value==='1d6'?'':inp.value) + c.dataset.ins; inp.dispatchEvent(new Event('input')); }; });
 }
 function renderDetailRaces(i){
   const box = $('#detail');

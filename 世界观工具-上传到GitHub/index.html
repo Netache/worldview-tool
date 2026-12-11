@@ -5310,7 +5310,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var tag = mq.ready ? ('在线 ' + peerCount()) : '连接中…';
       if(cloud.lastOk && Date.now() - cloud.lastOk < 300000) tag += ' · 已存档';
       var isAdmin = !!(window.__perm && window.__perm.admin && window.__perm.admin());
-      if(isAdmin && !cloudToken()){
+      if(isAdmin && localStorage.getItem('wt_session') && !cloudToken()){
         tag += ' · 点我连云存档';
         chip.style.cursor = 'pointer';
         chip.onclick = function(){

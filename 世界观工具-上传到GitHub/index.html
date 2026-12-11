@@ -1731,7 +1731,7 @@ function renderMain(c, box){
     '<div class="card"><h3>一级属性</h3>',
       '<div class="attrpool'+(left<0?' over':'')+'">'+
         '<span class="ap-k">总属性点</span>'+
-        '<input type="number" id="attrPoolIn" min="0" step="1" value="'+pool+'" title="六项基础值合计不能超过这个数；已含「属性点」收支净额">'+
+        '<span class="ap-val" title="等于账单里货币「属性点」的数值，只能去账单页改">'+pool+'</span>'+
         '<span class="ap-meta">已分配 <b>'+used+'</b> ／ 剩余 <b>'+left+'</b></span></div>',
       '<div class="attrrow head"><span>属性</span><span>基础</span><span>额外</span><span>最终</span></div>',
       PK.map(([k,n])=>'<div class="attrrow"><span>'+n+'</span>'+
@@ -1760,28 +1760,12 @@ function renderMain(c, box){
   });
   const pbar = box.querySelector('.attrpool');
   const pmeta = pbar ? pbar.querySelector('.ap-meta') : null;
-  const poolIn = box.querySelector('#attrPoolIn');
   const syncBar = ()=>{
     if(!pbar || !pmeta) return;
     const u = attrBaseSum(c), l = attrPool(c) - u;
     pmeta.innerHTML = '已分配 <b>'+u+'</b> ／ 剩余 <b>'+l+'</b>';
     pbar.classList.toggle('over', l < 0);
   };
-  const apNet = ()=>{ const m = manualCur(c, ATTR_CUR); return m.inSum - m.outSum; };
-  if(poolIn){
-    poolIn.addEventListener('input', ()=>{
-      const v = Math.floor(Number(poolIn.value));
-      if(poolIn.value!=='' && isFinite(v) && v>=0){ c.attrPoints = Math.max(0, v - apNet()); save(); syncBar(); }
-    });
-    poolIn.addEventListener('change', ()=>{
-      let v = Math.floor(Number(poolIn.value));
-      if(!isFinite(v) || v<0) v = 0;
-      const u = attrBaseSum(c);
-      if(v < u){ v = u; toast('总属性点不能低于已分配的基础值（'+u+'）'); }
-      c.attrPoints = Math.max(0, v - apNet());
-      poolIn.value = attrPool(c); save(); syncBar();
-    });
-  }
   box.querySelectorAll('[data-f]').forEach(el=>{
     const k = el.dataset.f;
     if(!PK.some(p=>p[0]===k)) return;
@@ -2252,7 +2236,7 @@ function renderLedger(c, box){
       if(m.name===ATTR_CUR){
         am.readOnly = false;
         am.style.opacity = '1';
-        am.title = '＝ 总属性点 ＋ 属性点收支净额；改这里等于改一级属性上方的总属性点';
+        am.title = '这里就是总属性点，主要数据里的「总属性点」只显示不能改；填多少＝总属性点多少';
         am.onchange = ()=>{
           let v = Math.floor(Number(am.value));
           if(!isFinite(v) || v<0) v = 0;
@@ -5584,6 +5568,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 </script>
 
 <style id="summon-style">
+.attrpool .ap-val{min-width:88px;text-align:center;font-weight:700;font-size:15px;border-bottom:1px dashed var(--line);padding:5px 8px;color:var(--ink)}
 .scards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
 .scard{background:#242a34;border:1px solid var(--line);border-radius:12px;padding:12px}
 .scard .nm{font-weight:700;font-size:14px;margin-bottom:6px;color:var(--ink)}

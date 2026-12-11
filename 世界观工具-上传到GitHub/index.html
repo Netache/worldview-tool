@@ -810,6 +810,8 @@ const SIZES = [
 const UNITS = ['秒','分','时','日','月','年'];
 const CHANT_UNITS = ['AP'];
 const COOL_UNITS = ['回合'];
+const HIT_MODES = ['roll','must','fixed','contest'];
+const HIT_ATTRS = [['zhuo','壮硕'],['bao','爆发'],['xie','协调'],['fan','反应'],['jing','精神'],['xing','幸运']];
 const SEC_OF = {'秒':1,'分':60,'时':3600,'日':86400,'月':2592000,'年':31104000};
 const DEFAULT_EFFECTS = ['无'];
 /* ===== 图鉴·状态库：时机 + 状态项 ===== */
@@ -1099,7 +1101,11 @@ function sanitizeLists(d){
       f.stacks = Math.max(1, Number(f.stacks) || 1);
       if(f.k === 'eff'){ if(!f.eid) f.eid = ''; if(!f.turns) f.turns = 2; }
     });
-    sp.hit = (sp.hit === 'roll') ? 'roll' : 'auto';
+    sp.hit = HIT_MODES.indexOf(sp.hit) >= 0 ? sp.hit : (sp.hit === 'auto' ? 'must' : 'roll');
+    sp.hitRate = (sp.hitRate === '' || sp.hitRate == null) ? 70 : Math.max(0, Math.min(100, Math.floor(Number(sp.hitRate) || 0)));
+    sp.hitA = sp.hitA || 'xie';
+    sp.hitB = sp.hitB || 'fan';
+    sp.hitSide = (sp.hitSide === 'tgt') ? 'tgt' : 'src';
   });
   (d.specs || []).forEach(function(sp){
     if(!sp) return;
@@ -3336,7 +3342,7 @@ function addItem(kind){
     const cu = (sub.spells==='全部' || SPELL_USES.indexOf(sub.spells)<0) ? SPELL_USES[0] : sub.spells;
     it = {id:uid(), name:'新魔法', uses:[cu], cats:[], prins:[], ring:0, prof:0,
       chant:false, chantVal:0, chantUnit:'AP', coolSame:true, coolVal:0, coolUnit:'回合', diff:1,
-      range:0, area:0, fx:[],
+      range:0, area:0, fx:[], hit:'roll', hitRate:70, hitA:'xie', hitB:'fan', hitSide:'src',
       costs:[{k:'魔力', v:''}], effect:'', look:'', desc:'', pre:[]};
   } else if(kind==='effLib'){
     it = {id:uid(), name:'新状态', desc:'', polar:'neg', rank:'C', blocks:[{id:uid(), at:'turnStart', ops:[{id:uid(), k:'dmg', v:'1d6'}]}]};
@@ -3425,7 +3431,13 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
         fld('射程','<input type="number" id="rangeVal" min="0" step="1" style="width:110px" placeholder="不限">'),
         fld('范围','<input type="number" id="areaVal" min="0" step="1" style="width:110px">'),
       '</div>',
-      fld('命中判定','<select id="hitVal"><option value="auto">自动命中（直接结算）</option><option value="roll">需要命中判定（近战/远程按距离选）</option></select>'),
+      fld('命中判定','<select id="hitVal">'+
+        '<option value="roll">需要命中判定（近战 / 远程按距离选）</option>'+
+        '<option value="must">必中（无需判定）</option>'+
+        '<option value="fixed">固定判定（按百分比）</option>'+
+        '<option value="contest">属性对抗</option>'+
+      '</select>'),
+      '<div id="hitExtra"></div>',
     '</div>',
     '<div class="card"><h3>战斗结算</h3><div id="fxBox"></div>',
       '<button id="addFx" style="margin-top:4px">＋ 添加</button>',
@@ -3485,9 +3497,37 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
     av.onblur = ()=>{ av.value = Math.max(0, Math.floor(Number(it.area)||0)); renderList('spells'); };
   }
   const hv = box.querySelector('#hitVal');
+  const hx = box.querySelector('#hitExtra');
+  const paintHitExtra = ()=>{
+    if(!hx) return;
+    if(it.hit === 'fixed'){
+      hx.innerHTML = '<div class="fld"><label>命中率</label><div class="rowline">'+
+        '<input type="number" id="hitRate" min="0" max="100" step="1" style="width:110px"><span class="unitfix">%</span></div></div>';
+      const hr = hx.querySelector('#hitRate');
+      if(!hr) return;
+      hr.value = (it.hitRate === '' || it.hitRate == null) ? 70 : it.hitRate;
+      hr.oninput = ()=>{ it.hitRate = Math.max(0, Math.min(100, Math.floor(Number(hr.value) || 0))); save(); };
+      hr.onblur = ()=>{ hr.value = it.hitRate; renderList('spells'); };
+    } else if(it.hit === 'contest'){
+      const attrOpts = ()=> HIT_ATTRS.map(function(a){ return '<option value="'+a[0]+'">'+a[1]+'</option>'; }).join('');
+      hx.innerHTML = '<div class="grid">'+
+        fld('施放者属性','<select id="hitA">'+attrOpts()+'<option value="max">施放者最高属性</option></select>')+
+        fld('目标属性','<select id="hitB">'+attrOpts()+'<option value="min">目标最低属性</option></select>')+
+        fld('主动方','<select id="hitSide"><option value="src">释放者判定（目标为被动方）</option><option value="tgt">受击者判定（释放者为被动方）</option></select>')+
+      '</div>'+
+      '<div class="hint">双方各掷 d属性 + 属性/2，数值高者获胜；出值相同时被动方胜——释放者主动时目标赢，受击者主动时释放者赢。</div>';
+      const sa = hx.querySelector('#hitA'), sb = hx.querySelector('#hitB'), ss = hx.querySelector('#hitSide');
+      if(sa){ sa.value = it.hitA || 'xie'; sa.onchange = ()=>{ it.hitA = sa.value; save(); renderList('spells'); }; }
+      if(sb){ sb.value = it.hitB || 'fan'; sb.onchange = ()=>{ it.hitB = sb.value; save(); renderList('spells'); }; }
+      if(ss){ ss.value = it.hitSide === 'tgt' ? 'tgt' : 'src'; ss.onchange = ()=>{ it.hitSide = ss.value; save(); renderList('spells'); }; }
+    } else if(hx){
+      hx.innerHTML = '';
+    }
+  };
   if(hv){
-    hv.value = (it.hit === 'roll') ? 'roll' : 'auto';
-    hv.onchange = ()=>{ it.hit = (hv.value === 'roll') ? 'roll' : 'auto'; save(); renderList('spells'); };
+    hv.value = HIT_MODES.indexOf(it.hit) >= 0 ? it.hit : (it.hit === 'auto' ? 'must' : 'roll');
+    hv.onchange = ()=>{ it.hit = hv.value; save(); paintHitExtra(); renderList('spells'); };
+    paintHitExtra();
   }
   const kv = box.querySelector('#coolVal'); if(kv){ kv.value = (it.coolVal===''||it.coolVal==null) ? 0 : it.coolVal; kv.oninput = ()=>{ it.coolVal = kv.value==='' ? 0 : (Number(kv.value)||0); save(); }; kv.onblur = ()=>{ kv.value = it.coolVal; }; }
   const ku = box.querySelector('#coolUnit'); if(ku){ ku.onchange = ()=>{ it.coolUnit=ku.value; save(); }; }
@@ -7475,6 +7515,37 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       txt: (mode === 'melee' ? '近战' : '远程') + '判定 ' + dtxt + ' = ' + atk + ' vs 闪避 ' + dfn + '（2D反 ' + e1 + '+' + e2 + ' + 1D爆 ' + e3 + '）'};
   }
   function r1(n){ return Math.round((Number(n) || 0) * 10) / 10; }
+  /* 属性对抗：d属性 + 属性/2；可用「最高属性 / 最低属性」自动取 */
+  function attrPick(u, key){
+    var F = (u && statsOfU(u).F) || {};
+    if(key === 'max' || key === 'min'){
+      var best = HIT_ATTRS[0][0], bv = null;
+      HIT_ATTRS.forEach(function(a){
+        var v = Number(F[a[0]]) || 0;
+        if(bv === null || (key === 'max' ? v > bv : v < bv)){ bv = v; best = a[0]; }
+      });
+      return {k:best, v:Math.max(0, bv || 0)};
+    }
+    var k = key;
+    if(!HIT_ATTRS.some(function(a){ return a[0] === k; })) k = 'xie';
+    return {k:k, v:Math.max(0, Number(F[k]) || 0)};
+  }
+  function attrLabel(k){
+    var hit = '';
+    HIT_ATTRS.forEach(function(a){ if(a[0] === k) hit = a[1]; });
+    return hit || k;
+  }
+  function contestCheck(att, def, sp){
+    var A = attrPick(att, sp.hitA || 'xie'), B = attrPick(def, sp.hitB || 'fan');
+    var ar = dside(A.v), br = dside(B.v);
+    var av = r1(ar + A.v / 2), bv = r1(br + B.v / 2);
+    var casterActive = (sp.hitSide !== 'tgt');
+    var ok = casterActive ? (av > bv + 1e-9) : (av >= bv - 1e-9);
+    return {ok:ok, a:av, b:bv,
+      txt:'属性对抗 ' + attrLabel(A.k) + ' ' + av + '（d' + A.v + ' 掷 ' + ar + ' + ' + r1(A.v / 2) + '）vs ' +
+        attrLabel(B.k) + ' ' + bv + '（d' + B.v + ' 掷 ' + br + ' + ' + r1(B.v / 2) + '）' +
+        (Math.abs(av - bv) < 1e-9 ? ' · 同值，被动方胜' : '')};
+  }
   function spellRange(sp){
     if(!sp) return null;
     if(sp.range === null || sp.range === undefined || sp.range === '') return null;   /* 旧魔法：不限 */
@@ -7536,6 +7607,26 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           if(hc.ok) kept.push(o);
         });
         hit = kept;
+      } else if(sp.hit === 'fixed'){
+        var pct = Math.max(0, Math.min(100, Math.floor(Number(sp.hitRate) || 0)));
+        var keptF = [];
+        hit.forEach(function(o){
+          var rollF = 1 + Math.floor(Math.random() * 100);
+          var okF = rollF <= pct;
+          extra += '；' + o.name + ' 固定判定 ' + pct + '% → 掷 ' + rollF + ' → ' + (okF ? '命中' : '未命中');
+          if(okF) keptF.push(o);
+        });
+        hit = keptF;
+      } else if(sp.hit === 'contest'){
+        var keptC = [];
+        hit.forEach(function(o){
+          var cc = contestCheck(u, o, sp);
+          extra += '；' + o.name + ' ' + cc.txt + ' → ' + (cc.ok ? '命中' : '未命中');
+          if(cc.ok) keptC.push(o);
+        });
+        hit = keptC;
+      } else {
+        extra += '；必中，无需判定';
       }
       /* 战斗状态：造成伤害 / 施加状态 */
       var fx = Array.isArray(sp.fx) ? sp.fx : [];
@@ -7893,7 +7984,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var ok = cd <= 0 && enough && apOk;
       var btn = editable ? '<button class="fb-use" data-use-spell="' + s.id + '"' + (ok ? '' : ' disabled') + '>使用</button>' : '';
       var meta = (cost ? '魔力 ' + cost : '无消耗') + ' · ' + (castAp > 0 ? '吟唱 ' + castAp + ' AP' : '瞬发') +
-        ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪') + '<br>射程 ' + rangeText(s) + ' · 范围 ' + areaText(s) + (s.hit === 'roll' ? ' · 需命中判定' : '');
+        ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪') + '<br>射程 ' + rangeText(s) + ' · 范围 ' + areaText(s) + (s.hit === 'roll' ? ' · 需命中判定' : (s.hit === 'fixed' ? ' · 固定判定 ' + (Number(s.hitRate) || 0) + '%' : (s.hit === 'contest' ? ' · 属性对抗' : ' · 必中')));
       h += row(esc(s.name || '未命名') + '<em>' + (Number(s.ring) || 0) + '环 · ' + esc((s.cats || []).join('/') || '无系') + '</em>', meta, btn, !ok);
     });
     h += '</div>';

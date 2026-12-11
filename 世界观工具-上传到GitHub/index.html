@@ -6787,6 +6787,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         mods:(u.mods && typeof u.mods === 'object' && !Array.isArray(u.mods)) ? u.mods : {}
       };
     });
+    /* 属性修正以「效果实例」为唯一事实来源：重算一遍，历史漂移（重复记账/删除残值）自动归零 */
+    r.units.forEach(function(u){
+      var m = {};
+      (u.effs || []).forEach(function(x){
+        var d = (x && x.deltas) || {};
+        Object.keys(d).forEach(function(k){ m[k] = (Number(m[k]) || 0) + (Number(d[k]) || 0); });
+      });
+      Object.keys(m).forEach(function(k){ if(!m[k]) delete m[k]; });
+      u.mods = m;
+    });
     if(!Array.isArray(r.log)) r.log = [];
     r.cellMeters = Number(r.cellMeters) || 1.5;
     r.gw = Math.max(4, Math.min(30, Number(r.gw) || 12));
@@ -6850,7 +6860,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     for(var i = 0; i < (S.effLib || []).length; i++) if(S.effLib[i].id === eid) return S.effLib[i];
     return null;
   }
-  function attachEff(u, eff, turns){
+  function attachEff(u, eff, turns, srcU){
     if(!u || !eff) return;
     u.effs = Array.isArray(u.effs) ? u.effs : [];
     u.mods = u.mods || {};
@@ -6860,7 +6870,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(o.k !== 'stat') return;
         var d = Number(o.v) || 0;
         if(!d) return;
-        u.mods[o.stat] = (Number(u.mods[o.stat]) || 0) + d;
         deltas[o.stat] = (deltas[o.stat] || 0) + d;
       });
     });
@@ -6874,10 +6883,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       old.deltas = deltas;
       old.turns = Math.max(Number(old.turns) || 0, t);
       old.name = eff.name || '效果';
+      if(srcU && srcU.id) old.srcId = srcU.id;
       log(u.name + ' 的效果「' + (eff.name || '效果') + '」刷新，剩余 ' + old.turns + ' 回合');
       return;
     }
-    u.effs.push({eid:eff.id, name:eff.name || '效果', turns:t, deltas:deltas});
+    Object.keys(deltas).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) + deltas[k]; });
+    u.effs.push({eid:eff.id, name:eff.name || '效果', turns:t, deltas:deltas, srcId:(srcU && srcU.id) || ''});
     log(u.name + ' 获得效果「' + (eff.name || '效果') + '」' + t + ' 回合');
   }
   function fireEff(u, at){
@@ -6898,7 +6909,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             return;
           }
           if(o.k !== 'dmg') return;
-          var attrs = statsOfU(u).F;
+          var srcU = inst.srcId ? unitById(inst.srcId) : null;
+          var attrs = statsOfU(srcU || u).F;
           var r = rollDiceExprTotal(o.v, attrs);
           var dmg = Math.max(0, Math.round(r.total));
           u.hp = Math.max(0, u.hp - dmg);
@@ -7032,7 +7044,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         } else if(f.k === 'eff'){
           var eff = effDef(f.eid);
           if(!eff){ extra += '；效果已不存在'; return; }
-          hit.forEach(function(o){ attachEff(o, eff, f.turns); });
+          hit.forEach(function(o){ attachEff(o, eff, f.turns, u); });
           extra += '；施加「' + (eff.name || '效果') + '」给 ' + (hit.length ? hit.map(function(o){ return o.name; }).join('、') : '无人');
         }
       });
@@ -7666,7 +7678,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         onPick:function(eid){
           var eff = effDef(eid); if(!eff) return;
           var t = Number(prompt('持续几回合？（回合结束 −1，归零自动撤销）', '2'));
-          attachEff(u, eff, t || 2);
+          attachEff(u, eff, t || 2, u);
           commit();
         }});
     };

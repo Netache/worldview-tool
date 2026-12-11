@@ -3413,10 +3413,6 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
         '<div>'+preHtml(it, 's')+'</div>',
         '<div>'+fld('学习难度','<div class="rowline"><input type="number" id="diffVal" style="width:110px" min="0" step="1"'+(ADMIN()?'':' disabled')+'><span class="hint" id="diffCost"></span></div>')+'</div>',
       '</div>',
-    '</div>',
-    '<div class="card"><h3>效果 / 备注</h3>',
-      fld('法术效果','<textarea data-f="effect" style="min-height:70px"></textarea>'),
-      fld('备注','<textarea data-f="desc" style="min-height:70px"></textarea>'),
     '</div>'
   ].join('');
 

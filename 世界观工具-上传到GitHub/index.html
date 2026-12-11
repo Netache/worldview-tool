@@ -20,6 +20,8 @@ body{font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;background:va
 #bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;background:#242a34;border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgba(0,0,0,.05)}
 .switch{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#2c3340}
 .switch button{border:none;border-radius:0;padding:6px 14px;background:transparent;color:var(--mut);font-weight:600}
+#subBar{display:flex;align-items:center;gap:8px;padding:8px 14px;background:#20252e;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#subBar .switch{background:#2c3340}
 .switch button.on{background:var(--pri);color:#fff}
 button{font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#242a34;cursor:pointer;color:var(--ink)}
 button:hover{border-color:#b9c2d6;background:#2c3340}
@@ -278,11 +280,9 @@ button:hover{background:#2f3744;border-color:#4a5464}
 <div id="bar">
   <div class="switch" id="tabs">
     <button data-t="char">角色</button>
-    <button data-t="spells">魔法</button>
-    <button data-t="specs">专长</button>
-    <button data-t="races">种族</button>
+    <button data-t="codex">图鉴</button>
+    <button data-t="ability">能力</button>
     <button data-t="tree">天赋</button>
-    <button data-t="map">地图</button>
     <button data-t="fight">战斗</button>
   </div>
   <span class="sep"></span>
@@ -291,6 +291,9 @@ button:hover{background:#2f3744;border-color:#4a5464}
   <button id="back" hidden>← 返回角色列表</button>
   <button id="export">导出 JSON</button>
   <button id="import">导入 JSON</button>
+</div>
+<div id="subBar" hidden>
+  <div class="switch" id="subTabs"></div>
 </div>
 
 <div id="paneRoster" class="pane" hidden></div>
@@ -480,6 +483,7 @@ button:disabled { opacity:.45;cursor:not-allowed }
   --pri:#5b8def; --pri-d:#3f6fd8; --warn:#f87171;
   --c0:#a78bfa; --c1:#22d3ee; --c2:#34d399; --c3:#fbbf24; }
 #paneMap [hidden] { display:none!important }
+#paneMap #mp-bar > .switch:first-child { display:none }
 #paneMap #mp-bar { display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;background:#242a34;border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgba(0,0,0,.05) }
 #paneMap #mp-bar h1 { font-size:16px;margin-right:8px }
 #paneMap button { font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#242a34;cursor:pointer;color:var(--ink) }
@@ -763,6 +767,90 @@ const CHANT_UNITS = ['AP'];
 const COOL_UNITS = ['回合'];
 const SEC_OF = {'秒':1,'分':60,'时':3600,'日':86400,'月':2592000,'年':31104000};
 const DEFAULT_EFFECTS = ['无'];
+/* ===== 图鉴·效果库：时机 + 效果项 ===== */
+const EFF_TRIGGERS = [
+  ['turnStart','回合开始时'], ['turnEnd','回合结束时'],
+  ['roundStart','轮次开始时'], ['roundEnd','轮次结束时'],
+  ['costAP','消耗 AP 时'], ['costMP','消耗 MP 时'], ['costHP','消耗 HP 时'],
+  ['act','使用动作时'], ['move','移动时']
+];
+const EFF_ATTRS = [['zhuo','壮硕'],['bao','爆发'],['xie','协调'],['fan','反应'],['jing','精神'],['xing','幸运']];
+function effTriggerName(k){
+  for(const t of EFF_TRIGGERS) if(t[0]===k) return t[1];
+  return '回合开始时';
+}
+const EFF_RES = [['hp','HP'],['mp','MP'],['ap','AP']];
+function EFF_RES_NAME(k){ for(const r of EFF_RES) if(r[0]===k) return r[1]; return 'HP'; }
+function effAttrName(k){
+  for(const a of EFF_ATTRS) if(a[0]===k) return a[1];
+  return '壮硕';
+}
+/* 公式支持：5d6 / 5d精神 / 2d6+3 / 1d6-1 / 7；加减号串联多段 */
+function parseDiceExpr(expr, attrs){
+  const src = String(expr||'').replace(/\s+/g,'').replace(/[×xX]/g,'*').replace(/[＋]/g,'+').replace(/[－]/g,'-');
+  const terms = [];
+  if(!src) return terms;
+  let i = 0, sign = 1;
+  while(i < src.length){
+    if(src[i]==='+' || src[i]==='-'){ sign = src[i]==='-' ? -1 : 1; i++; continue; }
+    let num = '';
+    while(i < src.length && /[0-9]/.test(src[i])){ num += src[i]; i++; }
+    if(src[i]==='d' || src[i]==='D'){
+      i++;
+      let side = '';
+      while(i < src.length && /[0-9]/.test(src[i])){ side += src[i]; i++; }
+      if(!side){ for(const a of EFF_ATTRS){ if(src.startsWith(a[1], i)){ side = a[0]; i += a[1].length; break; } } }
+      const n = num === '' ? 1 : Number(num);
+      terms.push({sign:sign, n:Math.max(0, Math.min(200, n)), side:(side===''||side===undefined) ? 6 : (attrs ? side : (Number(side)||6)), rawSide:side});
+    } else if(num !== ''){
+      terms.push({sign:sign, flat:Number(num)});
+    } else { i++; }
+    sign = 1;
+  }
+  return terms;
+}
+function diceSideNum(term, attrs){
+  if(Number.isFinite(term.side)) return term.side;
+  if(typeof term.side === 'string' && /^\d+$/.test(term.side)) return Math.max(1, Number(term.side));
+  const key = term.side;
+  const v = attrs ? Number(attrs[key]) || 0 : 0;
+  return Math.max(1, v);
+}
+function rollDiceExprTotal(expr, attrs){
+  const terms = parseDiceExpr(expr, attrs);
+  let total = 0, detail = [];
+  terms.forEach(function(t){
+    if(t.flat !== undefined){ total += t.sign * t.flat; detail.push((t.sign<0?'-':'+') + t.flat); return; }
+    const side = diceSideNum(t, attrs);
+    let sum = 0;
+    for(let i=0;i<t.n;i++) sum += 1 + Math.floor(Math.random()*Math.max(1, side));
+    total += t.sign * sum;
+    detail.push((t.sign<0?'-':'+') + t.n + 'd' + side + '(' + sum + ')');
+  });
+  return {total:total, detail:detail.join(' ')};
+}
+function diceExprText(expr, attrs){
+  const terms = parseDiceExpr(expr, attrs);
+  if(!terms.length) return '（空）';
+  return terms.map(function(t){
+    if(t.flat !== undefined) return (t.sign<0?'-':'') + t.flat;
+    const side = diceSideNum(t, attrs);
+    return (t.sign<0?'-':'') + t.n + 'd' + side;
+  }).join(' ');
+}
+function effSummary(eff){
+  if(!eff) return '';
+  const bs = Array.isArray(eff.blocks) ? eff.blocks : [];
+  if(!bs.length) return '无效果项';
+  return bs.map(function(b){
+    const ops = (b.ops||[]).map(function(o){
+      if(o.k==='dmg') return '伤害 ' + (o.v||'0');
+      if(o.k==='res') return EFF_RES_NAME(o.res||'hp') + ' ' + (Number(o.v)>=0?'+':'') + (o.v||0);
+      return effAttrName(o.stat) + ' ' + (Number(o.v)>=0?'+':'') + (o.v||0);
+    }).join('，');
+    return effTriggerName(b.at) + '：' + (ops || '空');
+  }).join('；');
+}
 /* 魔法用途：原来的 杀伤/防护/生活/辅助/特殊 已下线，只保留 战斗 / 非战斗 */
 const SPELL_USES = ['战斗','非战斗'];
 const SPELL_USE_LEGACY_COMBAT = ['杀伤','防护','辅助','特殊'];
@@ -814,7 +902,7 @@ function blankChar(){
     ledger:[], template:{name:'', members:[], bonus:''}};
 }
 function defaults(){
-  return {chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], cdxDel:{}, charDel:{},
+  return {chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], effLib:[], cdxDel:{}, charDel:{},
     purposes:SPELL_USES.slice(),
     specTypes:['被动','主动','特殊'],
     effects:DEFAULT_EFFECTS.slice()};
@@ -877,8 +965,45 @@ function normalizeChar(c){
   x.template = Object.assign({name:'',members:[],bonus:''}, (c.template && typeof c.template==='object') ? c.template : {});
   return x;
 }
+/* 效果库 / 魔法战斗效果：读档、导入、同步前统一规整，坏字段就地补默认值，不让一条脏数据带崩整页 */
+function sanitizeEffLib(list){
+  if(!Array.isArray(list)) return [];
+  return list.filter(function(e){ return e && typeof e==='object'; }).map(function(e){
+    if(!e.id) e.id = uid();
+    e.name = e.name || '未命名效果';
+    e.blocks = Array.isArray(e.blocks) ? e.blocks.filter(function(b){ return b && typeof b==='object'; }) : [];
+    e.blocks.forEach(function(b){
+      if(!b.id) b.id = uid();
+      if(!b.at) b.at = 'turnStart';
+      b.ops = Array.isArray(b.ops) ? b.ops.filter(function(o){ return o && typeof o==='object'; }) : [];
+      b.ops.forEach(function(o){
+        if(!o.id) o.id = uid();
+        if(o.k !== 'dmg' && o.k !== 'stat' && o.k !== 'res') o.k = 'dmg';
+        if(o.k === 'dmg' && (o.v === null || o.v === undefined || o.v === '')) o.v = '1d6';
+        if(o.k === 'stat' && !o.stat) o.stat = 'zhuo';
+        if(o.k === 'res' && !o.res) o.res = 'hp';
+      });
+    });
+    return e;
+  });
+}
+function sanitizeLists(d){
+  if(!d) return d;
+  d.effLib = sanitizeEffLib(d.effLib);
+  (d.spells || []).forEach(function(sp){
+    if(!sp) return;
+    sp.fx = Array.isArray(sp.fx) ? sp.fx.filter(function(f){ return f && (f.k === 'dmg' || f.k === 'eff'); }) : [];
+    sp.fx.forEach(function(f){
+      if(!f.id) f.id = uid();
+      if(f.k === 'dmg' && (f.v === null || f.v === undefined || f.v === '')) f.v = '1d6';
+      if(f.k === 'eff'){ if(!f.eid) f.eid = ''; f.turns = Math.max(1, Number(f.turns) || 2); }
+    });
+  });
+  return d;
+}
 let loadIssues = [];
-function load(){
+function load(){ return sanitizeLists(loadInner()); }
+function loadInner(){
   loadIssues = [];
   try{
     const raw = localStorage.getItem('chartool');
@@ -889,6 +1014,7 @@ function load(){
       d.spells = Array.isArray(o.spells) ? o.spells : [];
       d.specs = Array.isArray(o.specs) ? o.specs : [];
       d.races = Array.isArray(o.races) ? o.races : [];
+      d.effLib = Array.isArray(o.effLib) ? o.effLib : [];
       d.purposes = SPELL_USES.slice();
       d.specTypes = Array.isArray(o.specTypes) ? o.specTypes : d.specTypes;
       d.cdxDel = (o.cdxDel && typeof o.cdxDel === 'object' && !Array.isArray(o.cdxDel)) ? o.cdxDel : {};
@@ -974,12 +1100,12 @@ migrateSpellCats(S.spells);   // 旧档：精神→灵能，魔药/预言两类�
 migrateSpellTime(S.spells);   // 旧档：吟唱时间→AP，冷却时间→回合
 normalizeSpellUses();         // 旧档：用途 → 战斗 / 非战斗
 let tab = 'char';
-let sub = {spells:'全部', specs:'全部'};
+let sub = {spells:'全部', specs:'全部', effLib:'全部'};
 if(sub.spells !== '全部' && SPELL_USES.indexOf(sub.spells) < 0) sub.spells = '全部';
 let filters = {ring:'全部', prof:'全部', rar:'全部', rank:'全部', learn:'全部'};
 let raceFilter = {tier:'全部'};
-let sel = {spells:-1, specs:-1};
-let qText = {spells:'', specs:'', races:''};
+let sel = {spells:-1, specs:-1, effLib:-1};
+let qText = {spells:'', specs:'', races:'', effLib:''};
 
 /* ---------- 列表排序 ----------
    每张列表一套：排序类型（与该模块的筛选字段一致）+ 排序方式（从低到高 / 从高到低）。
@@ -989,12 +1115,14 @@ let LIST_SORT = {
   spells:{k:'名称', dir:1},
   specs:{k:'名称', dir:1},
   races:{k:'名称', dir:1},
+  effLib:{k:'名称', dir:1},
   char:{k:'地图', dir:1}
 };
 const SORT_FIELDS = {
   spells:['名称','环位','熟练度','用途','学习状态'],
   specs:['名称','稀有度','位阶','类型','学习状态'],
   races:['名称','品阶'],
+  effLib:['名称','时机数'],
   char:['名称','地图','势力','种族']
 };
 const SORT_KEYS = {
@@ -1011,6 +1139,10 @@ const SORT_KEYS = {
     '位阶':it=>{ const i = SPEC_RANKS.indexOf(it.rank||'E'); return i<0?999:i; },
     '类型':it=>{ const i = S.specTypes.indexOf((it.types||[])[0]); return i<0?999:i; },
     '学习状态':it=>{ const c=cur(); return (c && (c.specIds||[]).includes(it.id)) ? 1 : 0; }
+  },
+  effLib:{
+    '名称':it=>String(it.name||''),
+    '时机数':it=>((it.blocks||[]).length)
   },
   races:{
     '名称':it=>String(it.name||''),
@@ -1077,9 +1209,9 @@ function bindSortPane(kind, box){
    下次打开时回到同一处。只存界面状态，不碰角色/物品数据。 */
 const UI_KEY = 'chartool_ui';
 let UI = (function(){
-  const def = {tab:'char', charSec:'main', charId:'', bagSel:-1, sub:{spells:'全部', specs:'全部'},
-               filters:{ring:'全部', prof:'全部', rar:'全部', rank:'全部', learn:'全部'}, sel:{spells:-1, specs:-1},
-               listSort:{spells:{k:'名称',dir:1}, specs:{k:'名称',dir:1}, races:{k:'名称',dir:1}, char:{k:'地图',dir:1}},
+  const def = {tab:'char', charSec:'main', charId:'', bagSel:-1, sub:{spells:'全部', specs:'全部', effLib:'全部'},
+               filters:{ring:'全部', prof:'全部', rar:'全部', rank:'全部', learn:'全部'}, sel:{spells:-1, specs:-1, effLib:-1},
+               listSort:{spells:{k:'名称',dir:1}, specs:{k:'名称',dir:1}, races:{k:'名称',dir:1}, effLib:{k:'名称',dir:1}, char:{k:'地图',dir:1}},
                raceFilter:{tier:'全部'}};
   try{
     const o = JSON.parse(localStorage.getItem(UI_KEY) || 'null');
@@ -1091,6 +1223,7 @@ let UI = (function(){
     out.listSort = {spells:Object.assign({}, def.listSort.spells, (o.listSort||{}).spells||{}),
                     specs:Object.assign({}, def.listSort.specs, (o.listSort||{}).specs||{}),
                     races:Object.assign({}, def.listSort.races, (o.listSort||{}).races||{}),
+    effLib:Object.assign({}, def.listSort.effLib, (o.listSort||{}).effLib||{}),
                     char:Object.assign({}, def.listSort.char, (o.listSort||{}).char||{})};
     out.raceFilter = Object.assign({}, def.raceFilter, o.raceFilter || {});
     if(typeof out.bagSel !== 'number') out.bagSel = -1;
@@ -1102,6 +1235,7 @@ LIST_SORT = {
   spells:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.spells) || {}),
   specs:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.specs) || {}),
   races:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.races) || {}),
+  effLib:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.effLib) || {}),
   char:Object.assign({k:'地图',dir:1}, (UI && UI.listSort && UI.listSort.char) || {})
 };
 raceFilter = Object.assign({tier:'全部'}, (UI && UI.raceFilter) || {});
@@ -1110,11 +1244,11 @@ function saveUI(){
     UI.tab = tab;
     UI.charSec = (typeof charSec === 'string') ? charSec : UI.charSec;
     UI.charId = S && S.currentId ? S.currentId : '';
-    UI.sub = {spells:sub.spells, specs:sub.specs};
+    UI.sub = {spells:sub.spells, specs:sub.specs, effLib:sub.effLib};
     UI.filters = {ring:filters.ring, prof:filters.prof, rar:filters.rar, rank:filters.rank, learn:filters.learn};
     UI.raceFilter = {tier:raceFilter.tier};
     UI.listSort = JSON.parse(JSON.stringify(LIST_SORT));
-    UI.sel = {spells:sel.spells, specs:sel.specs};
+    UI.sel = {spells:sel.spells, specs:sel.specs, effLib:sel.effLib};
     if(typeof bagSel === 'number') UI.bagSel = bagSel;
     localStorage.setItem(UI_KEY, JSON.stringify(UI));
   }catch(e){}
@@ -1124,7 +1258,7 @@ let allowEmptySave = false;   // 用户主动删掉最后一个角色时置真�
 /* 图鉴条目（魔法/专长/种族）各自的最后改动时间，供多人合并时判断谁更新 */
 const __itemJson = Object.create(null);
 function stampCodexTs(){
-  ['spells','specs','races'].forEach(function(k){
+  ['spells','specs','races','effLib'].forEach(function(k){
     const arr = S[k]; if(!Array.isArray(arr)) return;
     arr.forEach(function(it){
       if(!it || !it.id) return;
@@ -1612,23 +1746,53 @@ function delChar(id){
 }
 
 /* ---------- 标签 ---------- */
+const SUB_GROUPS = {
+  codex:  [['map','地图'],['fac','势力'],['races','种族'],['effLib','效果']],
+  ability:[['spells','魔法'],['specs','专长']]
+};
+function groupOf(t){
+  if(t==='codex' || t==='map' || t==='fac' || t==='races' || t==='effLib') return 'codex';
+  if(t==='ability' || t==='spells' || t==='specs') return 'ability';
+  return t;
+}
+function renderSubTabs(){
+  const g = groupOf(tab);
+  const box = $('#subBar'), st = $('#subTabs');
+  if(!box || !st) return;
+  if(!SUB_GROUPS[g]){ box.hidden = true; st.innerHTML = ''; return; }
+  box.hidden = false;
+  st.innerHTML = SUB_GROUPS[g].map(function(p){
+    return '<button data-s="' + p[0] + '"' + (tab === p[0] ? ' class="on"' : '') + '>' + p[1] + '</button>';
+  }).join('');
+  st.querySelectorAll('button').forEach(function(b){
+    b.onclick = function(){ setTab(b.dataset.s); };
+  });
+}
 function setTab(t){
+  if(t === 'codex') t = (tab==='map'||tab==='fac'||tab==='races'||tab==='effLib') ? tab : 'map';
+  if(t === 'ability') t = (tab==='spells'||tab==='specs') ? tab : 'spells';
   tab = t;
   document.body.dataset.tab = t;
   S.lastTab = t;
   saveUI();
   if(window.__appInit) save();
   ['paneRoster','paneProfile','paneList','paneTree','paneMap','paneFight'].forEach(id=>{ const el=$('#'+id); if(el) el.hidden=true; });
+  const grp = groupOf(t);
   document.querySelectorAll('#tabs button').forEach(b=>{
-    b.classList.toggle('on', (b.dataset.t===t) || (b.dataset.t==='char' && t==='char'));
+    b.classList.toggle('on', (b.dataset.t===grp) || (b.dataset.t==='char' && grp==='char'));
   });
+  renderSubTabs();
   $('#back').hidden = !(t==='char' && cur());
   if(t==='char'){
     if(cur()){ $('#paneProfile').hidden=false; renderProfile(); }
     else { renderRoster(); }
   }
   else if(t==='tree'){ $('#paneTree').hidden=false; if(window.__ttRefresh) window.__ttRefresh(); }
-  else if(t==='map'){ $('#paneMap').hidden=false; if(window.__mpRefresh) window.__mpRefresh(); }
+  else if(t==='map' || t==='fac'){
+    $('#paneMap').hidden=false;
+    if(window.__mpSetMode) window.__mpSetMode(t==='fac' ? 'fac' : 'map');
+    if(window.__mpRefresh) window.__mpRefresh();
+  }
   else if(t==='fight'){ $('#paneFight').hidden=false; if(window.__fightRefresh) window.__fightRefresh(); }
   else { $('#paneList').hidden=false; renderPane(t); }
   renderTools();
@@ -1650,6 +1814,18 @@ function renderTools(){
   if(tab==='races'){
     box.innerHTML = '<button id="addItem" class="primary">＋ 种族</button>'+searchHtml('races');
     $('#addItem').onclick = ()=>addItem('races');
+  }
+  if(tab==='effLib'){
+    box.innerHTML = '<div class="toolgroup">'+
+      '<button id="addItem" class="tg-main">＋ 新建</button>'+
+      '<button id="dupItem" class="tg-btn">复制</button>'+
+      '<button id="delItemBtn" class="tg-btn tg-danger">删除</button></div>'+searchHtml('effLib');
+    $('#addItem').onclick = ()=>addItem('effLib');
+    const b = $('#dupItem');
+    if(b) b.onclick = ()=>{ const i=sel.effLib; if(i<0||!S.effLib[i]){ toast('先选一条效果'); return; } const o=JSON.parse(JSON.stringify(S.effLib[i])); o.id=uid(); o.name=(S.effLib[i].name||'效果')+'（副本）'; S.effLib.push(o); sel.effLib=S.effLib.length-1; save(); renderPane('effLib'); };
+    const db = $('#delItemBtn');
+    db.disabled = !(sel.effLib>=0 && S.effLib[sel.effLib]);
+    db.onclick = ()=>delCodex('effLib');
   }
   const qi = box.querySelector('#qInput');
   if(qi){
@@ -1689,6 +1865,12 @@ window.__favToggleFac = function(id){
 function delCodex(kind){
   const arr = S[kind], i = sel[kind];
   if(i<0 || !arr[i]) return;
+  if(kind==='effLib'){
+    const rid = arr[i] ? arr[i].id : '';
+    const used = [];
+    (S.spells||[]).forEach(function(sp){ (sp.fx||[]).forEach(function(f){ if(f.k==='eff' && f.eid===rid) used.push(sp.name||'未命名魔法'); }); });
+    if(used.length && !confirm('有 ' + used.length + ' 个魔法引用这个效果（' + used.slice(0,3).join('、') + '），删除后这些魔法的该效果会失效。仍要删除？')) return;
+  }
   if(!confirm('删除「'+(arr[i].name||'未命名')+'」？')) return;
   const id = arr[i].id;
   S.cdxDel = S.cdxDel || {};
@@ -2803,7 +2985,7 @@ function bindTemplate(c, specs){
 
 /* ---------- 图鉴：魔法 / 专长 / 种族 ---------- */
 function renderPane(kind){
-  const isSub = (kind==='spells' || kind==='specs');
+  const isSub = (kind==='spells' || kind==='specs' || kind==='effLib');
   const hasBar = isSub || kind==='races';
   $('#subtabs').hidden = !hasBar;
   if(hasBar) renderListBar(kind);
@@ -2863,6 +3045,7 @@ function filterPaneHtml(kind){
       '<select class="fsel" id="fTier"><option value="全部"'+(raceFilter.tier==='全部'?' selected':'')+'>全部品阶</option>'+
       RACE_TIER_ORDER.map(x=>'<option'+(raceFilter.tier===x?' selected':'')+'>'+x+'</option>').join('')+'</select>';
   }
+  if(kind==='effLib') return '<span class="hint">效果库按名称搜索即可，没有分类。</span>';
   const list = (kind==='spells') ? S.purposes : S.specTypes;
   const cu = sub[kind];
   let html = '<span class="stab '+(cu==='全部'?'on':'')+'" data-s="全部">全部</span>';
@@ -2944,6 +3127,7 @@ function currentSubFilter(kind, it){
     if(raceFilter.tier!=='全部' && (it.tier||'青铜种')!==raceFilter.tier) return false;
     return true;
   }
+  if(kind==='effLib') return true;
   const ids = (kind==='spells') ? ((c&&c.spellIds)||[]) : ((c&&c.specIds)||[]);
   const favs = (kind==='spells') ? ((c&&c.favSpells)||[]) : ((c&&c.favSpecs)||[]);
   if(filters.learn==='已学会' && !ids.includes(it.id)) return false;
@@ -2975,7 +3159,7 @@ function renderList(kind){
   }
   if(items.length===0){
     box.innerHTML = '<div class="hint" style="padding:10px">'+(arr.length ? '没有符合筛选条件的条目。' : '图鉴里还没有条目，点上方「＋」新建。')+'</div>';
-    if(kind==='spells'||kind==='specs') renderTools();
+    if(kind==='spells'||kind==='specs'||kind==='effLib') renderTools();
     try{ updateBarSummary(kind); }catch(e){}
     return;
   }
@@ -2993,13 +3177,13 @@ function renderList(kind){
         (learned ? ' <span class="tag" style="background:#3f7d58">已学会</span>' : '');
     }
     row.innerHTML = '<div class="nm">'+nm+'</div><div class="sub">'+esc(subInfo(kind,it))+'</div>';
-    row.onclick = ()=>{ sel[kind]=i; renderList(kind); renderDetail(kind); if(kind==='spells'||kind==='specs') renderTools(); };
+    row.onclick = ()=>{ sel[kind]=i; renderList(kind); renderDetail(kind); if(kind==='spells'||kind==='specs'||kind==='effLib') renderTools(); };
     const st = row.querySelector('.starBtn');
     if(st) st.onclick = (e)=>{ e.stopPropagation(); toggleFav(kind, it.id); };
     box.appendChild(row);
   });
   applyListFilter(kind);
-  if(kind==='spells'||kind==='specs') renderTools();
+  if(kind==='spells'||kind==='specs'||kind==='effLib') renderTools();
   try{ updateBarSummary(kind); }catch(e){}
   saveUI();   // 记住子分类 / 筛选 / 选中项
 }
@@ -3012,6 +3196,7 @@ function subInfo(kind, it){
       ' · 射程 '+(rg===null?'不限':(rg===0?'同格':rg+'格'))+' · 范围 '+(ar?(ar+'格'):'单体');
   }
   if(kind==='races') return (it.tier||'青铜种')+(it.pop?' · 人口 '+(it.pop):'');
+  if(kind==='effLib') return effSummary(it);
   return (it.rarity||'N')+' · '+(it.rank||'E')+' · '+((it.types||[]).join('/'))+' · '+(it.effect||'');
 }
 function addItem(kind){
@@ -3020,8 +3205,10 @@ function addItem(kind){
     const cu = (sub.spells==='全部' || SPELL_USES.indexOf(sub.spells)<0) ? SPELL_USES[0] : sub.spells;
     it = {id:uid(), name:'新魔法', uses:[cu], cats:[], prins:[], ring:0, prof:0,
       chant:false, chantVal:0, chantUnit:'AP', coolSame:true, coolVal:0, coolUnit:'回合', diff:1,
-      range:0, area:0,
+      range:0, area:0, fx:[],
       costs:[{k:'魔力', v:''}], effect:'', look:'', desc:'', pre:[]};
+  } else if(kind==='effLib'){
+    it = {id:uid(), name:'新效果', desc:'', blocks:[{id:uid(), at:'turnStart', ops:[{id:uid(), k:'dmg', v:'1d6'}]}]};
   } else if(kind==='races'){
     it = {id:uid(), name:'新种族', tier:'青铜种', trait:'', pop:'', dists:[]};
   } else {
@@ -3104,6 +3291,10 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
       '</div>',
       '<div class="hint">射程 0：必须与落点在同一格才能施放。范围 0：只作用于落点上的单位（单体）；范围 N：波及落点周围 N 格内所有单位。开战后点「使用」会进入选落点状态。</div>',
     '</div>',
+    '<div class="card"><h3>战斗效果</h3><div id="fxBox"></div>',
+      '<button id="addFx" style="margin-top:4px">＋ 添加效果</button>',
+      '<div class="hint">「造成伤害」按施法者的属性掷骰，写法同 5d精神 / 2d6+3；「施加效果」从「图鉴 · 效果」里选，命中后挂到目标身上并按它的时机触发。</div>',
+    '</div>',
     '<div class="card"><h3>施法消耗</h3><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button></div>',
     '<div class="card"><h3>学习前置 / 学习难度</h3>',
       fld('学习难度（管理员可改）','<div class="rowline"><input type="number" id="diffVal" style="width:110px" min="0" step="1"'+(ADMIN()?'':' disabled')+'><span class="hint" id="diffCost"></span></div>'),
@@ -3117,6 +3308,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
   ].join('');
 
   bindFields(box, it);
+  bindFx(box, it, i);
   bindPre(box, it, 's', ()=>renderDetailSpells(i));
   bindSpellDiff(box, it);
   box.querySelector('[data-f="ring"]').onchange = ()=>renderDetailSpells(i);
@@ -3231,6 +3423,7 @@ function renderDetail(kind){
     return;
   }
   if(kind==='races'){ renderDetailRaces(sel.races); return; }
+  if(kind==='effLib'){ renderDetailEff(sel.effLib); return; }
   const i = sel.specs;
   let html = '';
   if(i>=0 && S.specs[i]) html += specDetailHtml(i);
@@ -3247,6 +3440,103 @@ function pathOfNode(id){
   const parts = []; let n = nodes.find(x=>x.id===id);
   while(n){ parts.unshift(n.name||'未命名'); n = n.parentId ? nodes.find(x=>x.id===n.parentId) : null; }
   return parts.join(' › ');
+}
+function fxRowsHtml(it){
+  it.fx = Array.isArray(it.fx) ? it.fx : [];
+  if(!it.fx.length) return '<div class="hint">还没有战斗效果。</div>';
+  return it.fx.map(function(f, x){
+    let row = '<div class="oprow" data-fxi="'+x+'">';
+    row += '<select data-fxk="'+x+'"><option value="dmg"'+(f.k!=='eff'?' selected':'')+'>造成伤害</option><option value="eff"'+(f.k==='eff'?' selected':'')+'>施加效果</option></select>';
+    if(f.k === 'eff'){
+      let opts = (S.effLib||[]).map(e=>'<option value="'+e.id+'"'+(f.eid===e.id?' selected':'')+'>'+esc(e.name||'未命名')+'</option>').join('');
+      if(f.eid && !(S.effLib||[]).some(e=>e.id===f.eid)) opts += '<option value="'+esc(f.eid)+'" selected>（已删除的效果）</option>';
+      if(!opts) opts = '<option value="">（效果库为空）</option>';
+      row += '<select data-fxe="'+x+'" style="flex:1;min-width:110px">'+(opts || '<option value="">（效果库为空）</option>')+'</select>';
+      row += '<input type="number" min="1" step="1" data-fxt="'+x+'" value="'+(Number(f.turns)||2)+'" style="width:64px" title="持续回合">';
+    } else {
+      row += '<input data-fxv="'+x+'" value="'+esc(f.v==null?'1d6':f.v)+'" placeholder="5d精神 / 2d6+3" style="flex:1;min-width:110px">';
+      row += '<span class="hint">'+esc(diceExprText(f.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span>';
+    }
+    row += '<button class="dbtn" data-delfx="'+x+'">×</button></div>';
+    return row;
+  }).join('');
+}
+function bindFx(box, it, i){
+  const fbox = box.querySelector('#fxBox');
+  if(!fbox) return;
+  it.fx = Array.isArray(it.fx) ? it.fx : [];
+  fbox.innerHTML = fxRowsHtml(it);
+  const refresh = ()=>renderDetailSpells(i);
+  const af = box.querySelector('#addFx');
+  if(af) af.onclick = ()=>{ it.fx.push({id:uid(), k:'dmg', v:'1d6'}); save(); refresh(); renderList('spells'); };
+  fbox.querySelectorAll('[data-fxk]').forEach(el=>{
+    el.onchange = ()=>{
+      const x = Number(el.dataset.fxk), f = it.fx[x];
+      f.k = el.value;
+      if(f.k === 'eff'){ f.eid = (S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''; f.turns = f.turns || 2; }
+      else { f.v = f.v || '1d6'; }
+      save(); refresh(); renderList('spells');
+    };
+  });
+  fbox.querySelectorAll('[data-fxv]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxv); it.fx[x].v = el.value; save(); }; });
+  fbox.querySelectorAll('[data-fxe]').forEach(el=>{ el.onchange = ()=>{ const x=Number(el.dataset.fxe); it.fx[x].eid = el.value; save(); }; });
+  fbox.querySelectorAll('[data-fxt]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxt); it.fx[x].turns = Math.max(1, Number(el.value)||1); save(); }; });
+  fbox.querySelectorAll('[data-delfx]').forEach(el=>{ el.onclick = ()=>{ it.fx.splice(Number(el.dataset.delfx),1); save(); refresh(); renderList('spells'); }; });
+}
+function renderDetailEff(i){
+  const box = $('#detail');
+  if(!(i>=0) || !S.effLib[i]){
+    box.innerHTML = '<div class="hint" style="padding:20px">在左侧选择一条效果，或点上方「＋ 新建」。</div>';
+    return;
+  }
+  const it = S.effLib[i];
+  it.blocks = Array.isArray(it.blocks) ? it.blocks : [];
+  const chip = function(txt, ins){ return '<span class="chip" data-ins="'+esc(ins)+'">'+esc(txt)+'</span>'; };
+  let h = '<div class="card"><h3>效果</h3>'+fld('名称','<input data-f="name">')+fld('说明（可省略）','<textarea data-f="desc" style="min-height:60px"></textarea>')+'</div>';
+  h += '<div class="card"><h3>触发时机 / 效果项</h3>';
+  it.blocks.forEach(function(b, bi){
+    b.ops = Array.isArray(b.ops) ? b.ops : [];
+    h += '<div class="blockcard" data-bi="'+bi+'">';
+    h += '<div class="rowline"><select data-at="'+bi+'">'+EFF_TRIGGERS.map(function(t){ return '<option value="'+t[0]+'"'+(b.at===t[0]?' selected':'')+'>'+t[1]+'</option>'; }).join('')+'</select>'+
+      '<button class="dbtn" data-delblock="'+bi+'" style="margin-left:auto">删除时机</button></div>';
+    b.ops.forEach(function(o, oi){
+      h += '<div class="oprow" data-oi="'+oi+'">';
+      h += '<select data-opk="'+bi+':'+oi+'"><option value="dmg"'+(o.k==='dmg'?' selected':'')+'>造成伤害</option><option value="stat"'+(o.k==='stat'?' selected':'')+'>属性变化</option><option value="res"'+(o.k==='res'?' selected':'')+'>资源变化</option></select>';
+      if(o.k==='stat'){
+        h += '<select data-opstat="'+bi+':'+oi+'">'+EFF_ATTRS.map(function(a){ return '<option value="'+a[0]+'"'+(o.stat===a[0]?' selected':'')+'>'+a[1]+'</option>'; }).join('')+'</select>';
+        h += '<input type="number" step="1" data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'0':o.v)+'" style="width:80px">';
+      } else if(o.k==='res'){
+        h += '<select data-opres="'+bi+':'+oi+'">'+EFF_RES.map(function(r){ return '<option value="'+r[0]+'"'+((o.res||'hp')===r[0]?' selected':'')+'>'+r[1]+'</option>'; }).join('')+'</select>';
+        h += '<input type="number" step="1" data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'0':o.v)+'" style="width:80px">';
+      } else {
+        h += '<input data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'1d6':o.v)+'" placeholder="5d精神 / 2d6+3" style="flex:1;min-width:120px">';
+        h += '<span class="hint" data-prev="'+bi+':'+oi+'">'+esc(diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span>';
+      }
+      h += '<button class="dbtn" data-delop="'+bi+':'+oi+'">×</button></div>';
+    });
+    h += '<button data-addop="'+bi+'" style="margin-top:4px">＋ 效果项</button>';
+    h += '</div>';
+  });
+  h += '<button id="addBlock" class="primary" style="margin-top:6px">＋ 触发时机</button>';
+  h += '<div class="hint" style="margin-top:6px">公式写法：<b>5d精神</b> = 掷 5 个「精神」面骰求和；可写 <b>2d6+3</b>、<b>1d6-1</b>，也能只写数字。属性变化填正负数，挂到目标身上后实时改变战斗属性；资源变化在触发时机直接增减 HP / MP / AP。</div>';
+  h += '<div class="chips" style="margin-top:6px">'+chip('1d6','1d6')+chip('2d6','2d6')+chip('5d精神','5d精神')+chip('3d爆发','3d爆发')+chip('+2','+2')+chip('-1','-1')+'</div>';
+  h += '</div>';
+  box.innerHTML = h;
+  bindFields(box, it);
+  const saveAnd = function(){ save(); renderList('effLib'); };
+  const nameEl = box.querySelector('[data-f="name"]');
+  if(nameEl) nameEl.addEventListener('input', function(){ renderList('effLib'); renderTools(); });
+  box.querySelectorAll('[data-at]').forEach(function(el){ el.onchange = function(){ const bi=Number(el.dataset.at); it.blocks[bi].at = el.value; saveAnd(); }; });
+  box.querySelectorAll('[data-delblock]').forEach(function(el){ el.onclick = function(){ const bi=Number(el.dataset.delblock); if(!confirm('删除这个时机块？')) return; it.blocks.splice(bi,1); saveAnd(); renderDetailEff(i); }; });
+  const ab = box.querySelector('#addBlock');
+  if(ab) ab.onclick = function(){ it.blocks.push({id:uid(), at:'turnStart', ops:[{id:uid(), k:'dmg', v:'1d6'}]}); saveAnd(); renderDetailEff(i); };
+  box.querySelectorAll('[data-addop]').forEach(function(el){ el.onclick = function(){ const bi=Number(el.dataset.addop); it.blocks[bi].ops.push({id:uid(), k:'dmg', v:'1d6'}); saveAnd(); renderDetailEff(i); }; });
+  box.querySelectorAll('[data-delop]').forEach(function(el){ el.onclick = function(){ const p=el.dataset.delop.split(':').map(Number); it.blocks[p[0]].ops.splice(p[1],1); saveAnd(); renderDetailEff(i); }; });
+  box.querySelectorAll('[data-opk]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opk.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.k = el.value; if(o.k==='stat'){ o.stat=o.stat||'zhuo'; o.v=0; } else if(o.k==='res'){ o.res=o.res||'hp'; o.v=0; } else { o.v = o.v==null||typeof o.v==='number' ? '1d6' : o.v; } saveAnd(); renderDetailEff(i); }; });
+  box.querySelectorAll('[data-opstat]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opstat.split(':').map(Number); it.blocks[p[0]].ops[p[1]].stat = el.value; saveAnd(); }; });
+  box.querySelectorAll('[data-opres]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opres.split(':').map(Number); it.blocks[p[0]].ops[p[1]].res = el.value; saveAnd(); }; });
+  box.querySelectorAll('[data-opv]').forEach(function(el){ el.oninput = function(){ const p=el.dataset.opv.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.v = (o.k==='stat' || o.k==='res') ? (Number(el.value)||0) : el.value; const pv=box.querySelector('[data-prev="'+el.dataset.opv+'"]'); if(pv) pv.textContent = diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}); saveAnd(); }; });
+  box.querySelectorAll('.chip[data-ins]').forEach(function(c){ c.onclick = function(){ const inp = box.querySelector('[data-opv]'); if(!inp) return; inp.value = (inp.value==='1d6'?'':inp.value) + c.dataset.ins; inp.dispatchEvent(new Event('input')); }; });
 }
 function renderDetailRaces(i){
   const box = $('#detail');
@@ -3327,6 +3617,9 @@ function importJson(){
       normalizeSpellUses();
       S.specTypes = o.specTypes || S.specTypes;
       S.effects = Array.isArray(o.effects) && o.effects.length ? o.effects : S.effects;
+      S.effLib = Array.isArray(o.effLib) ? o.effLib : [];
+      S.races = Array.isArray(o.races) ? o.races : S.races;
+      sanitizeLists(S);
       S.currentId = null;
       save(); setTab('char');
       if(o.map && window.__mapIO){ try{ window.__mapIO.apply(o.map); }catch(e){} }
@@ -3989,6 +4282,8 @@ function setMode(m){
   $('#mp-facTools').hidden = (m!=='fac');
   renderMpSortBar();
 }
+window.__mpSetMode = setMode;
+window.__mpMode = function(){ return mode; };
 
 /* ---------- 存档 ---------- */
 function persist(){
@@ -5588,7 +5883,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             });
             var delMap = mergeDelMaps(lo.cdxDel, snap.char.cdxDel);
             mergedChar.cdxDel = delMap;
-            ['spells','specs','races'].forEach(function(k){
+            ['spells','specs','races','effLib'].forEach(function(k){
               if(Array.isArray(lo[k]) || Array.isArray(snap.char[k])) mergedChar[k] = applyTombstones(mergeById(lo[k], snap.char[k]), delMap, k);
             });
             ['purposes','specTypes'].forEach(function(k){
@@ -6487,7 +6782,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         init:Number(u.init) || 0, mid:!!u.mid, joined:Number(u.joined) || 0,
         cds:(u.cds && typeof u.cds === 'object') ? u.cds : {},
         st:Array.isArray(u.st) ? u.st.filter(function(s){ return s && s.name; }) : [],
-        px:Number(u.px) || 0, py:Number(u.py) || 0, block:Number(u.block) || 0
+        px:Number(u.px) || 0, py:Number(u.py) || 0, block:Number(u.block) || 0,
+        effs:Array.isArray(u.effs) ? u.effs.filter(function(x){ return x && x.eid; }) : [],
+        mods:(u.mods && typeof u.mods === 'object' && !Array.isArray(u.mods)) ? u.mods : {}
       };
     });
     if(!Array.isArray(r.log)) r.log = [];
@@ -6535,6 +6832,94 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       judge: Math.floor(k / 3)
     };
   }
+  function statsOfU(u){
+    var src = srcOf(u);
+    if(!src) return {F:{zhuo:0,bao:0,xie:0,fan:0,jing:0,xing:0}, dmg:0, def:0, judge:0, hpMax:0, mpMax:0, apMax:0};
+    var s = statsOf(src.obj), m = (u && u.mods) || {};
+    var F = {};
+    EFF_ATTRS.forEach(function(a){ F[a[0]] = (Number(s.F[a[0]]) || 0) + (Number(m[a[0]]) || 0); });
+    return {
+      F:F, z:F.zhuo, b:F.bao, x:F.xie, f:F.fan, j:F.jing, k:F.xing,
+      hpMax:s.hpMax, mpMax:s.mpMax, apMax:s.apMax,
+      dmg:Math.round(F.bao + F.jing),
+      def:Math.round((F.fan + F.zhuo + F.xie) / 2 * 100) / 100,
+      judge:Math.floor(F.xing / 3)
+    };
+  }
+  function effDef(eid){
+    for(var i = 0; i < (S.effLib || []).length; i++) if(S.effLib[i].id === eid) return S.effLib[i];
+    return null;
+  }
+  function attachEff(u, eff, turns){
+    if(!u || !eff) return;
+    u.effs = Array.isArray(u.effs) ? u.effs : [];
+    u.mods = u.mods || {};
+    var deltas = {};
+    (eff.blocks || []).forEach(function(b){
+      (b.ops || []).forEach(function(o){
+        if(o.k !== 'stat') return;
+        var d = Number(o.v) || 0;
+        if(!d) return;
+        u.mods[o.stat] = (Number(u.mods[o.stat]) || 0) + d;
+        deltas[o.stat] = (deltas[o.stat] || 0) + d;
+      });
+    });
+    var t = Math.max(1, Number(turns) || 2);
+    var old = null;
+    u.effs.forEach(function(x){ if(x.eid === eff.id) old = x; });
+    if(old){
+      var od = old.deltas || {};
+      Object.keys(od).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) - od[k]; });
+      Object.keys(deltas).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) + deltas[k]; });
+      old.deltas = deltas;
+      old.turns = Math.max(Number(old.turns) || 0, t);
+      old.name = eff.name || '效果';
+      log(u.name + ' 的效果「' + (eff.name || '效果') + '」刷新，剩余 ' + old.turns + ' 回合');
+      return;
+    }
+    u.effs.push({eid:eff.id, name:eff.name || '效果', turns:t, deltas:deltas});
+    log(u.name + ' 获得效果「' + (eff.name || '效果') + '」' + t + ' 回合');
+  }
+  function fireEff(u, at){
+    if(!u || (Number(u.hp) || 0) <= 0) return;
+    if(!Array.isArray(u.effs) || !u.effs.length) return;
+    u.effs.forEach(function(inst){
+      var eff = effDef(inst.eid); if(!eff) return;
+      (eff.blocks || []).forEach(function(b){
+        if(b.at !== at) return;
+        (b.ops || []).forEach(function(o){
+          if(o.k === 'res'){
+            var dv = Math.round(Number(o.v) || 0);
+            if(!dv) return;
+            if(o.res === 'mp'){ u.mp = Math.max(0, Math.min(u.mpMax || u.mp, u.mp + dv)); }
+            else if(o.res === 'ap'){ u.ap = Math.max(0, Math.min(u.apMax || u.ap, u.ap + dv)); }
+            else { u.hp = Math.max(0, Math.min(u.hpMax || u.hp, u.hp + dv)); }
+            log(u.name + ' 的「' + (eff.name || '效果') + '」触发（' + effTriggerName(at) + '）：' + EFF_RES_NAME(o.res) + (dv > 0 ? ' +' : ' ') + dv + '，当前 ' + (o.res === 'mp' ? 'MP ' + u.mp : o.res === 'ap' ? 'AP ' + u.ap : 'HP ' + u.hp));
+            return;
+          }
+          if(o.k !== 'dmg') return;
+          var attrs = statsOfU(u).F;
+          var r = rollDiceExprTotal(o.v, attrs);
+          var dmg = Math.max(0, Math.round(r.total));
+          u.hp = Math.max(0, u.hp - dmg);
+          log(u.name + ' 的「' + (eff.name || '效果') + '」触发（' + effTriggerName(at) + '）：伤害 ' + dmg + '，剩余 HP ' + u.hp);
+          if(u.hp <= 0){ log(u.name + ' 倒下了'); return; }
+        });
+      });
+    });
+  }
+  function tickEff(u){
+    if(!u || !Array.isArray(u.effs) || !u.effs.length) return;
+    var keep = [];
+    u.effs.forEach(function(inst){
+      inst.turns = (Number(inst.turns) || 0) - 1;
+      if(inst.turns > 0){ keep.push(inst); return; }
+      var d = inst.deltas || {};
+      Object.keys(d).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) - d[k]; if(!u.mods[k]) delete u.mods[k]; });
+      log(u.name + ' 的效果「' + (inst.name || '效果') + '」结束');
+    });
+    u.effs = keep;
+  }
   function srcOf(u){
     if(!u) return null;
     if(u.kind === 'summon'){
@@ -6581,7 +6966,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!src || !src.obj) return out;
     var o = src.obj, d = null;
     try{ d = (typeof derived === 'function') ? derived(o) : null; }catch(e){}
-    var st = statsOf(o);
+    var st = statsOfU(u);
     out.ok = true;
     out.kind = src.kind;
     out.spd = d ? Math.max(0, Number(d.move) || 0) : 0;      /* 米 / 回合 */
@@ -6609,10 +6994,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function castSpell(u, sp, cell){
     var cost = 0; (sp.costs || []).forEach(function(x){ if(/魔力|MP/i.test(x.k || '')) cost += Number(x.v) || 0; });
     var castAp = sp.chant ? (Number(sp.chantVal) || 0) : 0;
+    var hpCost = 0; (sp.costs || []).forEach(function(x){ if(/生命|HP|血量|气血/i.test(x.k || '')) hpCost += Number(x.v) || 0; });
+    if(hpCost > 0 && hpCost >= u.hp){ toast('生命不足：需要 ' + hpCost + ' HP，当前 ' + u.hp + '（施法不能把自己耗到 0）'); return false; }
     if(castAp > u.ap){ toast('AP 不足：吟唱需要 ' + castAp + ' AP，当前 ' + u.ap); return false; }
     if(cost > u.mp){ toast('魔力不足：需要 ' + cost + '，当前 ' + u.mp); return false; }
     if(cost > 0) u.mp = Math.max(0, u.mp - cost);
+    if(cost > 0) fireEff(u, 'costMP');
+    if(hpCost > 0){ u.hp = Math.max(1, u.hp - hpCost); fireEff(u, 'costHP'); }
     if(castAp > 0) u.ap = Math.max(0, u.ap - castAp);
+    fireEff(u, 'costAP');
+    fireEff(u, 'act');
     var v = Number(sp.coolVal) || 0;
     var turns = !v ? 0 : (/回合|轮/.test(sp.coolUnit || '') ? v : Math.ceil(v / 6));
     if(turns > 0) u.cds[sp.id] = turns;
@@ -6627,9 +7018,27 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
                       : (o.px === cell.x && o.py === cell.y);
       });
       extra += hit.length ? ('，影响 ' + hit.map(function(o){ return o.name; }).join('、')) : '，格内无人（空放）';
+      hit = hit.filter(function(o){ return (Number(o.hp) || 0) > 0; });
+      /* 战斗效果：造成伤害 / 施加效果 */
+      var fx = Array.isArray(sp.fx) ? sp.fx : [];
+      fx.forEach(function(f){
+        if(f.k === 'dmg'){
+          hit.forEach(function(o){
+            var r = rollDiceExprTotal(f.v, statsOfU(u).F);
+            var dmg = Math.max(0, Math.round(r.total));
+            o.hp = Math.max(0, o.hp - dmg);
+            extra += '；对 ' + o.name + (o.name === u.name ? '（自身）' : '') + ' 造成 ' + dmg + ' 伤害（' + (f.v || '0') + ' → ' + r.detail + '），剩余 HP ' + o.hp;
+          });
+        } else if(f.k === 'eff'){
+          var eff = effDef(f.eid);
+          if(!eff){ extra += '；效果已不存在'; return; }
+          hit.forEach(function(o){ attachEff(o, eff, f.turns); });
+          extra += '；施加「' + (eff.name || '效果') + '」给 ' + (hit.length ? hit.map(function(o){ return o.name; }).join('、') : '无人');
+        }
+      });
     }
     log(u.name + ' 使用魔法「' + (sp.name || '未命名') + '」' + (cost ? '，魔力 −' + cost : '') +
-      (castAp ? '，吟唱 −' + castAp + ' AP' : '') + (turns ? '，CD ' + turns + ' 回合' : '') + extra);
+      (hpCost ? '，生命 −' + hpCost : '') + (castAp ? '，吟唱 −' + castAp + ' AP' : '') + (turns ? '，CD ' + turns + ' 回合' : '') + extra);
     return true;
   }
   function fightBusy(){
@@ -6685,7 +7094,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       owner:(function(){ try{ return localStorage.getItem('wt_session') || ''; }catch(e){ return ''; } })(),
       hp:s.hpMax, hpMax:s.hpMax, mp:s.mpMax, mpMax:s.mpMax,
       ap:C.started ? 0 : s.apMax, apMax:s.apMax,
-      init:Math.round(s.b), mid:!!C.started, joined:C.units.length, cds:{}, st:[], px:p.px, py:p.py,
+      init:Math.round(s.b), mid:!!C.started, joined:C.units.length, cds:{}, st:[], effs:[], mods:{}, px:p.px, py:p.py,
       block:Math.round(s.def || s.z * 3)};
     C.units.push(u);
     log((C.started ? '中途加入：' : '加入战斗：') + u.name + (C.started ? '（当回合 AP 为 0）' : ''));
@@ -6718,10 +7127,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   function nextTurn(){
     var o = alive(); if(!o.length){ toast('没有可行动的单位了'); return; }
+    var prev = C.activeId ? unitById(C.activeId) : null;
+    if(prev){ fireEff(prev, 'turnEnd'); tickEff(prev); }
     var i = -1;
     for(var k = 0; k < o.length; k++) if(o[k].id === C.activeId) i = k;
     i++;
     if(i >= o.length){
+      C.units.forEach(function(x){ fireEff(x, 'roundEnd'); });
       i = 0; C.round++;
       C.units.forEach(function(u){
         u.ap = u.apMax;
@@ -6730,6 +7142,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           if(n > 0) u.cds[k] = n; else delete u.cds[k];
         });
       });
+      C.units.forEach(function(x){ fireEff(x, 'roundStart'); });
       log('第 ' + C.round + ' 回合开始，全体 AP 重置，CD −1');
     }
     C.activeId = o[i].id;
@@ -6737,6 +7150,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!C.started) C.started = true;
     selId = u.id;
     log('轮到 ' + u.name + ' 行动');
+    fireEff(u, 'turnStart');
     commit();
   }
   function resetBattle(){
@@ -6749,7 +7163,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function rollAttack(att, def, mode, counter, weapon, extra){
     var a = srcOf(att), d = srcOf(def);
     if(!a || !d) return;
-    var A = statsOf(a.obj), B = statsOf(d.obj);
+    var A = statsOfU(att), B = statsOfU(def);
     var atk, atkTxt;
     var ja = battleAttrs(att).judge, jd = battleAttrs(def).judge;
     if(mode === 'ranged'){ atk = A.x + D(A.x) + D(A.x) + ja; atkTxt = '协调对抗 ' + A.x + '+2D' + A.x + (ja ? '+' + ja + '判定' : '') + ' = ' + atk; }
@@ -6848,8 +7262,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       : '点空格移动：AP 按角色移速折算（移速越快越省 AP），落脚处不能有单位；直线被挡时要看跳跃距离够不够。') + '</div></div>';
     return h;
   }
-  function statTable(src){
-    var s = statsOf(src);
+  function statTable(src, u){
+    var s = u ? statsOfU(u) : statsOf(src);
     var PN = [['zhuo','壮硕'],['bao','爆发'],['xie','协调'],['fan','反应'],['jing','精神'],['xing','幸运']];
     var h = '<table class="fb-tb"><thead><tr><th>一级属性</th><th>基础</th><th>最终</th></tr></thead><tbody>';
     PN.forEach(function(p){
@@ -6934,6 +7348,23 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     h += '</div>';
     return h;
   }
+  function effsHtml(u){
+    var list = Array.isArray(u.effs) ? u.effs : [];
+    var mods = u.mods || {};
+    var mk = Object.keys(mods).filter(function(k){ return Number(mods[k]); });
+    var editable = canControl(u) || isAdmin();
+    if(!list.length && !mk.length && !editable) return '';
+    var h = '<div class="fb-ct">效果</div><div class="fb-chips">';
+    if(!list.length && !mk.length) h += '<span class="fb-empty">无</span>';
+    list.forEach(function(e, i){
+      h += '<span class="fb-chip">' + esc(e.name || '效果') + ' <b style="color:#e0b34d">' + e.turns + '</b>' +
+        (editable ? '<i data-delleff="' + i + '" title="移除这个效果（属性修正同时撤销）">×</i>' : '') + '</span>';
+    });
+    mk.forEach(function(k){ h += '<span class="fb-chip">' + effAttrName(k) + ' ' + (Number(mods[k])>0?'+':'') + mods[k] + '</span>'; });
+    h += '</div>';
+    if(editable) h += '<button id="fbAddEff" class="fb-mini">＋ 效果</button>';
+    return h;
+  }
   function statusHtml(u){
     var editable = canControl(u);
     var h = '<div class="fb-ct">当前状态</div><div class="fb-chips">';
@@ -6978,6 +7409,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       h += '<div class="fb-meta">HP ' + u.hp + ' / ' + u.hpMax + ' · AP ' + u.ap + ' / ' + u.apMax + '</div>';
       h += '<div class="fb-rule">敌方单位的详细属性不可见。</div>';
     }
+    h += effsHtml(u);
     if(canControl(u) || isAdmin()){
       if(isAdmin()){
         h += '<div class="fb-edit"><label>当前HP<input type="number" data-eu="hp" value="' + u.hp + '"></label>' +
@@ -7090,8 +7522,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             return;
           }
           u.ap -= need;
+          fireEff(u, 'costAP');
         }
         u.px = x; u.py = y;
+        fireEff(u, 'move');
         log(u.name + (crossed ? ' 跃过 ' + crossed.name + ' 移动到 ' : ' 移动到 ') + '(' + x + ',' + y + ')' +
           (C.started ? '，' + dist + ' 格 / ' + metersText(meters) + '，AP −' + Math.max(1, Math.ceil(meters / (ba.perAp > 0 ? ba.perAp : C.cellMeters))) : ''));
         commit();
@@ -7212,6 +7646,30 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         u.st.splice(Number(i.dataset.delst), 1); commit();
       };
     });
+    pane.querySelectorAll('[data-delleff]').forEach(function(i){
+      i.onclick = function(e){
+        e.stopPropagation();
+        var u = unitById(selId) || myUnit(); if(!u) return;
+        var k = Number(i.dataset.delleff), inst = (u.effs || [])[k]; if(!inst) return;
+        var d = inst.deltas || {};
+        Object.keys(d).forEach(function(a){ u.mods[a] = (Number(u.mods[a]) || 0) - d[a]; if(!u.mods[a]) delete u.mods[a]; });
+        u.effs.splice(k, 1);
+        log(u.name + ' 移除效果「' + (inst.name || '效果') + '」');
+        commit();
+      };
+    });
+    var aef = q('#fbAddEff');
+    if(aef) aef.onclick = function(){
+      var u = unitById(selId) || myUnit(); if(!u) return;
+      var items = (S.effLib || []).map(function(e){ return {id:e.id, name:e.name || '未命名', meta:effSummary(e)}; });
+      openPicker({title:'给 ' + u.name + ' 添加效果', items:items, emptyText:'效果库里还没有条目（图鉴 → 效果）',
+        onPick:function(eid){
+          var eff = effDef(eid); if(!eff) return;
+          var t = Number(prompt('持续几回合？（回合结束 −1，归零自动撤销）', '2'));
+          attachEff(u, eff, t || 2);
+          commit();
+        }});
+    };
     pane.querySelectorAll('[data-use-spell]').forEach(function(b){
       b.onclick = function(){
         var u = actingUnit(); if(!u) return;

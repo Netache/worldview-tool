@@ -1311,9 +1311,8 @@ function sortPaneHtml(kind){
   const keys = SORT_FIELDS[kind] || ['名称'];
   return '<span class="lbl">类型</span>'+
     '<div class="chips sortchips" id="sortKeyChips">'+keys.map(k=>'<span class="chip'+(cfg.k===k?' on':'')+'" data-sortkey="'+esc(k)+'">'+esc(k)+'</span>').join('')+'</div>'+
-    '<span class="lbl">方式</span>'+
     '<span class="sortdir" id="sortDirChips">'+
-      '<b data-sortdir="1" class="'+(cfg.dir!==-1?'on':'')+'">从低到高</b><i>|</i><b data-sortdir="-1" class="'+(cfg.dir===-1?'on':'')+'">从高到低</b>'+
+      '<i>|</i><b data-sortdir="1" class="'+(cfg.dir!==-1?'on':'')+'">从低到高</b><b data-sortdir="-1" class="'+(cfg.dir===-1?'on':'')+'">从高到低</b>'+
     '</span>';
 }
 function bindSortPane(kind, box){

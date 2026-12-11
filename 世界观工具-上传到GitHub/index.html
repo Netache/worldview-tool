@@ -711,6 +711,22 @@ const SPELL_CATS = ['炼金','死灵','召唤','塑能','变形','灵能','战�
 const SPELL_PRINS = ['投射','技艺','奇术','扭曲','先天'];
 const SPELL_CAT_RENAME = {'精神':'灵能'};
 const SPELL_CAT_REMOVED = ['魔药','预言'];
+function migrateSpellTime(list){
+  if(!Array.isArray(list)) return;
+  list.forEach(it=>{
+    if(!it) return;
+    if(CHANT_UNITS.indexOf(it.chantUnit) < 0){
+      const v = Number(it.chantVal)||0;
+      it.chantVal = v > 0 ? Math.ceil(v * (SEC_OF[it.chantUnit] || 1) / 6) : 0;
+      it.chantUnit = 'AP';
+    }
+    if(COOL_UNITS.indexOf(it.coolUnit) < 0){
+      const v = Number(it.coolVal)||0;
+      it.coolVal = v > 0 ? Math.ceil(v * (SEC_OF[it.coolUnit] || 1) / 6) : 0;
+      it.coolUnit = '回合';
+    }
+  });
+}
 function migrateSpellCats(list){
   if(!Array.isArray(list)) return;
   list.forEach(it=>{
@@ -733,6 +749,9 @@ const SIZES = [
   {v:4,label:'4 · 5~10m'},{v:5,label:'5 · 10~50m'},{v:6,label:'6 · 50~100m'},{v:7,label:'7 · 100~500m'},{v:8,label:'8 · 500m+'}
 ];
 const UNITS = ['秒','分','时','日','月','年'];
+const CHANT_UNITS = ['AP'];
+const COOL_UNITS = ['回合'];
+const SEC_OF = {'秒':1,'分':60,'时':3600,'日':86400,'月':2592000,'年':31104000};
 const DEFAULT_EFFECTS = ['无'];
 /* 这两个名字表必须在 load() 之前就位：normalizeChar 在解析阶段就会用到它们
    （放在后面会命中 TDZ，导致整份角色表加载失败被清空——2026-12-08 定位） */
@@ -920,6 +939,7 @@ window.__perm = { role:'admin', admin:function(){ return window.__perm.role === 
 
 let S = load();
 migrateSpellCats(S.spells);   // 旧档：精神→灵能，魔药/预言两类已下线
+migrateSpellTime(S.spells);   // 旧档：吟唱时间→AP，冷却时间→回合
 let tab = 'char';
 let sub = {spells:'全部', specs:'全部'};
 let filters = {ring:'全部', prof:'全部', rar:'全部', rank:'全部', learn:'全部'};
@@ -2805,7 +2825,7 @@ function addItem(kind){
   if(kind==='spells'){
     const cu = sub.spells==='全部' ? (S.purposes[0]||'杀伤') : sub.spells;
     it = {id:uid(), name:'新魔法', uses:[cu], cats:[], prins:[], ring:0, prof:0,
-      chant:false, chantVal:0, chantUnit:'秒', coolSame:true, coolVal:0, coolUnit:'秒',
+      chant:false, chantVal:0, chantUnit:'AP', coolSame:true, coolVal:0, coolUnit:'回合',
       costs:[{k:'魔力', v:''}], effect:'', look:'', desc:'', pre:[]};
   } else if(kind==='races'){
     it = {id:uid(), name:'新种族', tier:'青铜种', trait:'', pop:'', dists:[]};
@@ -2854,6 +2874,8 @@ function renderDetailSpells(i){
   }
   const uses = it.uses||[], cats = it.cats||[], prins = it.prins||[];
   const unitOpts = v => UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'+u+'</option>').join('');
+const chantUnitOpts = v => CHANT_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'+u+'</option>').join('');
+const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'+u+'</option>').join('');
 
   box.innerHTML = [
     '<div class="card"><h3>魔法</h3>',
@@ -2876,8 +2898,8 @@ function renderDetailSpells(i){
     '</div>',
     '<div class="card"><h3>吟唱 / 冷却</h3>',
       '<div class="grid">',
-        fld('吟唱时间','<div class="rowline"><input type="number" id="chantVal" style="width:110px" min="0"><select id="chantUnit" style="width:80px">'+unitOpts(it.chantUnit)+'</select></div>'),
-        fld('冷却时间','<div class="rowline"><input type="number" id="coolVal" style="width:110px" min="0"><select id="coolUnit" style="width:80px">'+unitOpts(it.coolUnit)+'</select></div>'),
+        fld('吟唱时间（AP）','<div class="rowline"><input type="number" id="chantVal" style="width:110px" min="0"><select id="chantUnit" style="width:80px">'+chantUnitOpts(it.chantUnit)+'</select></div>'),
+        fld('冷却时间（回合）','<div class="rowline"><input type="number" id="coolVal" style="width:110px" min="0"><select id="coolUnit" style="width:80px">'+coolUnitOpts(it.coolUnit)+'</select></div>'),
       '</div>',
     '</div>',
     '<div class="card"><h3>施法消耗</h3><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button></div>',
@@ -6098,7 +6120,17 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var i = -1;
     for(var k = 0; k < o.length; k++) if(o[k].id === C.activeId) i = k;
     i++;
-    if(i >= o.length){ i = 0; C.round++; C.units.forEach(function(u){ u.ap = u.apMax; }); log('第 ' + C.round + ' 回合开始，全体 AP 重置'); }
+    if(i >= o.length){
+      i = 0; C.round++;
+      C.units.forEach(function(u){
+        u.ap = u.apMax;
+        if(u.cds) Object.keys(u.cds).forEach(function(k){
+          var n = (Number(u.cds[k]) || 0) - 1;
+          if(n > 0) u.cds[k] = n; else delete u.cds[k];
+        });
+      });
+      log('第 ' + C.round + ' 回合开始，全体 AP 重置，CD −1');
+    }
     C.activeId = o[i].id;
     var u = o[i];
     if(!C.started) C.started = true;
@@ -6248,10 +6280,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var cd = Number(u.cds[s.id]) || 0;
       var cost = 0; (s.costs || []).forEach(function(x){ if(/魔力|MP/i.test(x.k || '')) cost += Number(x.v) || 0; });
       var enough = (cost <= 0) || (u.mp >= cost);
-      var ok = cd <= 0 && enough;
+      var castAp = s.chant ? (Number(s.chantVal) || 0) : 0;
+      var apOk = u.ap >= castAp;
+      var ok = cd <= 0 && enough && apOk;
       h += '<div class="fb-ab' + (ok ? '' : ' no') + '">' +
         '<span class="fb-abn">' + esc(s.name || '未命名') + '<em>' + (Number(s.ring) || 0) + '环 · ' + esc((s.cats || []).join('/') || '无系') + '</em></span>' +
-        '<span class="fb-abm">' + (cost ? '魔力 ' + cost : '无消耗') + ' · 吟唱 ' + (s.chant ? esc(String(s.chantVal || 0) + (s.chantUnit || '')) : '无') + ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪') + '</span>' +
+        '<span class="fb-abm">' + (cost ? '魔力 ' + cost : '无消耗') + ' · 吟唱 ' + (castAp > 0 ? castAp + ' AP' : '瞬发') + ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪') + '</span>' +
         (editable ? '<button data-use-spell="' + s.id + '"' + (ok ? '' : ' disabled') + '>使用</button>' : '') +
         '</div>';
     });
@@ -6487,11 +6521,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         var sp = null; (S.spells || []).forEach(function(s){ if(s.id === b.dataset.useSpell) sp = s; });
         if(!sp) return;
         var cost = 0; (sp.costs || []).forEach(function(x){ if(/魔力|MP/i.test(x.k || '')) cost += Number(x.v) || 0; });
+        var castAp = sp.chant ? (Number(sp.chantVal) || 0) : 0;
+        if(castAp > u.ap){ toast('AP 不足：吟唱需要 ' + castAp + ' AP，当前 ' + u.ap); return; }
         if(cost > 0) u.mp = Math.max(0, u.mp - cost);
+        if(castAp > 0) u.ap = Math.max(0, u.ap - castAp);
         var v = Number(sp.coolVal) || 0;
         var turns = !v ? 0 : (/回合|轮/.test(sp.coolUnit || '') ? v : Math.ceil(v / 6));
         if(turns > 0) u.cds[sp.id] = turns;
-        log(u.name + ' 使用魔法「' + (sp.name || '未命名') + '」' + (cost ? '，魔力 −' + cost : '') + (turns ? '，CD ' + turns + ' 回合' : ''));
+        log(u.name + ' 使用魔法「' + (sp.name || '未命名') + '」' + (cost ? '，魔力 −' + cost : '') + (castAp ? '，吟唱 −' + castAp + ' AP' : '') + (turns ? '，CD ' + turns + ' 回合' : ''));
         commit();
       };
     });

@@ -1459,30 +1459,6 @@ window.__charSetPoints = function(v){
   c.talentPoints = Number(v) || 0;
   save();
 };
-function talentList(){
-  try{
-    if(window.__ttNodes){
-      const list = window.__ttNodes();
-      const byId = {}; list.forEach(n=>byId[n.id]=n);
-      const hidden = id => {
-        const seen = new Set();
-        const walk = (x)=>{
-          const n = byId[x]; if(!n) return false;
-          for(const pid of (n.parents||[])){
-            if(seen.has(pid)) continue; seen.add(pid);
-            const p = byId[pid]; if(!p) continue;
-            if(p.collapsed) return true;
-            if(walk(pid)) return true;
-          }
-          return false;
-        };
-        return walk(id);
-      };
-      return list.filter(n=>!hidden(n.id));
-    }
-  }catch(e){}
-  try{ const o = JSON.parse(localStorage.getItem('talenttree') || '{}'); return (o.nodes||[]).map(n=>({id:n.id, name:n.name})); }catch(e){ return []; }
-}
 function talentNodes(){
   try{
     if(window.__ttNodes){
@@ -6231,36 +6207,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     draw();
   }
   /* ---------- 跨设备数据快照（分享链接 / data.json） ---------- */
-  function b64urlFromBytes(bytes){
-    var s = ''; for(var i=0;i<bytes.length;i++) s += String.fromCharCode(bytes[i]);
-    return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-  }
   function bytesFromB64url(str){
     var s = String(str).replace(/-/g,'+').replace(/_/g,'/');
     while(s.length % 4) s += '=';
     var bin = atob(s), out = new Uint8Array(bin.length);
     for(var i=0;i<bin.length;i++) out[i] = bin.charCodeAt(i);
     return out;
-  }
-  function fullSnap(){
-    var o = {v:1, t:Date.now(), char:null, map:null, talent:null};
-    try{ o.char = JSON.parse(localStorage.getItem('chartool') || 'null'); }catch(e){}
-    if(o.char && typeof o.char === 'object'){ delete o.char.lastTab; delete o.char.currentId; }
-    try{ if(window.__mapIO) o.map = window.__mapIO.data(); }catch(e){}
-    try{ if(window.__talentIO) o.talent = window.__talentIO.data(); }catch(e){}
-    return o;
-  }
-  async function packSnap(){
-    var bytes = new TextEncoder().encode(JSON.stringify({snap: fullSnap()}));
-    if(typeof CompressionStream === 'function'){
-      try{
-        var cs = new CompressionStream('gzip'), w = cs.writable.getWriter();
-        w.write(bytes); w.close();
-        var buf = await new Response(cs.readable).arrayBuffer();
-        return 'g' + b64urlFromBytes(new Uint8Array(buf));
-      }catch(e){}
-    }
-    return 'r' + b64urlFromBytes(bytes);
   }
   async function unpackSnap(code){
     var mode = String(code).charAt(0);
@@ -6382,7 +6334,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       return (Number(it._ts) || 0) > dead;   // 删除之后又被改过，说明是有意重建
     });
   }
-  function hasLocalData(){ try{ return !!localStorage.getItem('chartool'); }catch(e){ return false; } }
   async function pullHashLink(){
     var hash = location.hash || '';
     if(hash.indexOf('#d=') !== 0) return false;
@@ -6493,7 +6444,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }
     return false;
   }
-  function pullCloud(force){ return cloudPull(); }
   function utf8FromB64(b64){
     var bin = atob(String(b64 || '').replace(/\s+/g, ''));
     var bytes = new Uint8Array(bin.length);
@@ -6524,7 +6474,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     o.on = true;                  /* 必须自动连接 */
     return o;
   }
-  function saveSync(o){ try{ localStorage.setItem(SYNC_KEY, JSON.stringify(o)); }catch(e){} }
   function roomKey(cfg){
     return 'wv/' + String(cfg.room || 'default').replace(/[^0-9A-Za-z_-]/g, '-') + '/';
   }
@@ -6876,33 +6825,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(box) box.innerHTML = window.__onlineHtml();
   };
 
-  function sharePanel(){
-    var old = document.getElementById('shmask'); if(old) old.remove();
-    var cfg = syncCfg();
-    var m = document.createElement('div'); m.id = 'shmask';
-    m.innerHTML = '<div id="shbox"><div class="rowline"><h3 style="flex:1">多人房间</h3><button id="shClose">关闭</button></div>' +
-      '<div class="shhint">所有人连到同一个房间号，谁改了数据会立刻推给房间里的其他人，打开页面也会立刻拿到当前数据。房间号相同就能互相看到，换个房间号就互不影响。</div>' +
-      '<div class="shhint" id="syncDot">未连接</div>' +
-      '<div class="rowline"><label style="flex:0 0 auto">房间号</label><input id="syRoom" style="flex:1" value="' + cfg.room + '"></div>' +
-      '<div class="rowline"><label style="flex:0 0 auto">昵称</label><input id="syName" style="flex:1" value="' + myName() + '"></div>' +
-      '<div class="rowline"><label style="flex:0 0 auto"><input type="checkbox" id="syOn"' + (cfg.on ? ' checked' : '') + ' style="width:auto;margin-right:6px">自动连接</label></div>' +
-      '<div class="rowline"><button id="sySave">保存并连接</button><button id="syPush">立即同步一次</button></div>' +
-      '<div class="shhint" id="syOnline">在线：0</div>' +
-      '<div class="shhint" id="syncMsg"></div></div>';
-    document.body.appendChild(m);
-    m.onclick = function(e){ if(e.target === m) m.remove(); };
-    el('shClose').onclick = function(){ m.remove(); };
-    el('sySave').onclick = function(){
-      var o = syncCfg();
-      o.room = (el('syRoom').value || '').trim() || 'default';
-      o.name = (el('syName').value || '').trim() || myName();
-      o.on = !!el('syOn').checked;
-      saveSync(o);
-      mqStart();
-    };
-    el('syPush').onclick = function(){ mqPush(true); };
-    mqStatus(syncState.msg, syncState.ok);
-  }
 
   migrateAdmin();
   var ses = null;
@@ -7240,7 +7162,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         init:Number(u.init) || 0, mid:!!u.mid, joined:Number(u.joined) || 0,
         cds:(u.cds && typeof u.cds === 'object') ? u.cds : {},
         st:Array.isArray(u.st) ? u.st.filter(function(s){ return s && s.name; }) : [],
-        px:Number(u.px) || 0, py:Number(u.py) || 0, block:Number(u.block) || 0, shield:Number(u.shield) || 0,
+        px:Number(u.px) || 0, py:Number(u.py) || 0, block:Number(u.block) || 0, shield:Number(u.shield) || 0, specShield:Number(u.specShield) || 0,
         mv:Number(u.mv) || 0, mvAp:Number(u.mvAp) || 0,
         effs:Array.isArray(u.effs) ? u.effs.filter(function(x){ return x && x.eid; }).map(function(x){
           return {eid:x.eid, name:String(x.name || '状态'), turns:Math.max(0, Number(x.turns) || 0),
@@ -7436,6 +7358,21 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     });
     Object.keys(deltas).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) + deltas[k]; });
     u.specMods = deltas;
+    /* 常驻里的「给予护盾」：按增量发一次，消耗后不会被重算或重载补回来 */
+    var shSum = 0;
+    list.forEach(function(it){
+      (it.blocks || []).forEach(function(b){
+        if(b.at !== 'always') return;
+        (b.ops || []).forEach(function(o){ if(o.k === 'shield') shSum += Number(o.v) || 0; });
+      });
+    });
+    shSum = Math.round(shSum);
+    var prevSh = Math.round(Number(u.specShield) || 0);
+    if(shSum !== prevSh){
+      u.shield = Math.max(0, Math.round((Number(u.shield) || 0) + shSum - prevSh));
+      u.specShield = shSum;
+      if(!quiet && shSum > prevSh) log(u.name + ' 的战斗专长常驻护盾 +' + (shSum - prevSh) + '（当前 ' + u.shield + '）');
+    }
     if(!quiet && names.length) log(u.name + ' 的战斗专长常驻生效：' + names.join('、'));
   }
   function fireSpecPassive(u, at){
@@ -7605,6 +7542,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(inst.turns > 0){ keep.push(inst); return; }
       var d = inst.deltas || {};
       Object.keys(d).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) - d[k]; if(!u.mods[k]) delete u.mods[k]; });
+      clampBlock(u);
       log(u.name + ' 的状态「' + (inst.name || '状态') + '」结束');
     });
     u.effs = keep;
@@ -7628,7 +7566,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     for(var i = 0; i < C.units.length; i++) if(C.units[i].charId === c.id && C.units[i].kind === 'char') return C.units[i];
     return null;
   }
-  function campOf(id){ for(var i = 0; i < C.units.length; i++) if(C.units[i].id === id) return C.units[i].camp; return ''; }
   function campName(id){ for(var i = 0; i < C.camps.length; i++) if(C.camps[i].id === id) return C.camps[i].name; return '？'; }
   function campColor(id){ for(var i = 0; i < C.camps.length; i++) if(C.camps[i].id === id) return C.camps[i].color; return '#888'; }
   function sameSide(u){
@@ -7681,6 +7618,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function shieldCap(o){
     var st = statsOfU(o);
     return Math.max(0, Math.round(Number(st.blk) || 0));
+  }
+  function clampBlock(u){
+    if(!u) return;
+    var cap = shieldCap(u);
+    if((Number(u.block) || 0) > cap) u.block = Math.max(0, cap);
   }
   function applyStrike(o, raw){
     var st = statsOfU(o);
@@ -7765,11 +7707,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var k = key;
     if(!HIT_ATTRS.some(function(a){ return a[0] === k; })) k = 'xie';
     return {k:k, v:Math.max(0, Number(F[k]) || 0)};
-  }
-  function attrLabel(k){
-    var hit = '';
-    HIT_ATTRS.forEach(function(a){ if(a[0] === k) hit = a[1]; });
-    return hit || k;
   }
   /* 单侧对抗出值：按该属性在规则书里的对抗公式掷骰 */
   function attrContest(u, key){
@@ -8679,6 +8616,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         var d = inst.deltas || {};
         Object.keys(d).forEach(function(a){ u.mods[a] = (Number(u.mods[a]) || 0) - d[a]; if(!u.mods[a]) delete u.mods[a]; });
         u.effs.splice(k, 1);
+        clampBlock(u);
         log(u.name + ' 移除状态「' + (inst.name || '状态') + '」');
         commit();
       };

@@ -7352,9 +7352,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       }
     }
     h += '</div>';
-    h += '<div class="fb-rule">' + (aimSp
-      ? '施法中：点高亮格子作为落点（射程 ' + rangeText(aimSp) + '、范围 ' + areaText(aimSp) + '），点「取消施法」退出。'
-      : '点空格移动：按直线距离计费，1 AP 换移速那么多距离，同一回合内连续走会累计扣 AP；落脚处不能有单位，直线被挡要看跳跃距离。') + '</div></div>';
+    if(aimSp) h += '<div class="fb-rule">施法中：点高亮格子作为落点（射程 ' + rangeText(aimSp) + '、范围 ' + areaText(aimSp) + '），点「取消施法」退出。</div>';
+    h += '</div>';
     return h;
   }
   function statTable(src, u){

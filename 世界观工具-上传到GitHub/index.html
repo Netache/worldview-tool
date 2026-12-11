@@ -3588,7 +3588,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
         fld('目标属性','<select id="hitB">'+attrOpts()+'<option value="min">目标最低属性</option></select>')+
         fld('主动方','<select id="hitSide"><option value="src">释放者判定（目标为被动方）</option><option value="tgt">受击者判定（释放者为被动方）</option></select>')+
       '</div>'+
-      '<div class="hint">双方各掷 d属性 + 属性/2，数值高者获胜；出值相同时被动方胜——释放者主动时目标赢，受击者主动时释放者赢。</div>';
+      '<div class="hint">对抗公式按《宏观界域规则书》6.9：壮硕＝壮硕+1D壮硕+1D爆发；反应＝反应+1D反应+1D爆发；协调＝协调+2D协调；精神＝精神+2D精神；幸运＝4D幸运；爆发无独立对抗，用 d爆发+爆发/2 兜底。「最高属性」取六项最大者后套用其所属公式。出值相同时被动方胜——释放者主动时目标赢，受击者主动时释放者赢。</div>';
       const sa = hx.querySelector('#hitA'), sb = hx.querySelector('#hitB'), ss = hx.querySelector('#hitSide');
       if(sa){ sa.value = it.hitA || 'xie'; sa.onchange = ()=>{ it.hitA = sa.value; save(); renderList('spells'); }; }
       if(sb){ sb.value = it.hitB || 'fan'; sb.onchange = ()=>{ it.hitB = sb.value; save(); renderList('spells'); }; }
@@ -7616,7 +7616,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!canMeleeHit(u)) return 'ranged';
     return hitEV(u, 'melee') >= hitEV(u, 'ranged') ? 'melee' : 'ranged';
   }
-  /* 属性对抗：d属性 + 属性/2；可用「最高属性 / 最低属性」自动取 */
+  /* 属性对抗：按《宏观界域规则书》6.9「判定/对抗规则」取值——
+     壮硕＝壮硕+1D壮硕+1D爆发｜反应＝反应+1D反应+1D爆发｜协调＝协调+2D协调
+     精神＝精神+2D精神｜幸运＝4D幸运（无固定值基数）
+     爆发没有独立的对抗公式，只在副属性位出现，沿用 d爆发+爆发/2 兜底 */
   function attrPick(u, key){
     var F = (u && statsOfU(u).F) || {};
     if(key === 'max' || key === 'min'){
@@ -7636,16 +7639,49 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     HIT_ATTRS.forEach(function(a){ if(a[0] === k) hit = a[1]; });
     return hit || k;
   }
+  /* 单侧对抗出值：按该属性在规则书里的对抗公式掷骰 */
+  function attrContest(u, key){
+    var A = attrPick(u, key);
+    var F = (u && statsOfU(u).F) || {};
+    var v = A.v, b = Math.max(0, Number(F.bao) || 0), k = A.k;
+    var dr = function(n){ return dside(n); };
+    var total = 0, f = '';
+    if(k === 'zhuo'){
+      var z1 = dr(v), z2 = dr(b);
+      total = v + z1 + z2;
+      f = '壮硕 ' + v + ' + 1D壮硕(' + z1 + ') + 1D爆发(' + z2 + ')';
+    } else if(k === 'fan'){
+      var f1 = dr(v), f2 = dr(b);
+      total = v + f1 + f2;
+      f = '反应 ' + v + ' + 1D反应(' + f1 + ') + 1D爆发(' + f2 + ')';
+    } else if(k === 'xie'){
+      var x1 = dr(v), x2 = dr(v);
+      total = v + x1 + x2;
+      f = '协调 ' + v + ' + 2D协调(' + x1 + '+' + x2 + ')';
+    } else if(k === 'jing'){
+      var j1 = dr(v), j2 = dr(v);
+      total = v + j1 + j2;
+      f = '精神 ' + v + ' + 2D精神(' + j1 + '+' + j2 + ')';
+    } else if(k === 'xing'){
+      var k1 = dr(v), k2 = dr(v), k3 = dr(v), k4 = dr(v);
+      total = k1 + k2 + k3 + k4;
+      f = '4D幸运(' + k1 + '+' + k2 + '+' + k3 + '+' + k4 + ')';
+    } else {
+      var b1 = dr(v);
+      total = v + b1 + v / 2;
+      f = '爆发 ' + v + ' + d爆发(' + b1 + ') + 爆发/2(' + r1(v / 2) + ')';
+    }
+    var tag = key === 'max' ? '（最高）' : (key === 'min' ? '（最低）' : '');
+    return {k:k, v:v, total:r1(total), f:f, tag:tag};
+  }
   function contestCheck(att, def, sp){
-    var A = attrPick(att, sp.hitA || 'xie'), B = attrPick(def, sp.hitB || 'fan');
-    var ar = dside(A.v), br = dside(B.v);
-    var av = r1(ar + A.v / 2), bv = r1(br + B.v / 2);
+    var A = attrContest(att, sp.hitA || 'xie'), B = attrContest(def, sp.hitB || 'fan');
     var casterActive = (sp.hitSide !== 'tgt');
-    var ok = casterActive ? (av > bv + 1e-9) : (av >= bv - 1e-9);
-    return {ok:ok, a:av, b:bv,
-      txt:'属性对抗 ' + attrLabel(A.k) + ' ' + av + '（d' + A.v + ' 掷 ' + ar + ' + ' + r1(A.v / 2) + '）vs ' +
-        attrLabel(B.k) + ' ' + bv + '（d' + B.v + ' 掷 ' + br + ' + ' + r1(B.v / 2) + '）' +
-        (Math.abs(av - bv) < 1e-9 ? ' · 同值，被动方胜' : '')};
+    var ok = casterActive ? (A.total > B.total + 1e-9) : (A.total >= B.total - 1e-9);
+    var tie = Math.abs(A.total - B.total) < 1e-9;
+    return {ok:ok, a:A.total, b:B.total,
+      txt:'属性对抗 ' + A.f + A.tag + ' = ' + A.total +
+        ' vs ' + B.f + B.tag + ' = ' + B.total + (tie ? ' · 同值，被动方胜' : '')};
   }
   function spellRange(sp){
     if(!sp) return null;

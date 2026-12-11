@@ -1447,6 +1447,7 @@ function renderRoster(){
         '<div class="rmeta">地点：'+esc(locLabel(c))+'</div>'+
         '<div class="rmeta">势力：'+esc(facNames(c)||'无')+'</div>'+
         '<div class="racts"><button data-open="'+c.id+'">进入</button>'+
+        '<button data-copy="'+c.id+'">复制</button>'+
         '<button data-del="'+c.id+'" class="dbtn">删除</button></div></div>';
     }
     html += '</div>';
@@ -1463,6 +1464,7 @@ function renderRoster(){
   const cd = box.querySelector('#chSortDir');
   if(cd) cd.onchange = ()=>{ LIST_SORT.char = {k:LIST_SORT.char.k, dir:Number(cd.value)||1}; saveUI(); renderRoster(); };
   box.querySelectorAll('[data-open]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); enterChar(b.dataset.open); });
+  box.querySelectorAll('[data-copy]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); copyChar(b.dataset.copy); });
   box.querySelectorAll('[data-del]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); delChar(b.dataset.del); });
   box.querySelectorAll('.rcard').forEach(el=>el.onclick=()=>enterChar(el.dataset.id));
 }
@@ -1473,6 +1475,25 @@ function enterChar(id){
     return;
   }
   S.currentId=id; bagSel = -1; save(); setTab('char');
+}
+function copyChar(id){
+  const src = S.chars.find(c=>c && c.id === id);
+  if(!src){ if(window.__ui) window.__ui.toast('角色不存在'); return; }
+  let o;
+  try{ o = JSON.parse(JSON.stringify(src)); }
+  catch(e){ if(window.__ui) window.__ui.toast('复制失败：数据损坏'); return; }
+  o.id = uid();
+  const base = String(src.name || '未命名').replace(/（副本\d*）$/, '');
+  let nm = base + '（副本）', k = 2;
+  while(S.chars.some(c=>c && c.name === nm)){ nm = base + '（副本' + k + '）'; k++; }
+  o.name = nm;
+  o._ts = Date.now();
+  const at = S.chars.indexOf(src);
+  S.chars.splice(at + 1, 0, o);
+  save();
+  if(window.__ui) window.__ui.toast('已复制为「' + nm + '」');
+  renderRoster();
+  return o.id;
 }
 function delChar(id){
   if(!confirm('删除该角色？')) return;
@@ -5344,9 +5365,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   function myName(){
     var cfg = syncCfg();
-    if(cfg.name) return cfg.name;
+    var nm = String(cfg.name || '').trim();
+    /* 「访客」只是没登录时的占位名，不能盖住真实账号 */
+    if(nm && nm !== '访客') return nm;
     var u = '';
     try{ u = localStorage.getItem('wt_session') || ''; }catch(e){}
+    if(u) return u;
+    try{ u = localStorage.getItem('wt_last_user') || ''; }catch(e){}
     return u || '访客';
   }
 
@@ -5414,11 +5439,24 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     paintOnline();
   }
   function peerList(){
-    var now = Date.now(), out = [];
+    var now = Date.now(), map = {}, order = [];
     for(var k in syncState.peers){
       var p = syncState.peers[k];
-      if(now - ((p && p.ts) || 0) < 12000) out.push({n:(p && p.n) || k, c:(p && p.c) || '', t:(p && p.t) || ''});
+      if(!p || now - (Number(p.ts) || 0) >= 12000) continue;
+      var n = String(p.n || k), ts = Number(p.ts) || 0;
+      var e = map[n];
+      if(!e){
+        e = map[n] = {n:n, c:p.c || '', t:p.t || '', ts:ts, cTs:p.c ? ts : -1, tTs:p.t ? ts : -1, k:1};
+        order.push(n);
+      } else {
+        e.k++;
+        if(ts > e.ts) e.ts = ts;
+        /* 角色/页面取「最近一条有内容的」，避免新状态是「未选角色」时把角色名盖掉 */
+        if(p.c && ts >= e.cTs){ e.c = p.c; e.cTs = ts; }
+        if(p.t && ts >= e.tTs){ e.t = p.t; e.tTs = ts; }
+      }
     }
+    var out = order.map(function(n){ return map[n]; });
     out.sort(function(a, b){ return String(a.n).localeCompare(String(b.n), 'zh'); });
     return out;
   }
@@ -5645,9 +5683,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   window.__onlineHtml = function(){
     var list = peerList();
     if(!list.length) return '<div class="hint">' + (mq.ready ? '目前只有你在线上' : '正在连接…') + '</div>';
+    var me = myName();
     return '<div class="online-list">' + list.map(function(p){
-      return '<div class="online-row"><span class="online-dot"></span><b>' + p.n + '</b>' +
-        '<span class="online-c">' + (p.c || '未选角色') + '</span>' +
+      var isMe = p.n === me;
+      var nm = p.n === '访客' ? '访客（未登录）' : p.n;
+      return '<div class="online-row"><span class="online-dot"></span><b>' + esc(nm) + (isMe ? '<i class="online-me">你</i>' : '') +
+        (p.k > 1 ? '<i class="online-k">×' + p.k + '</i>' : '') + '</b>' +
+        '<span class="online-c">' + esc(p.c || '未选角色') + '</span>' +
         '<span class="online-t">' + ({char:'角色',spells:'魔法',specs:'专长',races:'种族',tree:'天赋',map:'地图',fight:'战斗'}[p.t] || '') + '</span></div>';
     }).join('') + '</div>';
   };
@@ -5935,6 +5977,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 .online-row b{font-weight:600}
 .online-c{color:#9fd0ff}
 .online-t{color:#8b95a5;font-size:11px}
+.online-me,.online-k{font-style:normal;font-size:10px;padding:0 5px;border-radius:6px;margin-left:5px;background:#2f3742;color:#9aa6b6}
+.online-me{background:#26364d;color:#7fb2ff}
 
 </style>
 <script id="fight-module">

@@ -794,7 +794,7 @@ function blankChar(){
     ledger:[], template:{name:'', members:[], bonus:''}};
 }
 function defaults(){
-  return {chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], cdxDel:{},
+  return {chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], cdxDel:{}, charDel:{},
     purposes:['杀伤','防护','生活','辅助','特殊'],
     specTypes:['被动','主动','特殊'],
     effects:DEFAULT_EFFECTS.slice()};
@@ -872,6 +872,7 @@ function load(){
       d.purposes = Array.isArray(o.purposes) ? o.purposes : d.purposes;
       d.specTypes = Array.isArray(o.specTypes) ? o.specTypes : d.specTypes;
       d.cdxDel = (o.cdxDel && typeof o.cdxDel === 'object' && !Array.isArray(o.cdxDel)) ? o.cdxDel : {};
+      d.charDel = (o.charDel && typeof o.charDel === 'object' && !Array.isArray(o.charDel)) ? o.charDel : {};
       d.effects = Array.isArray(o.effects) && o.effects.length ? o.effects.slice() : DEFAULT_EFFECTS.slice();
     d.effects = d.effects.filter(x=>['核心','分支','成长','天赋','学术','特殊'].indexOf(x)<0);
     if(!d.effects.length) d.effects = DEFAULT_EFFECTS.slice();
@@ -1580,6 +1581,8 @@ function copyChar(id){
 }
 function delChar(id){
   if(!confirm('删除该角色？')) return;
+  S.charDel = S.charDel || {};
+  S.charDel[id] = Date.now();   /* 删除墓碑：别人再推旧存档也不会把它带回来 */
   S.chars = S.chars.filter(c=>c.id!==id);
   if(S.currentId===id) S.currentId = null;
   allowEmptySave = true;
@@ -2060,8 +2063,16 @@ function renderAbility(c, box){
       toast('获得「'+(s.name||'未命名')+'」，天赋点 −'+cost);
     }
   });
-  box.querySelectorAll('[data-rm-spell]').forEach(b=>b.onclick=()=>{ c.spellIds=c.spellIds.filter(x=>x!==b.dataset.rmSpell); save(); renderAbility(c, box); });
+  box.querySelectorAll('[data-rm-spell]').forEach(b=>b.onclick=()=>{
+    const it = S.spells.find(x=>x.id===b.dataset.rmSpell) || {};
+    const cost = spellTpCost(it);
+    if(!confirm('移除「'+(it.name||'未命名')+'」？\n已花的天赋点不会退回'+(cost?'（这条当初花了 '+cost+' 点）':'')+'。')) return;
+    c.spellIds=c.spellIds.filter(x=>x!==b.dataset.rmSpell); save(); renderAbility(c, box);
+  });
   box.querySelectorAll('[data-rm-spec]').forEach(b=>b.onclick=()=>{
+    const it = S.specs.find(x=>x.id===b.dataset.rmSpec) || {};
+    const cost = specTpCost(it);
+    if(!confirm('移除「'+(it.name||'未命名')+'」？\n已花的天赋点不会退回'+(cost?'（这条当初花了 '+cost+' 点）':'')+'。')) return;
     c.specIds = c.specIds.filter(x=>x!==b.dataset.rmSpec);
     c.template.members = (c.template.members||[]).filter(x=>x!==b.dataset.rmSpec);
     save(); renderAbility(c, box);
@@ -3284,8 +3295,30 @@ $('#export').onclick = exportJson;
 $('#import').onclick = importJson;
 
 /* ---------- 同步到别人的改动时：只替换数据，不动我这边正在看的界面 ---------- */
+/* 焦点在输入框里时不要重渲染（别人的更新只落到数据，等你离开输入框再刷新界面） */
+function typingNow(){
+  var a = document.activeElement;
+  if(!a || !a.tagName) return false;
+  if(!/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return false;
+  if(a.type === 'checkbox' || a.type === 'radio' || a.type === 'range' || a.type === 'button') return false;
+  var n = a;
+  while(n && n !== document.body){
+    if(n.id && n.id.indexOf('pane') === 0) return true;
+    n = n.parentElement;
+  }
+  return false;
+}
 window.__softReload = function(){
   try{
+    if(!window.__softFout){
+      window.__softFout = 1;
+      setInterval(function(){
+        if(!window.__softPending) return;
+        if(typingNow()) return;
+        window.__softPending = false;
+        try{ setTab(tab); }catch(e){}
+      }, 700);
+    }
     if(!window.__appInit) return false;
     const keepTab = tab, keepChar = S.currentId, keepSec = (typeof charSec === 'string') ? charSec : '';
     const keepY = window.scrollY || document.documentElement.scrollTop || 0;
@@ -3296,7 +3329,8 @@ window.__softReload = function(){
     S.currentId = (keepChar && S.chars.some(c=>c && c.id===keepChar)) ? keepChar : null;
     if(keepSec) charSec = keepSec;
     saveUI();
-    setTab(keepTab);
+    if(typingNow()) window.__softPending = true;   /* 正在打字：先不重画，离开输入框再画 */
+    else setTab(keepTab);
     try{ window.scrollTo(0, keepY); }catch(e){}
     try{ if(window.__talentIO){ const t = localStorage.getItem('talenttree'); if(t) window.__talentIO.apply(JSON.parse(t)); } }catch(e){}
     try{ if(window.__mapIO){ const m = localStorage.getItem('maptree'); if(m) window.__mapIO.apply(JSON.parse(m)); } }catch(e){}
@@ -5498,7 +5532,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           if(lo && Array.isArray(lo.chars) && Array.isArray(snap.char.chars)){
             mergedChar = {};
             for(var k in snap.char) mergedChar[k] = snap.char[k];
-            mergedChar.chars = mergeCharLists(lo.chars, snap.char.chars);
+            var charDelMap = mergeDelMaps(lo.charDel, snap.char.charDel);
+            mergedChar.charDel = charDelMap;
+            mergedChar.chars = mergeCharLists(lo.chars, snap.char.chars).filter(function(c){
+              if(!c || !c.id) return true;
+              var dead = Number(charDelMap[c.id]) || 0;
+              return !dead || (Number(c._ts) || 0) > dead;
+            });
             var delMap = mergeDelMaps(lo.cdxDel, snap.char.cdxDel);
             mergedChar.cdxDel = delMap;
             ['spells','specs','races'].forEach(function(k){
@@ -6366,7 +6406,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 (function(){
   'use strict';
   var K = 'wvcombat';
-  var C = null, selId = '', curTab = '';
+  var C = null, selId = '', curTab = '', fightPending = false;
   function uid2(){ return 'u' + Math.random().toString(36).slice(2, 9); }
   function isAdmin(){ return !!(window.__perm && window.__perm.admin && window.__perm.admin()); }
 
@@ -6482,6 +6522,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function activeUnit(){ return C && C.activeId ? unitById(C.activeId) : null; }
   function myTurn(){ var me = myUnit(); return !!(C && C.started && me && me.id === C.activeId); }
   function alive(){ return order().filter(function(u){ return (Number(u.hp) || 0) > 0; }); }
+  function fightBusy(){
+    var a = document.activeElement;
+    if(!a || !a.tagName) return false;
+    if(!/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return false;
+    var p = document.getElementById('paneFight');
+    return !!(p && p.contains(a));
+  }
   function canEndTurn(){
     if(!(C && C.started)) return false;
     if(isAdmin()) return true;
@@ -6679,7 +6726,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       }
     }
     h += '</div>';
-    h += '<div class="fb-rule">点空格把选中的单位移过去（移动消耗 1 AP，开战后生效）。</div></div>';
+    h += '<div class="fb-rule">点空格把当前行动单位移过去：每 1 格消耗 1 AP（开战后生效），格子里有单位时不能落脚。</div></div>';
     return h;
   }
   function statTable(src){
@@ -6863,15 +6910,21 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(!u || !canControl(u)){
           var me2 = myUnit();
           if(C.started && me2 && me2.id !== C.activeId) toast('现在是 ' + ((activeUnit() || {}).name || '别人') + ' 的回合，请等待');
+          else toast('先选一个你能操作的单位');
           return;
         }
         if(turnLocked(u)){ toast(lockTip(u)); return; }
         var x = Number(cell.dataset.cx), y = Number(cell.dataset.cy);
         if(u.px === x && u.py === y) return;
-        if(C.started && u.ap < 1){ toast('AP 不足，无法移动'); return; }
+        var occ = C.units.filter(function(o){ return o.id !== u.id && o.px === x && o.py === y; })[0];
+        if(occ){ toast('这一格站着 ' + occ.name + '，换一格'); return; }
+        var dist = Math.max(Math.abs(x - u.px), Math.abs(y - u.py));
+        if(C.started){
+          if(u.ap < dist){ toast('移动 ' + dist + ' 格要 ' + dist + ' AP，现在只有 ' + u.ap); return; }
+          u.ap -= dist;
+        }
         u.px = x; u.py = y;
-        if(C.started) u.ap -= 1;
-        log(u.name + ' 移动到 (' + x + ',' + y + ')');
+        log(u.name + ' 移动到 (' + x + ',' + y + ')' + (C.started && dist > 1 ? '，' + dist + ' 格，AP −' + dist : ''));
         commit();
       };
     });
@@ -6913,6 +6966,15 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         commit();
       };
     });
+    if(!window.__fightPoll){
+      window.__fightPoll = 1;
+      setInterval(function(){
+        if(!fightPending) return;
+        if(fightBusy()) return;
+        fightPending = false;
+        try{ render(); }catch(e){}
+      }, 700);
+    }
     var st = q('#fbStart'); if(st) st.onclick = startBattle;
     var nx = q('#fbNext');
     if(nx) nx.onclick = function(){ if(nx.disabled) return; nextTurn(); };
@@ -7011,12 +7073,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 
   window.__fightRefresh = function(){
     C = loadCbt();
+    if(fightBusy()){ fightPending = true; return; }
     render();
   };
   window.__cbtRemote = function(obj){
     var incoming = norm(obj);
     C = incoming;
     try{ localStorage.setItem(K, JSON.stringify(C)); }catch(e){}
+    if(fightBusy()){ fightPending = true; return; }
     if(document.getElementById('paneFight') && !document.getElementById('paneFight').hidden) render();
   };
   window.__fightJoinSelf = function(){

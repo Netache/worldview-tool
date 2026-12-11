@@ -5102,28 +5102,104 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }catch(e){}
     return false;
   }
-  async function pullCloud(force){
-    if(!/^https?:$/.test(location.protocol)) return false;
+  /* ---------- 云端存档：改动自动写回 GitHub 仓库，任何人打开都拿到最新一份 ---------- */
+  var CLOUD = {repo:'Netache/worldview-tool', branch:'main', path:'世界观工具-上传到GitHub/data.json'};
+  var CLOUD_KEY = 'wt_gh_token';
+  var cloud = {timer:null, pushing:false, lastPush:0, lastOk:0, lastHash:'', msg:'', busy:false};
+  function cloudToken(){
     try{
-      var o = null;
-      var tries = ['data.json', '../data.json'];
-      for(var ti=0; ti<tries.length; ti++){
-        try{
-          var r = await fetch(tries[ti] + '?ts=' + Date.now(), {cache:'no-store'});
-          if(!r.ok) continue;
-          var cand = await r.json();
-          if(cand && cand.snap){ o = cand; break; }
-        }catch(e2){}
+      var h = location.hash || '';
+      if(h.indexOf('#k=') === 0){
+        var t = decodeURIComponent(h.slice(3)).trim();
+        if(t && t.length > 20){
+          localStorage.setItem(CLOUD_KEY, t);
+          try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
+        }
       }
-      if(!o || !o.snap) return false;
-      var tag = String(o.snap.t || '');
-      var loggedAdmin = !!(user && user.role === 'admin');
-      var mode = (!hasLocalData() || force) ? 'full' : (loggedAdmin ? null : 'world');
-      if(!mode) return false;                       // 管理员本机已有数据：不自动覆盖
-      if(localStorage.getItem('wt_snap_tag') === tag) return false;
-      if(applySnap(o.snap, tag, mode)){ location.reload(); return true; }
     }catch(e){}
+    try{ return localStorage.getItem(CLOUD_KEY) || ''; }catch(e){ return ''; }
+  }
+  function cloudEncPath(){
+    return CLOUD.path.split('/').map(encodeURIComponent).join('/');
+  }
+  function cloudApi(){ return 'https://api.github.com/repos/' + CLOUD.repo + '/contents/' + cloudEncPath(); }
+  async function cloudPush(){
+    var tok = cloudToken();
+    if(!tok) return false;
+    if(cloud.pushing) return false;
+    if(!/^https?:$/.test(location.protocol)) return false;
+    var sig = hashStr(localRaw());
+    if(sig === cloud.lastHash) return false;
+    cloud.pushing = true;
+    try{
+      var snap = snapFromLocal();
+      snap.t = stampOfLocal();
+      snap.ts = Date.now();
+      var text = JSON.stringify({v:1, snap: snap, from: myName(), ts: snap.ts});
+      var hdr = {'Authorization':'token ' + tok, 'Accept':'application/vnd.github+json', 'Content-Type':'application/json'};
+      var sha = '';
+      try{
+        var g = await fetch(cloudApi() + '?ref=' + CLOUD.branch + '&t=' + Date.now(), {headers: hdr, cache:'no-store'});
+        if(g.ok){ var gj = await g.json(); sha = gj.sha || ''; }
+      }catch(e){}
+      var body = {message: '存档 ' + new Date().toLocaleString('zh-CN'), branch: CLOUD.branch,
+        content: b64FromUtf8(text)};
+      if(sha) body.sha = sha;
+      var r = await fetch(cloudApi(), {method:'PUT', headers: hdr, body: JSON.stringify(body)});
+      if(r.ok || r.status === 201){
+        cloud.lastPush = Date.now(); cloud.lastOk = Date.now(); cloud.lastHash = sig;
+        cloud.msg = '已存档 ' + new Date().toLocaleTimeString('zh-CN');
+        try{ localStorage.setItem('wt_snap_tag', String(snap.t)); localStorage.setItem('wt_snap_ts', String(snap.ts)); }catch(e){}
+      }else{
+        var ej = null; try{ ej = await r.json(); }catch(e){}
+        cloud.msg = '存档失败 ' + r.status + ((ej && ej.message) ? ('：' + ej.message) : '');
+      }
+    }catch(e){ cloud.msg = '存档出错 ' + e.message; }
+    cloud.pushing = false;
+    paintOnline();
+    return true;
+  }
+  function cloudPushSoon(){
+    if(!cloudToken()) return;
+    if(cloud.timer) clearTimeout(cloud.timer);
+    var last = cloud.lastPush || 0;
+    var wait = Math.max(0, 12000 - (Date.now() - last));
+    cloud.timer = setTimeout(function(){ cloud.timer = null; cloudPush(); }, 1500 + wait);
+  }
+  async function cloudPull(){
+    if(!/^https?:$/.test(location.protocol)) return false;
+    var tok = cloudToken();
+    var dir = location.pathname.replace(/[^/]*$/, '');
+    var tries = [dir + 'data.json', dir + '../data.json'];
+    if(tok) tries.unshift('https://raw.githubusercontent.com/' + CLOUD.repo + '/' + CLOUD.branch + '/' + cloudEncPath());
+    for(var ti = 0; ti < tries.length; ti++){
+      try{
+        var r = await fetch(tries[ti] + (tries[ti].indexOf('?') < 0 ? ('?t=' + Date.now()) : ''), {cache:'no-store'});
+        if(!r.ok) continue;
+        var o = await r.json();
+        if(!o || !o.snap) continue;
+        var snap = o.snap;
+        var inTs = Number(snap.ts || 0);
+        var loTs = Number(localStorage.getItem('wt_snap_ts') || 0);
+        if(inTs && loTs && inTs <= loTs) return false;      // 本地不比云端旧，不动
+        var tag = String(snap.t || '');
+        if(localStorage.getItem('wt_snap_tag') === tag) return false;
+        if(applySnap(snap, tag, 'full')){
+          try{ localStorage.setItem('wt_snap_ts', String(inTs || Date.now())); }catch(e){}
+          location.reload();
+          return true;
+        }
+      }catch(e){}
+    }
     return false;
+  }
+  function pullCloud(force){ return cloudPull(); }
+  function b64FromUtf8(str){
+    var bytes = new TextEncoder().encode(str), bin = '', chunk = 0x8000;
+    for(var i = 0; i < bytes.length; i += chunk){
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
   }
   /* ---------- 多人房间：浏览器 MQTT 长连接，改动即时推给房间内所有人 ---------- */
   var SYNC_KEY = 'wt_sync';
@@ -5232,7 +5308,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(box) box.textContent = '在线：' + peerCount();
     if(window.__paintRosterOnline) window.__paintRosterOnline();
     var chip = document.getElementById('netChip');
-    if(chip) chip.textContent = mq.ready ? ('在线 ' + peerCount()) : '连接中…';
+    if(chip){
+      var tag = mq.ready ? ('在线 ' + peerCount()) : '连接中…';
+      if(cloud.lastOk && Date.now() - cloud.lastOk < 300000) tag += ' · 已存档';
+      chip.textContent = tag;
+      chip.title = cloud.msg || '';
+    }
   }
 
   function mqClose(){
@@ -5402,6 +5483,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         var ok = mqPush(false);
         pushPending = false;
         if(!ok) lastSig = null;
+        if(ok) cloudPushSoon();
       }, 100);
     }, 250);
     document.addEventListener('focusout', function(){
@@ -5426,7 +5508,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var cfg = syncCfg();
       return mqSend(roomKey(cfg) + 'c', {cbt: obj, from: myName(), cid: SELF_ID, ts: Date.now()}, false);
     },
-    send: function(obj){ mqHello(); return true; }
+    send: function(obj){ mqHello(); return true; },
+    cloudPush: cloudPush,
+    cloudPull: cloudPull,
+    cloudToken: cloudToken
   };
   window.__onlineHtml = function(){
     var list = peerList();
@@ -5485,8 +5570,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   snapshot('打开页面');
   bootSync();
   pullHashLink().then(function(done){
-    if(!done && !syncCfg().on) return pullCloud(false);
-  }).catch(function(){ if(!syncCfg().on) pullCloud(false); });
+    if(done) return;
+    cloudPull();
+  }).catch(function(){ cloudPull(); });
 })();
 </script>
 

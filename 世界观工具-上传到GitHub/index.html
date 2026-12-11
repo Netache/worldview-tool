@@ -105,7 +105,7 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .authbox .authgo{width:100%;margin-top:16px;background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
 .authmsg{margin-top:10px;font-size:12px;color:var(--warn);min-height:16px}
 #acct{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-body.role-user #newChar,body.role-user #back,body.role-user #restoreChars,
+body.role-user #back,body.role-user #restoreChars,
 body.role-user #addItem,body.role-user #dupItem,body.role-user #delItemBtn,
 body.role-user #tt-modeEdit,body.role-user #tt-addRoot,body.role-user #tt-relayout,
 body.role-user #tt-clear,body.role-user #tt-import,
@@ -223,7 +223,8 @@ button:hover{background:#2f3744;border-color:#4a5464}
 .switch{background:#262c36;border-color:var(--line)}
 .switch button.on{background:var(--pri);color:#fff}
 #paneTree .node.alloc{background:var(--alloc);border-color:var(--alloc-border)}
-#paneList,#list,#detail,#subtabs,#paneMap #mp-main,#paneMap #mp-tree,#paneMap #mp-detail,#paneMap #mp-facMain,#paneMap #mp-facList,#paneMap #mp-facDetail,#paneTree #tt-wrap{background:var(--bg)!important;color:var(--ink)}
+#paneList,#list,#detail,#subtabs,#paneMap #mp-main,#paneMap #mp-tree,#paneMap #mp-detail,#paneMap #mp-facMain,#paneMap #mp-facList,#paneMap #mp-facDetail{background:var(--bg)!important;color:var(--ink)}
+#paneTree #tt-wrap{color:var(--ink)}
 #list,#paneMap #mp-tree,#paneMap #mp-facList,#subtabs{background:var(--card)!important;border-color:var(--line)!important}
 #detail .card,#paneMap #mp-detail .card{background:var(--card);border-color:var(--line)}
 .item,.frow,.row{color:var(--ink)}
@@ -319,16 +320,17 @@ button:disabled { opacity:.45;cursor:not-allowed }
 #paneTree .switch button.on { background:var(--pri);color:#fff }
 #paneTree .spacer { flex:1 }
 #paneTree #tt-spent { font-size:13px;color:var(--ok);font-weight:600 }
-#paneTree #tt-wrap { flex:1;position:relative;overflow:auto;padding:40px }
-#paneTree #tt-canvas { position:relative;transform-origin:0 0;
+#paneTree #tt-wrap { flex:1;position:relative;overflow:hidden;padding:40px;touch-action:none;overscroll-behavior:contain;
   background-color:#1b1f27;
   background-image:
     linear-gradient(rgba(148,163,184,.06) 1px,transparent 1px),
     linear-gradient(90deg,rgba(148,163,184,.06) 1px,transparent 1px),
     linear-gradient(rgba(148,163,184,.13) 1px,transparent 1px),
     linear-gradient(90deg,rgba(148,163,184,.13) 1px,transparent 1px);
-  background-size:20px 20px,20px 20px,100px 100px,100px 100px;
-}
+  background-size:20px 20px,20px 20px,100px 100px,100px 100px }
+#paneTree #tt-wrap.panning { cursor:grabbing }
+#paneTree #tt-canvas { will-change:transform }
+#paneTree #tt-canvas { position:relative;transform-origin:0 0;background-color:transparent }
 #paneTree #tt-canvas.editing .node { cursor:grab }
 #paneTree #tt-canvas .node.dragging { cursor:grabbing;z-index:4;box-shadow:0 8px 22px rgba(0,0,0,.5) }
 #paneTree svg#tt-links { position:absolute;left:0;top:0;pointer-events:none }
@@ -1401,6 +1403,9 @@ window.__authAPI = {
   ensureCharFor: function(name){
     var nm = String(name || '新角色').slice(0, 40);
     for(var i=0;i<S.chars.length;i++) if(S.chars[i].name === nm) return S.chars[i].id;
+    /* 每个账号只给一个角色：已有则复用，不再新建 */
+    var mine = (typeof charsOfUser === 'function') ? charsOfUser(name) : [];
+    if(mine.length >= 1) return mine[0].id;
     var c = blankChar();
     c.name = nm;
     S.chars.push(c);
@@ -1452,6 +1457,11 @@ function facNames(c){
 
 /* ---------- 角色列表 ---------- */
 let charQ = '';
+function charsOfUser(u){ return S.chars.filter(c=>c && String(c.owner || '溪月') === String(u)); }
+function canMakeChar(){
+  if(window.__perm && window.__perm.admin && window.__perm.admin()) return true;
+  return charsOfUser(myUser()).length < 1;
+}
 function renderRoster(){
   if(window.__perm && !window.__perm.admin() && cur()){ setTab('char'); return; }
   const box = $('#paneRoster');
@@ -1474,7 +1484,7 @@ function renderRoster(){
         '<option value="1"'+(LIST_SORT.char.dir!==-1?' selected':'')+'>从低到高</option>'+
         '<option value="-1"'+(LIST_SORT.char.dir===-1?' selected':'')+'>从高到低</option></select>'
     ].join('')+
-    '<button id="newChar" class="primary" style="margin-left:8px">＋ 新建角色</button></div>'+
+    '<button id="newChar" class="primary" style="margin-left:8px"'+(canMakeChar()?'':' disabled title="每个账号只能创建一个角色"')+'>＋ 新建角色</button></div>'+
     '<div class="onlinecard"><h3>在线状态</h3><div id="rosterOnline">'+(window.__onlineHtml ? window.__onlineHtml() : '<div class="hint">连接中…</div>')+'</div></div>';
   if(list.length===0){
     html += '<div class="hint" style="padding:24px">'+(q?'没有名字包含「'+esc(charQ)+'」的角色。':'还没有角色，点右上角「＋ 新建角色」开始。')+'</div>';
@@ -1488,7 +1498,7 @@ function renderRoster(){
         '<div class="rmeta">地点：'+esc(locLabel(c))+'</div>'+
         '<div class="rmeta">势力：'+esc(facNames(c)||'无')+'</div>'+
         '<div class="racts"><button data-open="'+c.id+'">进入</button>'+
-        '<button data-copy="'+c.id+'">复制</button>'+
+        '<button data-copy="'+c.id+'"'+(canMakeChar()?'':' disabled title="每个账号只能创建一个角色"')+'>复制</button>'+
         '<button data-del="'+c.id+'" class="dbtn">删除</button></div></div>';
     }
     html += '</div>';
@@ -1496,7 +1506,10 @@ function renderRoster(){
   box.innerHTML = html;
   const qi = box.querySelector('#charQ');
   if(qi) qi.oninput = ()=>{ charQ = qi.value; const pos = qi.selectionStart; renderRoster(); const n = $('#charQ'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } };
-  $('#newChar').onclick = ()=>{ const c=blankChar(); S.chars.push(c); S.currentId=c.id; save(); setTab('char'); };
+  $('#newChar').onclick = ()=>{
+    if(!canMakeChar()){ toast('每个账号只能创建一个角色，需要更多请联系管理员'); return; }
+    const c=blankChar(); S.chars.push(c); S.currentId=c.id; save(); setTab('char');
+  };
   const rb = box.querySelector('#restoreChars');
   if(rb) rb.onclick = ()=>{ toast(restoreLastChars()); renderRoster(); };
   box.querySelectorAll('[data-sort]').forEach(b=>b.onclick=()=>{ LIST_SORT.char={k:b.dataset.sort, dir:LIST_SORT.char.dir}; renderRoster(); });
@@ -1518,6 +1531,7 @@ function enterChar(id){
   S.currentId=id; bagSel = -1; save(); setTab('char');
 }
 function copyChar(id){
+  if(!canMakeChar()){ toast('每个账号只能创建一个角色，复制也占用名额'); return; }
   const src = S.chars.find(c=>c && c.id === id);
   if(!src){ if(window.__ui) window.__ui.toast('角色不存在'); return; }
   let o;
@@ -4041,6 +4055,110 @@ const canvas = $('#tt-canvas'), links = $('#tt-links');
 const NODE_W = 190, STEP_X = 300, STEP_Y = 182;
 const GRID = 20, PAD = 20;             // 网格吸附步长 / 画布留白
 
+/* ---------- 视图变换：滚轮缩放 + 拖拽平移 + 手机双指缩放 ---------- */
+const wrapEl = $('#tt-wrap');
+const view = { k: 1, x: 0, y: 0 };
+function applyView(){
+  if(!canvas) return;
+  canvas.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.k + ')';
+  if(wrapEl){
+    const g1 = (20 * view.k) + 'px ' + (20 * view.k) + 'px';
+    const g2 = (100 * view.k) + 'px ' + (100 * view.k) + 'px';
+    wrapEl.style.backgroundSize = g1 + ',' + g1 + ',' + g2 + ',' + g2;
+    wrapEl.style.backgroundPosition = view.x + 'px ' + view.y + 'px';
+  }
+}
+function clampK(k){ return Math.min(2.6, Math.max(0.35, k)); }
+function zoomAt(cx, cy, factor){
+  const r = wrapEl.getBoundingClientRect();
+  const px = cx - r.left, py = cy - r.top;
+  const k2 = clampK(view.k * factor);
+  if(Math.abs(k2 - view.k) < 1e-4) return;
+  view.x = px - (px - view.x) * (k2 / view.k);
+  view.y = py - (py - view.y) * (k2 / view.k);
+  view.k = k2;
+  applyView();
+}
+function resetView(){ view.k = 1; view.x = 0; view.y = 0; applyView(); }
+/* 把某个节点平移到视口中间（搜索定位用，替代 scrollIntoView） */
+function centerOnNode(id, el){
+  const r = wrapEl.getBoundingClientRect();
+  const p = (typeof posCache !== 'undefined' && posCache[id]) ? posCache[id] : null;
+  let nx, ny;
+  if(p){ nx = p.x + NODE_W / 2; ny = p.y + 70; }
+  else if(el){ nx = el.offsetLeft + NODE_W / 2; ny = el.offsetTop + 70; }
+  else return;
+  view.x = r.width / 2 - nx * view.k;
+  view.y = r.height / 2 - ny * view.k;
+  applyView();
+}
+/* 屏幕坐标 → 画布内坐标（节点拖动要用） */
+function toCanvas(clientX, clientY){
+  const r = canvas.getBoundingClientRect();
+  return { x: (clientX - r.left) / view.k, y: (clientY - r.top) / view.k };
+}
+if(wrapEl){
+  wrapEl.addEventListener('wheel', function(e){
+    if(!canvas) return;
+    e.preventDefault();
+    zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.12 : 1 / 1.12);
+  }, { passive: false });
+  let pan = null;
+  wrapEl.addEventListener('mousedown', function(e){
+    if(e.button !== 0) return;
+    if(e.target.closest('.node')) return;
+    pan = { sx: e.clientX, sy: e.clientY, ox: view.x, oy: view.y };
+    wrapEl.classList.add('panning');
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', function(e){
+    if(!pan) return;
+    view.x = pan.ox + (e.clientX - pan.sx);
+    view.y = pan.oy + (e.clientY - pan.sy);
+    applyView();
+  });
+  window.addEventListener('mouseup', function(){
+    if(!pan) return;
+    pan = null; wrapEl.classList.remove('panning');
+  });
+  wrapEl.addEventListener('dblclick', function(e){
+    if(!e.target.closest('.node')) resetView();
+  });
+  let touchState = null;
+  const tCenter = t => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+  const tDist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  wrapEl.addEventListener('touchstart', function(e){
+    if(!canvas) return;
+    if(e.touches.length === 2){
+      const c = tCenter(e.touches);
+      touchState = { mode:'pinch', dist: tDist(e.touches), cx: c.x, cy: c.y };
+      e.preventDefault();
+    } else if(e.touches.length === 1 && !e.target.closest('.node')){
+      touchState = { mode:'pan', sx: e.touches[0].clientX, sy: e.touches[0].clientY, ox: view.x, oy: view.y };
+    }
+  }, { passive: false });
+  wrapEl.addEventListener('touchmove', function(e){
+    if(!touchState) return;
+    if(touchState.mode === 'pinch' && e.touches.length === 2){
+      const d = tDist(e.touches);
+      if(touchState.dist > 0) zoomAt(touchState.cx, touchState.cy, d / touchState.dist);
+      touchState.dist = d;
+      e.preventDefault();
+    } else if(touchState.mode === 'pan' && e.touches.length === 1){
+      view.x = touchState.ox + (e.touches[0].clientX - touchState.sx);
+      view.y = touchState.oy + (e.touches[0].clientY - touchState.sy);
+      applyView();
+      e.preventDefault();
+    }
+  }, { passive: false });
+  wrapEl.addEventListener('touchend', function(e){
+    if(!e.touches.length) touchState = null;
+    else if(e.touches.length === 1) touchState = { mode:'pan', sx: e.touches[0].clientX, sy: e.touches[0].clientY, ox: view.x, oy: view.y };
+  }, { passive: false });
+  applyView();
+}
+window.__ttView = { reset: resetView, zoom: zoomAt, get: function(){ return { k: view.k, x: view.x, y: view.y }; } };
+
 let nodes = [];   // {id,name,desc,costs:[..],parents:[{id,req}],alloc,collapsed}
 let poolMax = 30;
 let editingId = null;
@@ -4048,7 +4166,7 @@ let mode = 'points';   // 'points' = 加点，'edit' = 编辑
 
 const uid = () => 'n' + Math.random().toString(36).slice(2,9);
 const find = id => nodes.find(n=>n.id===id);
-window.__ttRefresh = function(){ __ttApplyChar(); render(); };
+window.__ttRefresh = function(){ __ttApplyChar(); render(); try{ applyView(); }catch(e){} };
 window.__ttNodes = function(){ return nodes.map(n=>({id:n.id, name:n.name, collapsed:!!n.collapsed, costs:(n.costs||[]).slice(),
   costMode:n.costMode, fnId:n.fnId, unlimited:!!n.unlimited, maxLv:maxLvOf(n), parents:(n.parents||[]).map(p=>p.id)})); };
 /* 供角色账单等处复用同一套消耗算法（含自定义函数、无上限） */
@@ -4308,8 +4426,8 @@ function nodeDragStart(e, el, n){
   if(mode !== 'edit' || e.button !== 0) return;
   if(e.target.closest('button,input,textarea,select,a,.name-edit')) return;
   const p = posCache[n.id]; if(!p) return;
-  const rect = canvas.getBoundingClientRect();
-  drag = { n, el, offX: e.clientX - rect.left - p.x, offY: e.clientY - rect.top - p.y, sx: e.clientX, sy: e.clientY };
+  const cp = toCanvas(e.clientX, e.clientY);
+  drag = { n, el, offX: cp.x - p.x, offY: cp.y - p.y, sx: e.clientX, sy: e.clientY };
   dragMoved = false;
   el.classList.add('dragging');
   document.body.style.userSelect = 'none';
@@ -4319,9 +4437,9 @@ document.addEventListener('mousemove', e=>{
   if(!drag) return;
   if(!dragMoved && Math.abs(e.clientX-drag.sx) + Math.abs(e.clientY-drag.sy) < 4) return;
   dragMoved = true;
-  const rect = canvas.getBoundingClientRect();
-  const x = Math.max(0, Math.round((e.clientX - rect.left - drag.offX)/GRID)*GRID);
-  const y = Math.max(0, Math.round((e.clientY - rect.top - drag.offY)/GRID)*GRID);
+  const cp = toCanvas(e.clientX, e.clientY);
+  const x = Math.max(0, Math.round((cp.x - drag.offX)/GRID)*GRID);
+  const y = Math.max(0, Math.round((cp.y - drag.offY)/GRID)*GRID);
   posCache[drag.n.id] = { x, y };
   drag.el.style.left = x+'px'; drag.el.style.top = y+'px';
   const w = x + NODE_W + 160, h = y + 220;
@@ -4463,7 +4581,7 @@ function applyTreeQuery(){
   });
   if(q){
     const first = Array.from(canvas.querySelectorAll('.node')).find(el=>!el.classList.contains('qmiss'));
-    if(first && first.scrollIntoView) first.scrollIntoView({ block:'center', inline:'center' });
+    if(first) centerOnNode(first.dataset.id, first);
   }
 }
 
@@ -4949,8 +5067,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneTree .node .row .lvl small{color:#aab4c3!important}
 #paneTree .node .row button,#paneTree .node .row button:hover{background:#2c3340!important;color:#cbd5e1!important;border:1px solid #3a424f!important}
 #paneTree .node .row button:hover{background:#374151!important}
-#paneMap #mp-main,#paneMap #mp-detail,#paneTree #tt-wrap{background:#1b1f27!important}
-#paneTree #tt-canvas{background-color:#1b1f27!important}
+#paneMap #mp-main,#paneMap #mp-detail{background:#1b1f27!important}
+#paneTree #tt-wrap{background-color:#1b1f27!important}
+#paneTree #tt-canvas{background-color:transparent!important}
 #paneTree #tt-bar .switch,#paneMap #mp-bar .switch{background:#20252e!important;border:1px solid #3a424f!important}
 #paneTree #tt-bar .switch button,#paneMap #mp-bar .switch button{background:transparent!important;color:#98a2b3!important;border:none!important;box-shadow:none!important}
 #paneTree #tt-bar .switch button.on,#paneMap #mp-bar .switch button.on{background:#5b8def!important;color:#fff!important;box-shadow:none!important}

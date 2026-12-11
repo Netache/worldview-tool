@@ -956,6 +956,7 @@ function normalizeSpecUses(){
       b.ops.forEach(function(o){
         if(!o || typeof o !== 'object') return;
         if(o.k === 'apply'){ o.eid = o.eid || ''; o.turns = Math.max(1, Number(o.turns) || 2); o.stacks = Math.max(1, Number(o.stacks) || 1); }
+        if(o.k === 'shield') o.v = Math.round(Number(o.v) || 0);
       });
     });
   });
@@ -1073,7 +1074,7 @@ function sanitizeEffLib(list){
       b.ops = Array.isArray(b.ops) ? b.ops.filter(function(o){ return o && typeof o==='object'; }) : [];
       b.ops.forEach(function(o){
         if(!o.id) o.id = uid();
-        if(o.k !== 'dmg' && o.k !== 'stat' && o.k !== 'res' && o.k !== 'apply') o.k = 'dmg';
+        if(o.k !== 'dmg' && o.k !== 'stat' && o.k !== 'res' && o.k !== 'apply' && o.k !== 'shield') o.k = 'dmg';
         if(o.k === 'apply'){ o.eid = o.eid || ''; o.turns = Math.max(1, Number(o.turns) || 2); o.stacks = Math.max(1, Number(o.stacks) || 1); }
         if(o.k === 'dmg' && (o.v === null || o.v === undefined || o.v === '')) o.v = '1d6';
         if(o.k === 'dmg') o.src = (o.src === 'own') ? 'own' : 'src';
@@ -1082,6 +1083,7 @@ function sanitizeEffLib(list){
         }
         if(o.k === 'stat' && !o.stat) o.stat = 'zhuo';
         if(o.k === 'res' && !o.res) o.res = 'hp';
+        if(o.k === 'shield') o.v = Math.round(Number(o.v) || 0);
       });
     });
     return e;
@@ -3660,11 +3662,11 @@ function specBlocksHtml(it){
     h += '<div class="blockcard" data-bi="'+bi+'">';
     h += '<div class="bhdr"><select data-spat="'+bi+'">'+EFF_TRIGGERS.map(function(t){ return '<option value="'+t[0]+'"'+(b.at===t[0]?' selected':'')+'>'+t[1]+'</option>'; }).join('')+'</select>'+
       '<button class="addop" data-spaddop="'+bi+'">＋ 效果项</button><button class="dbtn" data-spdelblock="'+bi+'">删除时机</button></div>'+
-      (b.at === 'always' ? '<div class="hint">常驻：这一段的「属性变化」在战斗中一直生效，离开战斗后撤销；「伤害 / 资源变化」是瞬间结算，常驻下不触发。</div>' : '') +
+      (b.at === 'always' ? '<div class="hint">常驻：这一段的「属性变化」在战斗中一直生效，离开战斗后撤销；「给予护盾」在挂上时结算一次；「伤害 / 资源变化」是瞬间结算，常驻下不触发。</div>' : '') +
       (b.at === 'act' ? '<div class="hint">主动专长点「使用」时结算这一段；被动专长由时机自动触发。</div>' : '');
     b.ops.forEach(function(o, oi){
       h += '<div class="oprow" data-oi="'+oi+'">';
-      h += '<select data-spopk="'+bi+':'+oi+'"><option value="dmg"'+(o.k==='dmg'?' selected':'')+'>造成伤害</option><option value="stat"'+(o.k==='stat'?' selected':'')+'>属性变化</option><option value="res"'+(o.k==='res'?' selected':'')+'>资源变化</option><option value="apply"'+(o.k==='apply'?' selected':'')+'>施加状态</option></select>';
+      h += '<select data-spopk="'+bi+':'+oi+'"><option value="dmg"'+(o.k==='dmg'?' selected':'')+'>造成伤害</option><option value="stat"'+(o.k==='stat'?' selected':'')+'>属性变化</option><option value="res"'+(o.k==='res'?' selected':'')+'>资源变化</option><option value="shield"'+(o.k==='shield'?' selected':'')+'>给予护盾</option><option value="apply"'+(o.k==='apply'?' selected':'')+'>施加状态</option></select>';
       if(o.k==='apply'){
         let sopts = (S.effLib||[]).map(function(e){ return '<option value="'+e.id+'"'+(o.eid===e.id?' selected':'')+'>'+esc(e.name||'未命名')+'</option>'; }).join('');
         if(o.eid && !(S.effLib||[]).some(function(e){ return e.id===o.eid; })) sopts += '<option value="'+esc(o.eid)+'" selected>（已删除的状态）</option>';
@@ -3679,6 +3681,8 @@ function specBlocksHtml(it){
       } else if(o.k==='res'){
         h += '<select data-spres="'+bi+':'+oi+'">'+EFF_RES.map(function(r){ return '<option value="'+r[0]+'"'+((o.res||'hp')===r[0]?' selected':'')+'>'+r[1]+'</option>'; }).join('')+'</select>';
         h += '<input type="number" step="1" data-spv="'+bi+':'+oi+'" value="'+esc(o.v==null?'0':o.v)+'" style="width:80px">';
+      } else if(o.k==='shield'){
+        h += '<span class="fxnum"><input type="number" step="1" min="0" data-spv="'+bi+':'+oi+'" value="'+esc(o.v==null?0:o.v)+'" style="width:80px" title="给予的护盾值"><i>护盾</i></span>';
       } else if(o.k !== 'apply'){
         h += '<div class="fxwrap"><input data-spv="'+bi+':'+oi+'" value="'+esc(o.v==null?'1d6':o.v)+'" placeholder="5d精神 / 2d6+3"><span class="fxpv" data-spprev="'+bi+':'+oi+'">'+esc(diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span></div>';
       }
@@ -3749,6 +3753,7 @@ function bindSpecDetail(i){
       o.k = el.value;
       if(o.k==='stat'){ o.stat = o.stat || 'zhuo'; o.v = 0; }
       else if(o.k==='res'){ o.res = o.res || 'hp'; o.v = 0; }
+      else if(o.k==='shield'){ o.v = 0; }
       else if(o.k==='apply'){ o.eid = o.eid || ((S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''); o.turns = Math.max(1, Number(o.turns)||2); o.stacks = Math.max(1, Number(o.stacks)||1); }
       else { o.v = (typeof o.v === 'number' || o.v == null) ? '1d6' : o.v; }
       andSave(); rerender();
@@ -3760,7 +3765,7 @@ function bindSpecDetail(i){
     box.querySelectorAll('[data-spres]').forEach(el=>{ el.onchange = function(){ const q=el.dataset.spres.split(':').map(Number); it.blocks[q[0]].ops[q[1]].res = el.value; andSave(); }; });
     box.querySelectorAll('[data-spv]').forEach(el=>{ el.oninput = function(){
       const q=el.dataset.spv.split(':').map(Number); const o=it.blocks[q[0]].ops[q[1]];
-      o.v = (o.k==='stat' || o.k==='res') ? (Number(el.value)||0) : el.value;
+      o.v = (o.k==='stat' || o.k==='res' || o.k==='shield') ? (Number(el.value)||0) : el.value;
       const pv = box.querySelector('[data-spprev="'+el.dataset.spv+'"]');
       if(pv) pv.textContent = diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10});
       andSave();
@@ -3888,10 +3893,10 @@ function renderDetailEff(i){
     h += '<div class="blockcard" data-bi="'+bi+'">';
     h += '<div class="bhdr"><select data-at="'+bi+'">'+EFF_TRIGGERS.map(function(t){ return '<option value="'+t[0]+'"'+(b.at===t[0]?' selected':'')+'>'+t[1]+'</option>'; }).join('')+'</select>'+
       '<button class="addop" data-addop="'+bi+'">＋ 状态项</button><button class="dbtn" data-delblock="'+bi+'">删除时机</button></div>'+
-      (b.at === 'always' ? '<div class="hint">常驻：这一段的「属性变化」挂着就一直生效；「造成伤害 / 资源变化」是瞬间结算，常驻下不触发，请改选具体时机。整条状态全为常驻时视为永久，不按回合递减。</div>' : '');
+      (b.at === 'always' ? '<div class="hint">常驻：这一段的「属性变化」挂着就一直生效；「给予护盾」在挂上时结算一次（护盾跨回合保留）；「造成伤害 / 资源变化」是瞬间结算，常驻下不触发，请改选具体时机。整条状态全为常驻时视为永久，不按回合递减。</div>' : '');
     b.ops.forEach(function(o, oi){
       h += '<div class="oprow" data-oi="'+oi+'">';
-      h += '<select data-opk="'+bi+':'+oi+'"><option value="dmg"'+(o.k==='dmg'?' selected':'')+'>造成伤害</option><option value="stat"'+(o.k==='stat'?' selected':'')+'>属性变化</option><option value="res"'+(o.k==='res'?' selected':'')+'>资源变化</option><option value="apply"'+(o.k==='apply'?' selected':'')+'>施加状态</option></select>';
+      h += '<select data-opk="'+bi+':'+oi+'"><option value="dmg"'+(o.k==='dmg'?' selected':'')+'>造成伤害</option><option value="stat"'+(o.k==='stat'?' selected':'')+'>属性变化</option><option value="res"'+(o.k==='res'?' selected':'')+'>资源变化</option><option value="shield"'+(o.k==='shield'?' selected':'')+'>给予护盾</option><option value="apply"'+(o.k==='apply'?' selected':'')+'>施加状态</option></select>';
       if(o.k==='dmg'){
         h += '<select data-opsrc="'+bi+':'+oi+'" title="公式里的属性取自谁"><option value="src"'+(o.src==='own'?'':' selected')+'>施放者</option><option value="own"'+(o.src==='own'?' selected':'')+'>持有者</option></select>';
       }
@@ -3909,6 +3914,8 @@ function renderDetailEff(i){
       } else if(o.k==='res'){
         h += '<select data-opres="'+bi+':'+oi+'">'+EFF_RES.map(function(r){ return '<option value="'+r[0]+'"'+((o.res||'hp')===r[0]?' selected':'')+'>'+r[1]+'</option>'; }).join('')+'</select>';
         h += '<input type="number" step="1" data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'0':o.v)+'" style="width:80px">';
+      } else if(o.k==='shield'){
+        h += '<span class="fxnum"><input type="number" step="1" min="0" data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?0:o.v)+'" style="width:80px" title="给予的护盾值"><i>护盾</i></span>';
       } else if(o.k !== 'apply'){
         h += '<div class="fxwrap"><input data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'1d6':o.v)+'" placeholder="5d精神 / 2d6+3"><span class="fxpv" data-prev="'+bi+':'+oi+'">'+esc(diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span></div>';
       }
@@ -3933,14 +3940,14 @@ function renderDetailEff(i){
   if(ab) ab.onclick = function(){ it.blocks.push({id:uid(), at:'turnStart', ops:[{id:uid(), k:'dmg', v:'1d6'}]}); saveAnd(); renderDetailEff(i); };
   box.querySelectorAll('[data-addop]').forEach(function(el){ el.onclick = function(){ const bi=Number(el.dataset.addop); it.blocks[bi].ops.push({id:uid(), k:'dmg', v:'1d6'}); saveAnd(); renderDetailEff(i); }; });
   box.querySelectorAll('[data-delop]').forEach(function(el){ el.onclick = function(){ const p=el.dataset.delop.split(':').map(Number); it.blocks[p[0]].ops.splice(p[1],1); saveAnd(); renderDetailEff(i); }; });
-  box.querySelectorAll('[data-opk]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opk.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.k = el.value; if(o.k==='stat'){ o.stat=o.stat||'zhuo'; o.v=0; } else if(o.k==='res'){ o.res=o.res||'hp'; o.v=0; } else if(o.k==='apply'){ o.eid = o.eid || ((S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''); o.turns = Math.max(1, Number(o.turns)||2); o.stacks = Math.max(1, Number(o.stacks)||1); } else { o.v = o.v==null||typeof o.v==='number' ? '1d6' : o.v; } saveAnd(); renderDetailEff(i); }; });
+  box.querySelectorAll('[data-opk]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opk.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.k = el.value; if(o.k==='stat'){ o.stat=o.stat||'zhuo'; o.v=0; } else if(o.k==='res'){ o.res=o.res||'hp'; o.v=0; } else if(o.k==='apply'){ o.eid = o.eid || ((S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''); o.turns = Math.max(1, Number(o.turns)||2); o.stacks = Math.max(1, Number(o.stacks)||1); } else if(o.k==='shield'){ o.v = 0; } else { o.v = o.v==null||typeof o.v==='number' ? '1d6' : o.v; } saveAnd(); renderDetailEff(i); }; });
   box.querySelectorAll('[data-ope]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.ope.split(':').map(Number); it.blocks[p[0]].ops[p[1]].eid = el.value; saveAnd(); renderDetailEff(i); }; });
   box.querySelectorAll('[data-opt]').forEach(function(el){ el.oninput = function(){ const p=el.dataset.opt.split(':').map(Number); it.blocks[p[0]].ops[p[1]].turns = Math.max(1, Number(el.value)||1); saveAnd(); }; });
   box.querySelectorAll('[data-ops]').forEach(function(el){ el.oninput = function(){ const p=el.dataset.ops.split(':').map(Number); it.blocks[p[0]].ops[p[1]].stacks = Math.max(1, Number(el.value)||1); saveAnd(); }; });
   box.querySelectorAll('[data-opsrc]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opsrc.split(':').map(Number); it.blocks[p[0]].ops[p[1]].src = (el.value==='own'?'own':'src'); saveAnd(); }; });
   box.querySelectorAll('[data-opstat]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opstat.split(':').map(Number); it.blocks[p[0]].ops[p[1]].stat = el.value; saveAnd(); }; });
   box.querySelectorAll('[data-opres]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opres.split(':').map(Number); it.blocks[p[0]].ops[p[1]].res = el.value; saveAnd(); }; });
-  box.querySelectorAll('[data-opv]').forEach(function(el){ el.oninput = function(){ const p=el.dataset.opv.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.v = (o.k==='stat' || o.k==='res') ? (Number(el.value)||0) : el.value; const pv=box.querySelector('[data-prev="'+el.dataset.opv+'"]'); if(pv) pv.textContent = diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}); saveAnd(); }; });
+  box.querySelectorAll('[data-opv]').forEach(function(el){ el.oninput = function(){ const p=el.dataset.opv.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.v = (o.k==='stat' || o.k==='res' || o.k==='shield') ? (Number(el.value)||0) : el.value; const pv=box.querySelector('[data-prev="'+el.dataset.opv+'"]'); if(pv) pv.textContent = diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}); saveAnd(); }; });
 }
 function renderDetailRaces(i){
   const box = $('#detail');
@@ -7087,6 +7094,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .fb-hp i{display:block;height:100%;background:#4ade80}
 #paneFight .fb-shield{height:3px;background:#1b1f27;border-radius:2px;margin:0 0 5px 29px;overflow:hidden}
 #paneFight .fb-shield i{display:block;height:100%;background:#5b8def}
+#paneFight .fb-shield2{height:3px;background:#1b1f27;border-radius:2px;margin:0 0 5px 29px;overflow:hidden}
+#paneFight .fb-shield2 i{display:block;height:100%;width:100%;background:#22d3ee}
 #paneFight .fb-crow{display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0}
 #paneFight .fb-crow .fb-cn{flex:1}
 #paneFight .fb-log{font-size:11px;line-height:1.75;color:#aab4c3;max-height:210px;overflow:auto}
@@ -7231,7 +7240,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         init:Number(u.init) || 0, mid:!!u.mid, joined:Number(u.joined) || 0,
         cds:(u.cds && typeof u.cds === 'object') ? u.cds : {},
         st:Array.isArray(u.st) ? u.st.filter(function(s){ return s && s.name; }) : [],
-        px:Number(u.px) || 0, py:Number(u.py) || 0, block:Number(u.block) || 0,
+        px:Number(u.px) || 0, py:Number(u.py) || 0, block:Number(u.block) || 0, shield:Number(u.shield) || 0,
         mv:Number(u.mv) || 0, mvAp:Number(u.mvAp) || 0,
         effs:Array.isArray(u.effs) ? u.effs.filter(function(x){ return x && x.eid; }).map(function(x){
           return {eid:x.eid, name:String(x.name || '状态'), turns:Math.max(0, Number(x.turns) || 0),
@@ -7335,6 +7344,19 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     for(var i = 0; i < (S.effLib || []).length; i++) if(S.effLib[i].id === eid) return S.effLib[i];
     return null;
   }
+  /* 状态/专长里的「给予护盾」：护盾是独立池，跨回合保留，格挡扣完才轮到它 */
+  function grantShield(u, eff, stk){
+    var add = 0;
+    (eff.blocks || []).forEach(function(b){
+      if(b.at !== 'always') return;
+      (b.ops || []).forEach(function(o){ if(o.k === 'shield') add += Number(o.v) || 0; });
+    });
+    add = Math.round(add * Math.max(1, Number(stk) || 1));
+    if(add <= 0) return 0;
+    u.shield = Math.max(0, Math.round((Number(u.shield) || 0) + add));
+    log(u.name + ' 获得护盾 ' + add + '（当前 ' + u.shield + '）');
+    return add;
+  }
   function attachEff(u, eff, turns, srcU, stacks){
     if(!u || !eff) return;
     u.effs = Array.isArray(u.effs) ? u.effs : [];
@@ -7370,12 +7392,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       old.name = eff.name || '状态';
       if(srcU && srcU.id) old.srcId = srcU.id;
       if(deltas && deltas.blk) u.block = Math.max(Number(u.block) || 0, shieldCap(u));
+      grantShield(u, eff, stk);
       log(u.name + ' 的状态「' + (eff.name || '状态') + '」刷新，' + (perm ? '常驻' : '剩余 ' + old.turns + ' 回合') + (old.stacks > 1 ? '，' + old.stacks + ' 层' : ''));
       return;
     }
     Object.keys(deltas).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) + deltas[k]; });
     u.effs.push({eid:eff.id, name:eff.name || '状态', turns:t, deltas:deltas, srcId:(srcU && srcU.id) || '', perm:perm, stacks:stk});
     if(deltas && deltas.blk) u.block = Math.max(Number(u.block) || 0, shieldCap(u));
+    grantShield(u, eff, stk);
     log(u.name + ' 获得状态「' + (eff.name || '状态') + '」' + (perm ? '（常驻，直到被移除）' : ' ' + t + ' 回合') + (stk > 1 ? '，' + stk + ' 层' : ''));
   }
   function combatSpecsOf(u){
@@ -7444,6 +7468,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             log(u.name + ' 的专长「' + (it.name || '专长') + '」触发（' + effTriggerName(at) + '）：' + EFF_RES_NAME(o.res) + (dv > 0 ? ' +' : ' ') + dv + '，当前 ' + (o.res === 'mp' ? 'MP ' + u.mp : o.res === 'ap' ? 'AP ' + u.ap : 'HP ' + u.hp));
             return;
           }
+          if(o.k === 'shield'){
+            var svP = Math.round(Number(o.v) || 0);
+            if(!svP) return;
+            u.shield = Math.max(0, Math.round((Number(u.shield) || 0) + svP));
+            log(u.name + ' 的专长「' + (it.name || '专长') + '」触发（' + effTriggerName(at) + '）：获得护盾 ' + svP + '，当前 ' + u.shield);
+            return;
+          }
           if(o.k !== 'dmg') return;
           var r = rollDiceExprTotal(o.v, statsOfU(u).F);
           var dmg = Math.max(0, Math.round(r.total));
@@ -7476,6 +7507,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         else if(o.res === 'ap'){ u.ap = Math.max(0, Math.min(u.apMax || u.ap, u.ap + dv)); }
         else { u.hp = Math.max(0, Math.min(u.hpMax || u.hp, u.hp + dv)); }
         log(u.name + ' 使用专长「' + (spec.name || '专长') + '」：' + EFF_RES_NAME(o.res) + (dv > 0 ? ' +' : ' ') + dv);
+        return;
+      }
+      if(o.k === 'shield'){
+        var svA = Math.round(Number(o.v) || 0);
+        if(!svA) return;
+        u.shield = Math.max(0, Math.round((Number(u.shield) || 0) + svA));
+        log(u.name + ' 使用专长「' + (spec.name || '专长') + '」：获得护盾 ' + svA + '，当前 ' + u.shield);
         return;
       }
       if(o.k === 'stat') return;                              /* 主动专长的常驻属性变化不在此结算 */
@@ -7535,6 +7573,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             else if(o.res === 'ap'){ u.ap = Math.max(0, Math.min(u.apMax || u.ap, u.ap + dv)); }
             else { u.hp = Math.max(0, Math.min(u.hpMax || u.hp, u.hp + dv)); }
             log(u.name + ' 的「' + (eff.name || '状态') + '」触发（' + effTriggerName(at) + '）：' + EFF_RES_NAME(o.res) + (dv > 0 ? ' +' : ' ') + dv + '，当前 ' + (o.res === 'mp' ? 'MP ' + u.mp : o.res === 'ap' ? 'AP ' + u.ap : 'HP ' + u.hp));
+            return;
+          }
+          if(o.k === 'shield'){
+            var svE = Math.round((Number(o.v) || 0) * Math.max(1, Number(inst.stacks) || 1));
+            if(!svE) return;
+            u.shield = Math.max(0, Math.round((Number(u.shield) || 0) + svE));
+            log(u.name + ' 的「' + (eff.name || '状态') + '」触发（' + effTriggerName(at) + '）：获得护盾 ' + svE + '，当前 ' + u.shield);
             return;
           }
           if(o.k !== 'dmg') return;
@@ -7632,7 +7677,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   function dside(side){ return 1 + Math.floor(Math.random() * Math.max(1, Number(side) || 1)); }
   function fmtNum(v){ return Math.round((Number(v) || 0) * 100) / 100; }
-  /* 一次受伤：先扣基础防御 → 再扣减伤 → 剩下的由格挡护盾吸收，溢出才掉 HP */
+  /* 一次受伤：基础防御 → 减伤 → 格挡（每回合开始清零）→ 护盾（跨回合保留）→ HP */
   function shieldCap(o){
     var st = statsOfU(o);
     return Math.max(0, Math.round(Number(st.blk) || 0));
@@ -7647,19 +7692,24 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var cap = Math.max(0, Math.round(Number(st.blk) || 0));
     var cur = Math.max(0, Number(o.block) || 0);
     if(cur > cap) cur = cap;
-    var s1 = Math.min(left, cur);
-    o.block = fmtNum(cur - s1);
+    var b1 = Math.min(left, cur);
+    o.block = fmtNum(cur - b1);
+    left -= b1;
+    var sd = Math.max(0, Number(o.shield) || 0);
+    var s1 = Math.min(left, sd);
+    o.shield = fmtNum(sd - s1);
     left -= s1;
     var fin = Math.max(0, fmtNum(left));
     o.hp = Math.max(0, fmtNum((Number(o.hp) || 0) - fin));
-    return {raw: raw, armor: fmtNum(a1), dr: fmtNum(d1), absorb: fmtNum(s1), shield: o.block, fin: fin, hp: o.hp};
+    return {raw: raw, armor: fmtNum(a1), dr: fmtNum(d1), absorb: fmtNum(b1), block: o.block, sAbsorb: fmtNum(s1), shield: o.shield, fin: fin, hp: o.hp};
   }
   function hitText(m){
     var parts = [];
     if(m.armor > 0) parts.push('防御 ' + fmtNum(m.armor));
     if(m.dr > 0) parts.push('减伤 ' + fmtNum(m.dr));
     var s = parts.length ? (' − ' + parts.join(' − ')) : '';
-    if(m.absorb > 0) s += '，格挡吸收 ' + fmtNum(m.absorb) + (m.shield > 0 ? '（护盾余 ' + fmtNum(m.shield) + '）' : '（护盾破）');
+    if(m.absorb > 0) s += '，格挡抵挡 ' + fmtNum(m.absorb) + (m.block > 0 ? '（格挡余 ' + fmtNum(m.block) + '）' : '（格挡破）');
+    if(m.sAbsorb > 0) s += '，护盾抵挡 ' + fmtNum(m.sAbsorb) + (m.shield > 0 ? '（护盾余 ' + fmtNum(m.shield) + '）' : '（护盾破）');
     return s;
   }
   /* 命中判定：近战→壮硕+1D壮硕+1D爆发；远程→协调+2D协调；应对→2D反应+1D爆发 */
@@ -7945,7 +7995,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       ap:C.started ? 0 : s.apMax, apMax:s.apMax,
       init:Math.round(s.b), mid:!!C.started, joined:C.units.length, cds:{}, st:[], effs:[], mods:{}, px:p.px, py:p.py,
       mv:0, mvAp:0,
-      block:Math.round(s.def || s.z * 3)};
+      block:0, shield:0};
     C.units.push(u);
     applySpecMods(u, true);
     log((C.started ? '中途加入：' : '加入战斗：') + u.name + (C.started ? '（当回合 AP 为 0）' : ''));
@@ -8017,14 +8067,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       C.units.forEach(function(x){ fireEff(x, 'roundEnd'); });
       i = 0; C.round++;
       C.units.forEach(function(u){
-        u.ap = u.apMax; u.mv = 0; u.mvAp = 0;
+        u.ap = u.apMax; u.mv = 0; u.mvAp = 0; u.block = 0;
         if(u.cds) Object.keys(u.cds).forEach(function(k){
           var n = (Number(u.cds[k]) || 0) - 1;
           if(n > 0) u.cds[k] = n; else delete u.cds[k];
         });
       });
       C.units.forEach(function(x){ fireEff(x, 'roundStart'); });
-      log('第 ' + C.round + ' 回合开始，全体 AP 重置，CD −1');
+      log('第 ' + C.round + ' 回合开始，全体 AP 重置，格挡清零，CD −1');
     }
     C.activeId = o[i].id;
     var u = o[i];
@@ -8121,11 +8171,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(blockOk){
         var capB = Math.max(0, Math.round(Number(B.blk) || 0));
         def.block = Math.max(Number(def.block) || 0, capB);
-        note += '防御成功，格挡护盾 ' + fmtNum(def.block) + '；';
+        note += '防御成功，格挡 ' + fmtNum(def.block) + '；';
       }
       var m = applyStrike(def, dmg);
       note += '伤害 ' + dmg + hitText(m) + ' → 实扣 ' + m.fin + '，剩余 HP ' + def.hp;
-      if(counter === 'block' && !blockOk) note += '（防御对抗失败，没有获得格挡护盾）';
+      if(counter === 'block' && !blockOk) note += '（防御对抗失败，没有获得格挡）';
       if(counter === 'counter') note += cgUsed ? '（对攻本小回合已用过，按命中结算）' : '（对攻失败）';
       if(counter === 'active'){ def.ap = Math.min(def.apMax || 99, (Number(def.ap) || 0) + 1); note += '，返还 1 AP 用于结算后的主动动作'; }
     }
@@ -8141,8 +8191,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var sh = Math.max(0, Number(u.block) || 0);
     var cap = shieldCap(u);
     var spct = cap > 0 ? Math.max(0, Math.min(100, sh / cap * 100)) : 0;
+    var sd = Math.max(0, Number(u.shield) || 0);
     return '<div class="fb-hp"><i style="width:' + pct + '%"></i></div>' +
-      (sh > 0 ? '<div class="fb-shield" title="格挡护盾 ' + sh + ' / ' + cap + '"><i style="width:' + spct + '%"></i></div>' : '');
+      (sh > 0 ? '<div class="fb-shield" title="格挡 ' + sh + ' / ' + cap + '（每回合清零）"><i style="width:' + spct + '%"></i></div>' : '') +
+      (sd > 0 ? '<div class="fb-shield2" title="护盾 ' + sd + '（跨回合保留，格挡之后结算）"><i></i></div>' : '');
   }
   function initList(){
     var o = order(), me = myUnit();
@@ -8161,6 +8213,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         '</div>' +
         '<div class="fb-vitals"><span class="v-hp">HP ' + u.hp + '/' + u.hpMax + '</span>' +
         ((Number(u.block) || 0) > 0 ? '<span class="v-blk" style="color:#7fb2f0">格挡 ' + u.block + '</span>' : '') +
+        ((Number(u.shield) || 0) > 0 ? '<span class="v-shd" style="color:#22d3ee">护盾 ' + u.shield + '</span>' : '') +
         '<span class="v-mp">MP ' + u.mp + '/' + u.mpMax + '</span>' +
         '<span class="v-ap">AP ' + u.ap + '/' + u.apMax + '</span></div>' + bar(u) +
         (function(){
@@ -8272,7 +8325,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       '<tr><td>基础伤害</td><td>' + s.dmg + '</td><td class="fx">爆发+精神</td></tr>' +
       '<tr><td>基础防御</td><td>' + s.def + '</td><td class="fx">(反应+壮硕+协调)/2</td></tr>' +
       '<tr><td>减伤</td><td><b class="v-dr">' + (s.dr || 0) + '</b></td><td class="fx">0（常驻，只能靠装备/状态等增加）</td></tr>' +
-      '<tr><td>格挡护盾</td><td><b class="v-blk">' + (u.block || 0) + ' / ' + (s.blk || 0) + '</b></td><td class="fx">壮硕×3（防御成功补满，先于 HP 吸收伤害）</td></tr>' +
+      '<tr><td>格挡</td><td><b class="v-blk">' + (u.block || 0) + ' / ' + (s.blk || 0) + '</b></td><td class="fx">壮硕×3（防御成功补满；每回合开始清零）</td></tr>' +
+      '<tr><td>护盾</td><td><b class="v-shd">' + (u.shield || 0) + '</b></td><td class="fx">状态/专长给予（跨回合保留，格挡扣完后结算）</td></tr>' +
       '<tr><td>全判定加成</td><td>' + s.judge + '</td><td class="fx">⌊幸运/3⌋</td></tr>' +
       '<tr><td>移速</td><td>' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.spd) + ' / AP' : '—'; })() + '</td><td class="fx">(爆发+协调)/4 ×负重</td></tr>' +
       '<tr><td>近战距离</td><td><b class="v-melee">' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.melee) : '—'; })() + '</b></td><td class="fx">体型²×0.3+武器体积</td></tr>' +
@@ -8340,7 +8394,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       '<label>武器伤害<input id="fbWeapon" type="number" step="1" value="0"></label>' +
       '<label>附加伤害<input id="fbExtra" type="number" step="1" value="0"></label>' +
       '<button id="fbRoll" class="primary">掷骰结算（消耗 2 AP）</button></div>' +
-      '<div class="fb-rule">命中：近战→力量对抗（壮硕+1D壮硕+1D爆发），远程→协调对抗（协调+2D协调）；出值相同被动方（被攻击者）胜。<br>应对：闪避 2D反应+1D爆发（成功不受伤）；防御 近战力量/远程协调（成功补满格挡护盾）；对攻 协调对抗（成功抵消，每小回合一次）；主动承受（吃满伤害，结算后返还 1 AP 做主动动作）。<br>援护：同阵营、1×移速内可拦，0.3×移速内必成、0.6×移速内需敏捷对抗≥对方 50%、更远需胜出；援护者只能防御或主动。<br>伤害=基础伤害+武器伤害+附加。</div>';
+      '<div class="fb-rule">命中：近战→力量对抗（壮硕+1D壮硕+1D爆发），远程→协调对抗（协调+2D协调）；出值相同被动方（被攻击者）胜。<br>应对：闪避 2D反应+1D爆发（成功不受伤）；防御 近战力量/远程协调（成功补满格挡）；对攻 协调对抗（成功抵消，每小回合一次）；主动承受（吃满伤害，结算后返还 1 AP 做主动动作）。<br>援护：同阵营、1×移速内可拦，0.3×移速内必成、0.6×移速内需敏捷对抗≥对方 50%、更远需胜出；援护者只能防御或主动。<br>受伤顺序：基础防御 → 减伤 → 格挡（每回合开始清零）→ 护盾（状态/专长给予，跨回合保留）→ HP。<br>伤害=基础伤害+武器伤害+附加。</div>';
   }
   function sideHtml(){
     var u = unitById(selId) || myUnit() || C.units[0];
@@ -8354,7 +8408,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       h += statTable(src.obj, u);
       h += abilityHtml(u);
     } else {
-      h += '<div class="fb-meta">HP ' + u.hp + ' / ' + u.hpMax + ((Number(u.block) || 0) > 0 ? ' · 格挡 ' + u.block : '') + ' · AP ' + u.ap + ' / ' + u.apMax + '</div>';
+      h += '<div class="fb-meta">HP ' + u.hp + ' / ' + u.hpMax + ((Number(u.block) || 0) > 0 ? ' · 格挡 ' + u.block : '') + ((Number(u.shield) || 0) > 0 ? ' · 护盾 ' + u.shield : '') + ' · AP ' + u.ap + ' / ' + u.apMax + '</div>';
       h += '<div class="fb-rule">敌方单位的详细属性不可见。</div>';
     }
     if(canControl(u) || isAdmin()){

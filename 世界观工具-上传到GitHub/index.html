@@ -985,7 +985,7 @@ const ATTR_CUR = '属性点'; // 锁定货币：数量由总属性点 − 一级
 const ATTR_KEYS = ['zhuo','bao','xie','fan','jing','xing'];  // 一级属性键（PK 声明在后面，这里单独一份供读档时用）
 
 function blankChar(){
-  return {id:uid(), name:'新建角色', owner:myUser(), race:'魔女', age:'', gender:'', rank:'魔女', size:2, desc:'',
+  return {id:uid(), name:'新建角色', owner:myUser(), race:'魔女', age:'', gender:'', rank:'魔女', size:2, sizeRank:2, desc:'',
     zhuo:0, bao:0, xie:0, fan:0, jing:0, xing:0, load:0, attrPoints:0,
     loc:{u:'',w:'',g:'',r:'',p:''}, facs:[], spellIds:[], specIds:[], favSpells:[], favSpecs:[], favFacs:[],
     talentPoints:0, talent:{}, items:[], summons:[], money:[{name:TP_CUR,amount:0,locked:true},{name:ATTR_CUR,amount:0,locked:true},{name:'金元',amount:0}], equip:{}, slots:{eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']},
@@ -1050,6 +1050,9 @@ function normalizeChar(c){
     x.ledger.push({kind:'in', cur:ATTR_CUR, amount:Number(x.attrPoints)||0, note:'初始属性点（自动迁移）'});
     x.attrPoints = 0;
   }
+  x.sizeRank = Math.max(0, Math.min(8, Math.floor(Number(c.sizeRank))));
+  if(!isFinite(Number(c.sizeRank)) || c.sizeRank === null || c.sizeRank === '' || c.sizeRank === undefined) x.sizeRank = 2;
+  x.items.forEach(it=>{ var w = Number(it.wlen); it.wlen = (isFinite(w) && w >= 0) ? w : 0; });
   x.equip = (c.equip && typeof c.equip==='object') ? c.equip : {};
   x.slots = (c.slots && c.slots.eq && c.slots.acc) ? c.slots : {eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']};
   x.template = Object.assign({name:'',members:[],bonus:''}, (c.template && typeof c.template==='object') ? c.template : {});
@@ -2087,6 +2090,35 @@ function dupItem(kind){
 }
 
 /* ---------- 角色详情 ---------- */
+/* 体型评级 0–8（默认 2 = 1~2m 人形）；老存档没有这项时按 2 处理 */
+function sizeRankOf(o){
+  var r = Number(o && o.sizeRank);
+  if(!isFinite(r)) r = 2;
+  return Math.max(0, Math.min(8, Math.floor(r)));
+}
+/* 武器长度（米）：主手/副手已装备武器取最长；没装备武器视为天武（体积＝体型-1） */
+function weaponLenOf(c){
+  var eq = (c && c.equip) || {}, its = (c && c.items) || [];
+  if(!its.length) return Math.max(0, sizeRankOf(c) - 1) * Math.max(0, sizeRankOf(c) - 1) * 0.3;
+  var found = false, best = 0;
+  ['主手','副手'].forEach(function(sl){
+    var id = eq[sl];
+    if(!id) return;
+    var it = null;
+    for(var i = 0; i < its.length; i++) if(its[i] && its[i].id === id){ it = its[i]; break; }
+    if(!it) return;
+    found = true;
+    best = Math.max(best, Math.max(0, Number(it.wlen) || 0));
+  });
+  if(found) return best;
+  var r = Math.max(0, sizeRankOf(c) - 1);
+  return r * r * 0.3;
+}
+/* 近战基础攻击距离 = 体型²×0.3m + 武器长度（规则书 6.9 距离规则） */
+function meleeReach(c){
+  var r = sizeRankOf(c);
+  return Math.round((r * r * 0.3 + weaponLenOf(c)) * 10) / 10;
+}
 function derived(c){
   const n = v => Number(v) || 0;
   const F = finals(c);
@@ -2164,13 +2196,15 @@ function itemSlots(it){
 }
 function newSummon(){
   return {id:uid(), name:'新召唤物', desc:'', zhuo:10, bao:10, xie:10, fan:10, jing:10, xing:10,
-    size:2, load:0, slots:{eq:[], acc:[]}, gear:{}, spellIds:[], specIds:[]};
+    size:2, sizeRank:2, load:0, slots:{eq:[], acc:[]}, gear:{}, spellIds:[], specIds:[]};
 }
 function normalizeSummon(s){
   const o = Object.assign(newSummon(), s || {});
   o.id = o.id || uid();
   ATTR_KEYS.forEach(k=>{ o[k] = Number(o[k]) || 0; });
   o.size = Number(o.size) || 2;
+  o.sizeRank = Math.max(0, Math.min(8, Math.floor(Number(o.sizeRank))));
+  if(!isFinite(Number(o.sizeRank))) o.sizeRank = 2;
   o.load = Number(o.load) || 0;
   o.name = typeof o.name==='string' ? o.name : '新召唤物';
   o.desc = typeof o.desc==='string' ? o.desc : '';
@@ -2357,7 +2391,8 @@ function renderBackground(c, box){
       fld('性别','<input data-f="gender">'),
       fld('位阶','<select data-f="rank">'+RANKS.map(r=>'<option>'+r+'</option>').join('')+'</select>'),
       fld('体型(m³)','<input type="number" min="0.01" step="0.01" data-f="size">'),
-    '</div></div>',
+      fld('体型评级（0–8）','<select data-f="sizeRank">'+SIZES.map(s=>'<option value="'+s.v+'">'+s.label+'</option>').join('')+'</select>'),
+    '</div><div class="hint">体型评级用于近战距离：体型²×0.3m + 武器长度，默认 2（1~2m 人形）。</div></div>',
     '<div class="card"><h3>当前所处地点</h3>',
       (uni.length ? '<div class="grid5">'+
         fld('宇宙','<select id="loc-u">'+locSel(uni,c.loc.u)+'</select>')+
@@ -2947,6 +2982,9 @@ function renderItemDetail(c, box, idx){
   ];
   if(it.cat==='装备'){
     const allSlots = [...(c.slots.eq||[]), ...(c.slots.acc||[])];
+    rows.push('<div class="card"><h3>武器数据</h3><div class="grid">'+
+      fld('武器长度(米)','<input type="number" data-i="wlen" min="0" step="0.1">')+
+      '</div><div class="hint">留 0 表示没写长度：近战距离只剩「体型²×0.3m」；没装备武器时按天生武器算（体积＝体型−1）。</div></div>');
     rows.push('<div class="card"><h3>占用栏位（可多选）</h3>'+
       (allSlots.length ? '<div class="chips" id="slotChips">'+allSlots.map(x=>'<span class="chip'+(itemSlots(it).includes(x)?' on':'')+'" data-slot="'+esc(x)+'">'+esc(x)+'</span>').join('')+'</div>'
         : '<div class="hint">角色还没有任何栏位，先到「装备」页添加。</div>')+
@@ -3103,6 +3141,7 @@ function statRowsHtml(c){
     ['行动力上限 AP','3+⌊基础协调/15⌋+⌊附加协调/25⌋', 3+Math.floor((Number(c.xie)||0)/15)+Math.floor(Math.max(0,x-(Number(c.xie)||0))/25)],
     ['基础伤害','爆发+精神', b+j],
     ['基础防御','(反应+壮硕+协调)/2', (fq+z+x)/2],
+    ['近战距离','体型²×0.3+武器长度', meleeReach(c)],
     ['全判定加成','⌊幸运/3⌋', Math.floor(k/3)]
   ];
   /* 战外部分 */
@@ -7266,7 +7305,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       dmg: Math.round(b + j),
       def: Math.round((f + z + x) / 2 * 100) / 100,
       judge: Math.floor(k / 3),
-      melee: Math.round((z + b + x + f) / 10 * 10) / 10
+      melee: meleeReach(src)
     };
   }
   function statsOfU(u){
@@ -7281,7 +7320,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       dmg:Math.round(F.bao + F.jing),
       def:Math.round((F.fan + F.zhuo + F.xie) / 2 * 100) / 100,
       judge:Math.floor(F.xing / 3),
-      melee:Math.round((F.zhuo + F.bao + F.xie + F.fan) / 10 * 10) / 10
+      melee:meleeReach(src.obj)
     };
   }
   function effDef(eid){
@@ -8124,7 +8163,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       '<tr><td>基础防御</td><td>' + s.def + '</td><td class="fx">(反应+壮硕+协调)/2</td></tr>' +
       '<tr><td>全判定加成</td><td>' + s.judge + '</td><td class="fx">⌊幸运/3⌋</td></tr>' +
       '<tr><td>移速</td><td>' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.spd) + ' / AP' : '—'; })() + '</td><td class="fx">(爆发+协调)/4 ×负重</td></tr>' +
-      '<tr><td>近战距离</td><td><b class="v-melee">' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.melee) : '—'; })() + '</b></td><td class="fx">(壮硕+爆发+协调+反应)/10</td></tr>' +
+      '<tr><td>近战距离</td><td><b class="v-melee">' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.melee) : '—'; })() + '</b></td><td class="fx">体型²×0.3+武器长度</td></tr>' +
       '</tbody></table>';
     return h;
   }

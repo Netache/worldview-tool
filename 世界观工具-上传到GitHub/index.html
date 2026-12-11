@@ -106,6 +106,8 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .oprow>input[data-fxt]{order:2}
 .oprow>.fxwrap{order:3;flex-basis:100%;max-width:none}
 .oprow>select[data-fxe]{order:3;flex-basis:100%}
+.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}
+.spsec .rowline input[type=number]{width:78px}
 }
 /* 整合：二级属性 / 势力 / 子工具面板 */
 .pane.sub{padding:0;overflow:hidden}
@@ -3418,31 +3420,35 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
         fld('熟练度','<select data-f="prof">'+PROF_STAGES.map((n,k)=>'<option value="'+PROF_TH[k]+'">'+n+'</option>').join('')+'</select>'),
       '</div>',
     '</div>',
-    '<div class="card"><h3>吟唱 / 冷却</h3>',
-      '<div class="grid">',
-        fld(combatSpell ? '吟唱时间（AP）' : '吟唱时间', '<div class="rowline"><input type="number" id="chantVal" style="width:110px" min="0">'+
-          (combatSpell ? '<span class="unitfix">AP</span>' : '<select id="chantUnit" style="width:80px">'+timeOpts(it.chantUnit)+'</select>')+'</div>'),
-        fld(combatSpell ? '冷却时间（回合）' : '冷却时间', '<div class="rowline"><input type="number" id="coolVal" style="width:110px" min="0">'+
-          (combatSpell ? '<span class="unitfix">回合</span>' : '<select id="coolUnit" style="width:80px">'+timeOpts(it.coolUnit)+'</select>')+'</div>'),
+    '<div class="card"><h3>战斗</h3>',
+      '<div class="spsecs">',
+        '<div class="spsec"><div class="spsec-t">时间</div>',
+          '<div class="grid">',
+            fld(combatSpell ? '吟唱时间（AP）' : '吟唱时间', '<div class="rowline"><input type="number" id="chantVal" style="width:96px" min="0">'+
+              (combatSpell ? '<span class="unitfix">AP</span>' : '<select id="chantUnit" style="width:76px">'+timeOpts(it.chantUnit)+'</select>')+'</div>'),
+            fld(combatSpell ? '冷却时间（回合）' : '冷却时间', '<div class="rowline"><input type="number" id="coolVal" style="width:96px" min="0">'+
+              (combatSpell ? '<span class="unitfix">回合</span>' : '<select id="coolUnit" style="width:76px">'+timeOpts(it.coolUnit)+'</select>')+'</div>'),
+          '</div>',
+        '</div>',
+        '<div class="spsec"><div class="spsec-t">范围</div>',
+          '<div class="grid3">',
+            fld('射程','<input type="number" id="rangeVal" min="0" step="1" style="width:96px" placeholder="不限">'),
+            fld('范围','<input type="number" id="areaVal" min="0" step="1" style="width:96px">'),
+            fld('命中判定','<select id="hitVal">'+
+              '<option value="roll">需要命中判定（近战 / 远程按距离选）</option>'+
+              '<option value="must">必中（无需判定）</option>'+
+              '<option value="fixed">固定判定（按百分比）</option>'+
+              '<option value="contest">属性对抗</option>'+
+            '</select>'),
+          '</div>',
+          '<div id="hitExtra"></div>',
+        '</div>',
+        '<div class="spsec"><div class="spsec-t">消耗</div><div id="costBox">'+costRows(it.costs)+'</div>'+
+          '<button id="addCost" style="margin-top:6px">＋ 增加消耗项</button></div>',
+        '<div class="spsec"><div class="spsec-t">战斗结算</div><div id="fxBox"></div>'+
+          '<button id="addFx" style="margin-top:6px">＋ 添加</button></div>',
       '</div>',
     '</div>',
-    '<div class="card"><h3>射程 / 范围</h3>',
-      '<div class="grid">',
-        fld('射程','<input type="number" id="rangeVal" min="0" step="1" style="width:110px" placeholder="不限">'),
-        fld('范围','<input type="number" id="areaVal" min="0" step="1" style="width:110px">'),
-      '</div>',
-      fld('命中判定','<select id="hitVal">'+
-        '<option value="roll">需要命中判定（近战 / 远程按距离选）</option>'+
-        '<option value="must">必中（无需判定）</option>'+
-        '<option value="fixed">固定判定（按百分比）</option>'+
-        '<option value="contest">属性对抗</option>'+
-      '</select>'),
-      '<div id="hitExtra"></div>',
-    '</div>',
-    '<div class="card"><h3>战斗结算</h3><div id="fxBox"></div>',
-      '<button id="addFx" style="margin-top:4px">＋ 添加</button>',
-    '</div>',
-    '<div class="card"><h3>施法消耗</h3><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button></div>',
     '<div class="card"><h3>学习前置 / 学习难度</h3>',
       '<div class="duocol">',
         '<div>'+preHtml(it, 's')+'</div>',
@@ -7045,6 +7051,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 .fxnum input{width:52px!important;flex:0 0 auto!important}
 .fxnum i{font-style:normal;font-size:10px;color:#8b95a5}
 .duocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;align-items:start}
+.spsecs{display:flex;flex-direction:column;gap:12px}
+.spsec{border-top:1px dashed #39414d;padding-top:12px;min-width:0}
+.spsec:first-child{border-top:0;padding-top:2px}
+.spsec-t{font-size:11px;font-weight:700;color:#9fb0c6;letter-spacing:.12em;margin-bottom:6px}
+.spsec .fld{margin-top:0}
+.spsec .rowline input[type=number]{width:96px}
 .duocol .fld{margin:0}
 .sortchips{display:inline-flex;flex-wrap:wrap;gap:4px;margin-right:8px}
 .sortchips .chip{padding:2px 8px;font-size:11px}

@@ -5168,10 +5168,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   async function cloudPull(){
     if(!/^https?:$/.test(location.protocol)) return false;
-    var tok = cloudToken();
     var dir = location.pathname.replace(/[^/]*$/, '');
     var tries = [dir + 'data.json', dir + '../data.json'];
-    if(tok) tries.unshift('https://raw.githubusercontent.com/' + CLOUD.repo + '/' + CLOUD.branch + '/' + cloudEncPath());
     for(var ti = 0; ti < tries.length; ti++){
       try{
         var r = await fetch(tries[ti] + (tries[ti].indexOf('?') < 0 ? ('?t=' + Date.now()) : ''), {cache:'no-store'});
@@ -5311,6 +5309,15 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(chip){
       var tag = mq.ready ? ('在线 ' + peerCount()) : '连接中…';
       if(cloud.lastOk && Date.now() - cloud.lastOk < 300000) tag += ' · 已存档';
+      var isAdmin = !!(window.__perm && window.__perm.admin && window.__perm.admin());
+      if(isAdmin && !cloudToken()){
+        tag += ' · 点我连云存档';
+        chip.style.cursor = 'pointer';
+        chip.onclick = function(){
+          var t = prompt('粘贴 GitHub 令牌（ghp_ 或 github_pat_ 开头，只会存在这台设备的浏览器里）');
+          if(t && t.trim().length > 20){ try{ localStorage.setItem(CLOUD_KEY, t.trim()); }catch(e){} cloudPushSoon(); }
+        };
+      }
       chip.textContent = tag;
       chip.title = cloud.msg || '';
     }

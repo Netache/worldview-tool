@@ -1097,8 +1097,28 @@ function saveUI(){
 }
 
 let allowEmptySave = false;   // 用户主动删掉最后一个角色时置真，允许写空
+/* 图鉴条目（魔法/专长/种族）各自的最后改动时间，供多人合并时判断谁更新 */
+const __itemJson = Object.create(null);
+function stampCodexTs(){
+  ['spells','specs','races'].forEach(function(k){
+    const arr = S[k]; if(!Array.isArray(arr)) return;
+    arr.forEach(function(it){
+      if(!it || !it.id) return;
+      const key = k + ':' + it.id;
+      const j = JSON.stringify(it);
+      if(__itemJson[key] === undefined){
+        __itemJson[key] = j;
+        if(typeof it._ts !== 'number') it._ts = Date.now();
+      } else if(__itemJson[key] !== j){
+        it._ts = Date.now();
+        __itemJson[key] = JSON.stringify(it);
+      }
+    });
+  });
+}
 function save(){
   try{
+    try{ stampCodexTs(); }catch(e){}
     const prev = localStorage.getItem('chartool');
     // 防误清空：角色全没了而上次还有，就不覆盖，且不污染 _prev / _bak
     if(S.chars.length===0 && prev && !allowEmptySave){
@@ -5345,10 +5365,43 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var blob = new Blob([JSON.stringify({ ts: b.ts, reason: b.reason, data: b.data }, null, 2)], { type: 'application/json' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
   }
+  /* 从本地上一份 / 上上份存档里，把当前缺失的魔法、专长、种族补回来（不覆盖已有条目） */
+  function bakMergeCodex(){
+    var cur = null;
+    try{ cur = JSON.parse(localStorage.getItem('chartool') || 'null'); }catch(e){}
+    if(!cur){ alert('当前存档读取失败'); return; }
+    var have = {};
+    ['spells','specs','races'].forEach(function(k){
+      (cur[k] || []).forEach(function(it){ if(it && it.id) have[k + ':' + it.id] = 1; });
+    });
+    var added = [];
+    ['chartool_prev','chartool_bak'].forEach(function(key){
+      var o = null;
+      try{ o = JSON.parse(localStorage.getItem(key) || 'null'); }catch(e){}
+      if(!o) return;
+      ['spells','specs','races'].forEach(function(k){
+        (o[k] || []).forEach(function(it){
+          if(!it || !it.id || have[k + ':' + it.id]) return;
+          have[k + ':' + it.id] = 1;
+          cur[k] = cur[k] || [];
+          cur[k].push(it);
+          added.push(it.name || it.id);
+        });
+      });
+    });
+    if(!added.length){ alert('本地备份（上一份 / 上上份存档）里没有当前缺失的魔法、专长或种族。'); return; }
+    try{
+      localStorage.setItem('chartool', JSON.stringify(cur));
+      localStorage.setItem('wt_snap_tag', '');
+    }catch(e){ alert('写回失败：' + e.message); return; }
+    alert('已补回 ' + added.length + ' 条：' + added.slice(0, 12).join('、') + (added.length > 12 ? ' …' : '') + '\n页面将刷新一次以载入。');
+    location.reload();
+  }
   function bakPanel(){
     var old = el('bakmask'); if(old) old.remove();
     var m = document.createElement('div'); m.id = 'bakmask';
     m.innerHTML = '<div id="bakbox"><div class="rowline"><h3 style="flex:1">本地备份</h3>' +
+      '<button id="bakMerge">补回图鉴条目</button>' +
       '<button id="bakNow">立即备份</button><button id="bakClose">关闭</button></div>' +
       '<div id="bakList"></div>' +
       '<div class="bkhint">每次打开页面自动备份一次：1 小时内的备份全部保留，每天的第一份保留 7 天，其余自动清理。备份存在这台设备的浏览器里，要留成文件点「下载」。</div></div>';
@@ -5356,6 +5409,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     m.onclick = function(e){ if(e.target === m) m.remove(); };
     el('bakClose').onclick = function(){ m.remove(); };
     el('bakNow').onclick = function(){ snapshot('手动'); draw(); };
+    el('bakMerge').onclick = bakMergeCodex;
     function draw(){
       var list = readBaks().sort(function(a,b){ return b.ts - a.ts; });
       var box = el('bakList');
@@ -5438,6 +5492,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             mergedChar = {};
             for(var k in snap.char) mergedChar[k] = snap.char[k];
             mergedChar.chars = mergeCharLists(lo.chars, snap.char.chars);
+            ['spells','specs','races'].forEach(function(k){
+              if(Array.isArray(lo[k]) || Array.isArray(snap.char[k])) mergedChar[k] = mergeById(lo[k], snap.char[k]);
+            });
+            ['purposes','specTypes'].forEach(function(k){
+              if(Array.isArray(lo[k]) || Array.isArray(snap.char[k])) mergedChar[k] = unionStr(lo[k], snap.char[k]);
+            });
+            if(Array.isArray(lo.effects) || Array.isArray(snap.char.effects)) mergedChar.effects = mergeById(lo.effects, snap.char.effects);
             /* 界面归属本地：别人切角色/切页不该把我带走 */
             mergedChar.currentId = (lo.currentId && mergedChar.chars.some(function(c){ return c && c.id === lo.currentId; })) ? lo.currentId : null;
             mergedChar.lastTab = lo.lastTab || 'char';
@@ -5472,6 +5533,30 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return out;
   }
   try{ window.__mergeChars = mergeCharLists; }catch(e){}
+  /* 图鉴条目按 id 合并：两边都有则取 _ts 较新的，绝不让别人旧的一份把新条目冲掉 */
+  function mergeById(a, b){
+    var map = {}, order = [];
+    function put(x){
+      if(!x || !x.id) return;
+      var old = map[x.id];
+      if(!old){ order.push(x.id); map[x.id] = x; return; }
+      if((Number(x._ts) || 0) >= (Number(old._ts) || 0)) map[x.id] = x;
+    }
+    (a || []).forEach(put);
+    (b || []).forEach(put);
+    var out = [];
+    order.forEach(function(id){ if(map[id]) out.push(map[id]); });
+    return out;
+  }
+  function unionStr(a, b){
+    var out = [], seen = {};
+    (a || []).concat(b || []).forEach(function(x){
+      var t = String(x == null ? '' : x); if(!t || seen[t]) return;
+      seen[t] = 1; out.push(x);
+    });
+    return out;
+  }
+  try{ window.__mergeById = mergeById; }catch(e){}
   function hasLocalData(){ try{ return !!localStorage.getItem('chartool'); }catch(e){ return false; } }
   async function pullHashLink(){
     var hash = location.hash || '';
@@ -6365,6 +6450,18 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var me = myUnit();
     return !!(me && me.id === u.id);
   }
+  /* 回合制：只有当前行动单位能动 */
+  function turnLocked(u){ return !!(C && C.started && u && u.id !== C.activeId); }
+  function activeUnit(){ return C && C.activeId ? unitById(C.activeId) : null; }
+  function myTurn(){ var me = myUnit(); return !!(C && C.started && me && me.id === C.activeId); }
+  function actingUnit(){
+    if(C && C.started) return activeUnit() || unitById(selId) || myUnit();
+    return unitById(selId) || myUnit();
+  }
+  function lockTip(u){
+    var a = activeUnit();
+    return '现在是 ' + ((a && a.name) || '别人') + ' 的回合，' + ((u && u.name) || '该单位') + ' 待机中。';
+  }
   function order(){
     return C.units.slice().sort(function(a, b){
       return (b.init - a.init) || (a.joined - b.joined) || String(a.name).localeCompare(String(b.name), 'zh');
@@ -6446,6 +6543,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     C.activeId = o[i].id;
     var u = o[i];
     if(!C.started) C.started = true;
+    selId = u.id;
     log('轮到 ' + u.name + ' 行动');
     commit();
   }
@@ -6585,8 +6683,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var c = src.obj;
     var spells = (S.spells || []).filter(function(s){ return (c.spellIds || []).indexOf(s.id) >= 0; });
     var specs = (S.specs || []).filter(function(s){ return (c.specIds || []).indexOf(s.id) >= 0; });
-    var editable = canControl(u);
-    var h = '<div class="fb-ct">魔法</div><div class="fb-ablist">';
+    var editable = canControl(u) && !turnLocked(u);
+    var h = '';
+    if(canControl(u) && turnLocked(u)) h += '<div class="fb-rule">' + esc(lockTip(u)) + '</div>';
+    h += '<div class="fb-ct">魔法</div><div class="fb-ablist">';
     if(!spells.length) h += '<div class="fb-empty">没有魔法。</div>';
     spells.forEach(function(s){
       var cd = Number(u.cds[s.id]) || 0;
@@ -6636,6 +6736,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   function attackHtml(u){
     if(!canControl(u) && !isAdmin()) return '<div class="fb-rule">只能操作自己的单位。</div>';
+    if(turnLocked(u)) return '<div class="fb-rule">' + esc(lockTip(u)) + '</div>';
     var rows = C.units.map(function(x){
       return '<option value="' + x.id + '">' + esc(x.name) + '（' + esc(campName(x.camp)) + '）</option>';
     }).join('');
@@ -6699,7 +6800,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         (isAdmin() ? '<button id="fbAddUnit">选择角色加入</button>' : '') +
         (isAdmin() ? '<button id="fbAddCamp">＋ 阵营</button>' : '') +
         (isAdmin() && !started ? '<button id="fbStart" class="primary">开始战斗</button>' : '') +
-        (isAdmin() && started ? '<button id="fbNext">下一位</button>' : '') +
+        (started ? '<button id="fbNext"' + ((isAdmin() || myTurn()) ? ' class="primary"' : ' disabled title="还没轮到你"') + '>结束回合</button>' : '') +
         (isAdmin() ? '<button id="fbReset" class="dbtn">清空战斗</button>' : '') +
         '<label class="fb-num">格宽<input id="fbCell" type="number" min="0.5" step="0.5" value="' + C.cellMeters + '">米</label>' +
       '</div>' +
@@ -6722,7 +6823,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     });
     pane.querySelectorAll('[data-cx]').forEach(function(cell){
       cell.onclick = function(){
-        var u = unitById(selId); if(!u || !canControl(u)) return;
+        var u = actingUnit();
+        if(!u || !canControl(u)){
+          var me2 = myUnit();
+          if(C.started && me2 && me2.id !== C.activeId) toast('现在是 ' + ((activeUnit() || {}).name || '别人') + ' 的回合，请等待');
+          return;
+        }
+        if(turnLocked(u)){ toast(lockTip(u)); return; }
         var x = Number(cell.dataset.cx), y = Number(cell.dataset.cy);
         if(u.px === x && u.py === y) return;
         if(C.started && u.ap < 1){ toast('AP 不足，无法移动'); return; }
@@ -6771,7 +6878,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       };
     });
     var st = q('#fbStart'); if(st) st.onclick = startBattle;
-    var nx = q('#fbNext'); if(nx) nx.onclick = nextTurn;
+    var nx = q('#fbNext');
+    if(nx) nx.onclick = function(){ if(nx.disabled) return; nextTurn(); };
     var rs = q('#fbReset'); if(rs) rs.onclick = resetBattle;
     var cb = q('#fbCell');
     if(cb) cb.onchange = function(){ C.cellMeters = Math.max(0.5, Number(cb.value) || 1.5); commit(); };
@@ -6783,9 +6891,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }
     var rol = q('#fbRoll');
     if(rol) rol.onclick = function(){
-      var att = unitById(selId) || myUnit();
+      var att = actingUnit();
       var def = unitById(q('#fbTgt').value);
       if(!att || !def){ toast('选择攻击者与目标'); return; }
+      if(!canControl(att) && !isAdmin()){ toast('只能操作自己的单位'); return; }
+      if(turnLocked(att)){ toast(lockTip(att)); return; }
       if(att.id === def.id){ toast('不能攻击自己'); return; }
       if(C.started && att.ap < 2){ toast('AP 不足（攻击需 2 AP）'); return; }
       rollAttack(att, def, q('#fbMode').value, q('#fbCounter').value, q('#fbWeapon').value, q('#fbExtra').value);
@@ -6810,7 +6920,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var u = unitById(selId) || myUnit(); if(!u) return;
       if(!confirm('把 ' + u.name + ' 移出战斗？')) return;
       C.units = C.units.filter(function(x){ return x.id !== u.id; });
-      if(C.activeId === u.id) C.activeId = '';
+      if(C.activeId === u.id){
+        var rest = C.units.filter(function(x){ return x.id !== u.id; });
+        var nx = rest.slice().sort(function(a, b){ return (b.init - a.init) || (a.joined - b.joined); })[0];
+        C.activeId = nx ? nx.id : '';
+        selId = C.activeId;
+      }
       if(selId === u.id) selId = '';
       log(u.name + ' 离开战斗'); commit();
     };
@@ -6829,7 +6944,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     });
     pane.querySelectorAll('[data-use-spell]').forEach(function(b){
       b.onclick = function(){
-        var u = unitById(selId) || myUnit(); if(!u) return;
+        var u = actingUnit(); if(!u) return;
+        if(turnLocked(u)){ toast(lockTip(u)); return; }
         var sp = null; (S.spells || []).forEach(function(s){ if(s.id === b.dataset.useSpell) sp = s; });
         if(!sp) return;
         var cost = 0; (sp.costs || []).forEach(function(x){ if(/魔力|MP/i.test(x.k || '')) cost += Number(x.v) || 0; });
@@ -6846,7 +6962,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     });
     pane.querySelectorAll('[data-use-spec]').forEach(function(b){
       b.onclick = function(){
-        var u = unitById(selId) || myUnit(); if(!u) return;
+        var u = actingUnit(); if(!u) return;
+        if(turnLocked(u)){ toast(lockTip(u)); return; }
         var sp = null; (S.specs || []).forEach(function(s){ if(s.id === b.dataset.useSpec) sp = s; });
         if(!sp) return;
         log(u.name + ' 使用专长「' + (sp.name || '未命名') + '」');

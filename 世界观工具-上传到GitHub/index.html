@@ -1425,6 +1425,7 @@ function save(){
     try{ const cc = S.chars.find(v=>v && v.id === S.currentId); if(cc) cc._ts = Date.now(); }catch(e){}
     localStorage.setItem('chartool', JSON.stringify(S));
     window.__dataDirty = Date.now();
+    if(window.__cloudAuto) window.__cloudAuto();
   }catch(e){ toast('保存失败：'+e.message+'（可能超出浏览器存储上限）'); }
   finally{ allowEmptySave = false; }
 }
@@ -4805,6 +4806,7 @@ window.__mpMode = function(){ return mode; };
 function persist(){
   __store.backup('maptree','maptree_prev');
   __store.set('maptree', {nodes, factions, v:2});
+  if(window.__cloudAuto) window.__cloudAuto();
 }
 function load(){
   const o = __store.get('maptree');
@@ -5895,6 +5897,7 @@ function sync(){
   if(pv) pv.textContent = (poolMax - spent()) + ' / ' + poolMax;
   __store.backup('talenttree','talenttree_prev');
   __store.set('talenttree', {poolMax, nodes, fns});
+  if(window.__cloudAuto) window.__cloudAuto();
 }
 function save(){ sync(); toast('已保存到浏览器本地'); }
 function load(){
@@ -6489,7 +6492,17 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         }
       }
     }catch(e){}
-    try{ return localStorage.getItem(CLOUD_KEY) || ''; }catch(e){ return ''; }
+    var keys = [CLOUD_KEY, 'wv_gh_token', 'wt_github_token', 'gh_token', 'wt_token'];
+    for(var i = 0; i < keys.length; i++){
+      try{
+        var v = localStorage.getItem(keys[i]) || '';
+        if(v.trim().length > 20){
+          if(keys[i] !== CLOUD_KEY){ try{ localStorage.setItem(CLOUD_KEY, v.trim()); }catch(e){} }
+          return v.trim();
+        }
+      }catch(e){}
+    }
+    return '';
   }
   function cloudEncPath(){
     return CLOUD.path.split('/').map(encodeURIComponent).join('/');
@@ -6542,8 +6555,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!cloudToken()) return;
     if(cloud.timer) clearTimeout(cloud.timer);
     var last = cloud.lastPush || 0;
-    var wait = Math.max(0, 12000 - (Date.now() - last));
-    cloud.timer = setTimeout(function(){ cloud.timer = null; cloudPush(); }, 1500 + wait);
+    var wait = Math.max(0, 5000 - (Date.now() - last));
+    cloud.timer = setTimeout(function(){ cloud.timer = null; cloudPush(); }, 1200 + wait);
   }
   async function cloudPull(){
     if(!/^https?:$/.test(location.protocol)) return false;
@@ -6595,7 +6608,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var chip = document.getElementById('netChip');
     if(!chip) return;
     var tag = '本机';
-    if(cloud.lastOk && Date.now() - cloud.lastOk < 300000) tag = '已存档';
+    if(cloud.pushing) tag = '存档中…';
+    else if(cloud.lastOk && Date.now() - cloud.lastOk < 300000) tag = '已存档 · ' + new Date(cloud.lastOk).toLocaleTimeString('zh-CN');
     var isAdmin = !!(window.__perm && window.__perm.admin && window.__perm.admin());
     if(isAdmin && localStorage.getItem('wt_session') && !cloudToken()){
       tag += ' · 点我连云存档';
@@ -6619,13 +6633,32 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         c = JSON.stringify(cc);
       } else c = localStorage.getItem('chartool') || '';
     }catch(e){ c = localStorage.getItem('chartool') || ''; }
-    return c + '\u0001' + (localStorage.getItem('maptree') || '') + '\u0001' + (localStorage.getItem('talenttree') || '');
+    var cb = '';
+    try{
+      var wo = JSON.parse(localStorage.getItem('wvcombat') || 'null');
+      if(wo && typeof wo === 'object'){
+        var wq = {};
+        for(var wk in wo){ if(wk !== 'log') wq[wk] = wo[wk]; }
+        cb = JSON.stringify(wq);
+      } else cb = localStorage.getItem('wvcombat') || '';
+    }catch(e){ cb = ''; }
+    return c + '\u0001' + (localStorage.getItem('maptree') || '') + '\u0001' + (localStorage.getItem('talenttree') || '') + '\u0001' + cb;
   }
   function hashStr(str){
     var hh = 2166136261;
     for(var i = 0; i < str.length; i++){ hh ^= str.charCodeAt(i); hh = Math.imul(hh, 16777619); }
     return (hh >>> 0).toString(16);
   }
+  /* 任何一次保存都调它：有令牌就自动排队写回云端，不需要点任何按钮 */
+  window.__cloudAuto = function(){
+    try{ if(cloudToken()) cloudPushSoon(); }catch(e){}
+  };
+  /* 自测用：只报状态，不暴露令牌本身 */
+  window.__cloudInfo = function(){
+    var ok = false; try{ ok = !!cloudToken(); }catch(e){}
+    return {tok: ok, msg: cloud.msg || '', lastPush: cloud.lastPush || 0, lastOk: cloud.lastOk || 0,
+      pushing: !!cloud.pushing, timer: !!cloud.timer, hash: cloud.lastHash || ''};
+  };
   /* 把本机四份数据打成一个快照（云端存档用；界面状态不写上云） */
   function snapFromLocal(){
     var o = {v:1, t:Date.now(), ts:Date.now(), char:null, map:null, talent:null, combat:null};
@@ -6639,7 +6672,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function stampOfLocal(){
     return parseInt(hashStr(localRaw()), 16);
   }
-  /* 数据一有改动就自动写回云端存档（12 秒一次上限时） */
+  /* 数据一有改动就自动写回云端存档（最快 5 秒一次） */
   function bootSync(){
     lastSig = hashStr(localRaw());
     paintCloud();
@@ -7063,6 +7096,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         localStorage.setItem(K, JSON.stringify(C));
       }catch(e2){}
     }
+    if(window.__cloudAuto) window.__cloudAuto();
   }
   function commit(){ persist(); render(); }
 

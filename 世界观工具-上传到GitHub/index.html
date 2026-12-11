@@ -567,6 +567,12 @@ button:disabled { opacity:.45;cursor:not-allowed }
 #paneMap #mp-fPlaceAdd select { flex:1 }
 #paneMap #mp-fPlaceAdd button { white-space:nowrap }
 #paneMap .plempty { font-size:12px;color:var(--mut);padding:2px 0 4px }
+/* 分栏拖拽条 */
+#paneMap #mp-split, #paneMap #mp-fSplit { flex:0 0 auto;position:relative;width:9px;background:transparent;cursor:col-resize;touch-action:none;-webkit-user-select:none;user-select:none }
+#paneMap #mp-split::after, #paneMap #mp-fSplit::after { content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:2px;height:40px;border-radius:2px;background:#3a424f }
+#paneMap #mp-split:hover::after, #paneMap #mp-fSplit:hover::after { background:#5b8def }
+#paneMap #mp-split.on, #paneMap #mp-fSplit.on { background:rgba(91,141,239,.14) }
+#paneMap #mp-split.on::after, #paneMap #mp-fSplit.on::after { background:#5b8def }
 </style>
 
 <div id="mp-bar">
@@ -589,12 +595,11 @@ button:disabled { opacity:.45;cursor:not-allowed }
     </select>
   </span>
   <span class="spacer"></span>
-  <button id="mp-export">导出 JSON</button>
-  <button id="mp-import">导入 JSON</button>
   <button id="mp-clear" class="danger">清空</button>
 </div>
 <div id="mp-main">
   <aside id="mp-tree"></aside>
+  <div id="mp-split" title="上下拖动调整列表与详情的高度"></div>
   <section id="mp-detail">
     <h2 id="mp-dTitle">未选择</h2>
     <div id="mp-path"></div>
@@ -630,6 +635,7 @@ button:disabled { opacity:.45;cursor:not-allowed }
 
 <div id="mp-facMain" hidden>
   <aside id="mp-facList"></aside>
+  <div id="mp-fSplit" title="上下拖动调整列表与详情的高度"></div>
   <section id="mp-facDetail">
     <h2 id="mp-fTitle">势力</h2>
     <div id="mp-fEmpty">在左侧新建一个势力。<br>所有势力共用同一套模板：平均强度、最高强度、人数规模、涉及范围、掌控度、忠诚度（0~9 级）+ 善恶九宫格倾向。</div>
@@ -3764,8 +3770,6 @@ $('#mp-sortDir').addEventListener('change', ()=>{
   mpSort[m] = {k:mpSort[m].k, dir:Number($('#mp-sortDir').value)||1};
   saveMpSort(); renderTree(); renderFacList();
 });
-$('#mp-export').onclick = exportJson;
-$('#mp-import').onclick = importJson;
 $('#mp-clear').onclick = clearAll;
 
 /* ---------- 初始 ---------- */
@@ -3845,6 +3849,57 @@ function importMaidWorld(){
     importMaidWorld();
   };
   $('#mp-bar').appendChild(ib);
+/* ---------- 地图/势力 分栏拖拽（手机竖排、桌面横排） ---------- */
+(function(){
+  const isMob = () => matchMedia('(max-width:860px)').matches;
+  function makeSplit(barId, listId, boxId, keyMob, keyDesk){
+    const bar = document.getElementById(barId), list = document.getElementById(listId), box = document.getElementById(boxId);
+    if(!bar || !list || !box) return;
+    function restore(){
+      list.style.flex = ''; list.style.height = ''; list.style.maxHeight = ''; list.style.width = ''; list.style.minWidth = '';
+      if(isMob()){
+        const h = Number(localStorage.getItem(keyMob));
+        if(h > 60){ list.style.flex = '0 0 auto'; list.style.height = h + 'px'; list.style.maxHeight = 'none'; }
+      } else {
+        const w = Number(localStorage.getItem(keyDesk));
+        if(w > 120){ list.style.flex = '0 0 auto'; list.style.width = w + 'px'; list.style.minWidth = '0'; }
+      }
+    }
+    let drag = false;
+    bar.addEventListener('pointerdown', e=>{
+      drag = true; bar.classList.add('on');
+      try { bar.setPointerCapture(e.pointerId); } catch(x) {}
+      e.preventDefault();
+    });
+    bar.addEventListener('pointermove', e=>{
+      if(!drag) return;
+      const r = box.getBoundingClientRect();
+      if(isMob()){
+        const h = Math.max(80, Math.min(r.height - 150, e.clientY - r.top));
+        list.style.flex = '0 0 auto'; list.style.height = h + 'px'; list.style.maxHeight = 'none';
+      } else {
+        const w = Math.max(160, Math.min(r.width - 280, e.clientX - r.left));
+        list.style.flex = '0 0 auto'; list.style.width = w + 'px'; list.style.minWidth = '0';
+      }
+    });
+    const stop = ()=>{
+      if(!drag) return;
+      drag = false; bar.classList.remove('on');
+      if(isMob()) localStorage.setItem(keyMob, Math.round(list.getBoundingClientRect().height));
+      else localStorage.setItem(keyDesk, Math.round(list.getBoundingClientRect().width));
+    };
+    bar.addEventListener('pointerup', stop);
+    bar.addEventListener('pointercancel', stop);
+    bar.addEventListener('lostpointercapture', stop);
+    bar.addEventListener('dblclick', ()=>{
+      localStorage.removeItem(keyMob); localStorage.removeItem(keyDesk); restore();
+    });
+    restore();
+    addEventListener('resize', restore);
+  }
+  makeSplit('mp-split','mp-tree','mp-main','mp_split_h','mp_split_w');
+  makeSplit('mp-fSplit','mp-facList','mp-facMain','mpf_split_h','mpf_split_w');
+})();
 
 })();
 
@@ -5621,7 +5676,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   #paneTree #tt-bar h1{font-size:14px}
   #paneTree #tt-wrap{padding:16px}
   #paneMap #mp-main,#paneMap #mp-facMain{flex-direction:column}
-  #paneMap #mp-tree,#paneMap #mp-facList{width:100%;min-width:0;max-height:38vh;border-right:0;border-bottom:1px solid var(--line)}
+  #paneMap #mp-tree,#paneMap #mp-facList{width:100%;min-width:0;max-height:32vh;border-right:0;border-bottom:0}
+  #paneMap #mp-split,#paneMap #mp-fSplit{width:auto;height:16px;cursor:row-resize;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  #paneMap #mp-split::after,#paneMap #mp-fSplit::after{width:52px;height:3px}
   #paneMap #mp-detail,#paneMap #mp-facDetail{padding:12px}
   #paneMap .rgrid{grid-template-columns:1fr}
   .authbox{width:min(92vw,360px);padding:18px 16px 14px}

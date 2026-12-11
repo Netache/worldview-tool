@@ -794,7 +794,7 @@ function blankChar(){
     ledger:[], template:{name:'', members:[], bonus:''}};
 }
 function defaults(){
-  return {chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[],
+  return {chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], cdxDel:{},
     purposes:['杀伤','防护','生活','辅助','特殊'],
     specTypes:['被动','主动','特殊'],
     effects:DEFAULT_EFFECTS.slice()};
@@ -871,6 +871,7 @@ function load(){
       d.races = Array.isArray(o.races) ? o.races : [];
       d.purposes = Array.isArray(o.purposes) ? o.purposes : d.purposes;
       d.specTypes = Array.isArray(o.specTypes) ? o.specTypes : d.specTypes;
+      d.cdxDel = (o.cdxDel && typeof o.cdxDel === 'object' && !Array.isArray(o.cdxDel)) ? o.cdxDel : {};
       d.effects = Array.isArray(o.effects) && o.effects.length ? o.effects.slice() : DEFAULT_EFFECTS.slice();
     d.effects = d.effects.filter(x=>['核心','分支','成长','天赋','学术','特殊'].indexOf(x)<0);
     if(!d.effects.length) d.effects = DEFAULT_EFFECTS.slice();
@@ -1665,6 +1666,8 @@ function delCodex(kind){
   if(i<0 || !arr[i]) return;
   if(!confirm('删除「'+(arr[i].name||'未命名')+'」？')) return;
   const id = arr[i].id;
+  S.cdxDel = S.cdxDel || {};
+  S.cdxDel[kind + ':' + id] = Date.now();   // 删除墓碑：合并时压过旧副本
   arr.splice(i,1);
   if(kind==='spells') S.chars.forEach(c=>{ c.spellIds=(c.spellIds||[]).filter(x=>x!==id); });
   if(kind==='specs') S.chars.forEach(c=>{ c.specIds=(c.specIds||[]).filter(x=>x!==id); if(c.template) c.template.members=(c.template.members||[]).filter(x=>x!==id); });
@@ -3242,6 +3245,8 @@ function renderDetailRaces(i){
   delCard.querySelector('#delRace').onclick = ()=>{
     if(!confirm('删除种族「'+(it.name||'未命名')+'」？')) return;
     S.races = S.races.filter(r=>r.id !== it.id);
+    S.cdxDel = S.cdxDel || {};
+    S.cdxDel['races:' + it.id] = Date.now();
     sel.races = -1;
     save(); renderList('races'); renderDetail('races'); renderTools();
   };
@@ -5382,6 +5387,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       ['spells','specs','races'].forEach(function(k){
         (o[k] || []).forEach(function(it){
           if(!it || !it.id || have[k + ':' + it.id]) return;
+          var dead = Number((cur.cdxDel || {})[k + ':' + it.id]) || 0;
+          if(dead && !((Number(it._ts) || 0) > dead)) return;
           have[k + ':' + it.id] = 1;
           cur[k] = cur[k] || [];
           cur[k].push(it);
@@ -5492,13 +5499,15 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             mergedChar = {};
             for(var k in snap.char) mergedChar[k] = snap.char[k];
             mergedChar.chars = mergeCharLists(lo.chars, snap.char.chars);
+            var delMap = mergeDelMaps(lo.cdxDel, snap.char.cdxDel);
+            mergedChar.cdxDel = delMap;
             ['spells','specs','races'].forEach(function(k){
-              if(Array.isArray(lo[k]) || Array.isArray(snap.char[k])) mergedChar[k] = mergeById(lo[k], snap.char[k]);
+              if(Array.isArray(lo[k]) || Array.isArray(snap.char[k])) mergedChar[k] = applyTombstones(mergeById(lo[k], snap.char[k]), delMap, k);
             });
             ['purposes','specTypes'].forEach(function(k){
               if(Array.isArray(lo[k]) || Array.isArray(snap.char[k])) mergedChar[k] = unionStr(lo[k], snap.char[k]);
             });
-            if(Array.isArray(lo.effects) || Array.isArray(snap.char.effects)) mergedChar.effects = mergeById(lo.effects, snap.char.effects);
+            if(Array.isArray(lo.effects) || Array.isArray(snap.char.effects)) mergedChar.effects = unionStr(lo.effects, snap.char.effects);
             /* 界面归属本地：别人切角色/切页不该把我带走 */
             mergedChar.currentId = (lo.currentId && mergedChar.chars.some(function(c){ return c && c.id === lo.currentId; })) ? lo.currentId : null;
             mergedChar.lastTab = lo.lastTab || 'char';
@@ -5557,6 +5566,24 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return out;
   }
   try{ window.__mergeById = mergeById; }catch(e){}
+  function mergeDelMaps(a, b){
+    var out = {};
+    [a, b].forEach(function(m){
+      if(!m || typeof m !== 'object') return;
+      Object.keys(m).forEach(function(k){
+        out[k] = Math.max(Number(out[k]) || 0, Number(m[k]) || 0);
+      });
+    });
+    return out;
+  }
+  function applyTombstones(list, del, kind){
+    return (list || []).filter(function(it){
+      if(!it || !it.id) return true;
+      var dead = Number((del || {})[kind + ':' + it.id]) || 0;
+      if(!dead) return true;
+      return (Number(it._ts) || 0) > dead;   // 删除之后又被改过，说明是有意重建
+    });
+  }
   function hasLocalData(){ try{ return !!localStorage.getItem('chartool'); }catch(e){ return false; } }
   async function pullHashLink(){
     var hash = location.hash || '';
@@ -6454,6 +6481,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function turnLocked(u){ return !!(C && C.started && u && u.id !== C.activeId); }
   function activeUnit(){ return C && C.activeId ? unitById(C.activeId) : null; }
   function myTurn(){ var me = myUnit(); return !!(C && C.started && me && me.id === C.activeId); }
+  function alive(){ return order().filter(function(u){ return (Number(u.hp) || 0) > 0; }); }
+  function canEndTurn(){
+    if(!(C && C.started)) return false;
+    if(isAdmin()) return true;
+    var a = activeUnit();
+    if(a && (Number(a.hp) || 0) <= 0) return true;   // 当前单位已倒下，谁都可以推进
+    return myTurn();
+  }
   function actingUnit(){
     if(C && C.started) return activeUnit() || unitById(selId) || myUnit();
     return unitById(selId) || myUnit();
@@ -6519,13 +6554,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(!u.init) u.init = Math.round(s.b);
       u.mid = false; u.joined = C.units.indexOf(u);
     });
-    var o = order();
+    var o = alive();
     C.activeId = o.length ? o[0].id : '';
     log('战斗开始：第 1 回合，先攻第一 ' + (o.length ? o[0].name : '—'));
     commit();
   }
   function nextTurn(){
-    var o = order(); if(!o.length) return;
+    var o = alive(); if(!o.length){ toast('没有可行动的单位了'); return; }
     var i = -1;
     for(var k = 0; k < o.length; k++) if(o[k].id === C.activeId) i = k;
     i++;
@@ -6793,14 +6828,15 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       '<div class="fb-bar">' +
         '<b class="fb-title">战斗</b>' +
         '<span class="fb-state">' + (started ? '第 ' + C.round + ' 回合' : '未开战') + '</span>' +
-        '<span class="fb-sub">' + (C.activeId ? '当前：' + esc((unitById(C.activeId) || {}).name || '') : '') + '</span>' +
+        '<span class="fb-sub"' + ((started && !isAdmin() && myUnit() && !myTurn()) ? ' style="color:#e0b34d"' : '') + '>' +
+          (C.activeId ? (((started && !isAdmin() && myUnit() && !myTurn()) ? '等待：' : '当前：') + esc((unitById(C.activeId) || {}).name || '')) : '') + '</span>' +
         '<span class="fb-sp"></span>' +
         '<select id="fbCamp">' + C.camps.map(function(c){ return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('') + '</select>' +
         (me ? '<button id="fbJoin" disabled>已在战斗中</button>' : '<button id="fbJoin" class="primary">加入战斗</button>') +
         (isAdmin() ? '<button id="fbAddUnit">选择角色加入</button>' : '') +
         (isAdmin() ? '<button id="fbAddCamp">＋ 阵营</button>' : '') +
         (isAdmin() && !started ? '<button id="fbStart" class="primary">开始战斗</button>' : '') +
-        (started ? '<button id="fbNext"' + ((isAdmin() || myTurn()) ? ' class="primary"' : ' disabled title="还没轮到你"') + '>结束回合</button>' : '') +
+        (started ? '<button id="fbNext"' + (canEndTurn() ? ' class="primary"' : ' disabled title="还没轮到你"') + '>结束回合</button>' : '') +
         (isAdmin() ? '<button id="fbReset" class="dbtn">清空战斗</button>' : '') +
         '<label class="fb-num">格宽<input id="fbCell" type="number" min="0.5" step="0.5" value="' + C.cellMeters + '">米</label>' +
       '</div>' +
@@ -6927,6 +6963,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         selId = C.activeId;
       }
       if(selId === u.id) selId = '';
+      if(!C.units.length){ C.started = false; C.round = 0; C.activeId = ''; C.log = []; }
       log(u.name + ' 离开战斗'); commit();
     };
     var ast = q('#fbAddSt');

@@ -6855,6 +6855,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         cds:(u.cds && typeof u.cds === 'object') ? u.cds : {},
         st:Array.isArray(u.st) ? u.st.filter(function(s){ return s && s.name; }) : [],
         px:Number(u.px) || 0, py:Number(u.py) || 0, block:Number(u.block) || 0,
+        mv:Number(u.mv) || 0, mvAp:Number(u.mvAp) || 0,
         effs:Array.isArray(u.effs) ? u.effs.filter(function(x){ return x && x.eid; }) : [],
         mods:(u.mods && typeof u.mods === 'object' && !Array.isArray(u.mods)) ? u.mods : {}
       };
@@ -7065,11 +7066,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     out.judge = Number(st.judge) || 0;
     out.dmg = Number(st.dmg) || 0;
     out.def = Number(st.def) || 0;
-    var apMax = Math.max(1, Number(u.apMax) || 1);
-    out.perAp = out.spd > 0 ? out.spd / apMax : 0;           /* 每 1 AP 可移动米数 */
+    out.perAp = out.spd > 0 ? out.spd : 0;                   /* 1 AP 可移动米数 = 移速 */
     return out;
   }
   function metersText(m){ return (Math.round(m * 10) / 10) + ' 米'; }
+  function r1(n){ return Math.round((Number(n) || 0) * 10) / 10; }
   function spellRange(sp){
     if(!sp) return null;
     if(sp.range === null || sp.range === undefined || sp.range === '') return null;   /* 旧魔法：不限 */
@@ -7187,6 +7188,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       hp:s.hpMax, hpMax:s.hpMax, mp:s.mpMax, mpMax:s.mpMax,
       ap:C.started ? 0 : s.apMax, apMax:s.apMax,
       init:Math.round(s.b), mid:!!C.started, joined:C.units.length, cds:{}, st:[], effs:[], mods:{}, px:p.px, py:p.py,
+      mv:0, mvAp:0,
       block:Math.round(s.def || s.z * 3)};
     C.units.push(u);
     log((C.started ? '中途加入：' : '加入战斗：') + u.name + (C.started ? '（当回合 AP 为 0）' : ''));
@@ -7210,7 +7212,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(u.hp > u.hpMax) u.hp = u.hpMax;
       if(u.mp > u.mpMax) u.mp = u.mpMax;
       if(!u.init) u.init = Math.round(s.b);
-      u.mid = false; u.joined = C.units.indexOf(u);
+      u.mid = false; u.joined = C.units.indexOf(u); u.mv = 0; u.mvAp = 0;
     });
     var o = alive();
     C.activeId = o.length ? o[0].id : '';
@@ -7228,7 +7230,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       C.units.forEach(function(x){ fireEff(x, 'roundEnd'); });
       i = 0; C.round++;
       C.units.forEach(function(u){
-        u.ap = u.apMax;
+        u.ap = u.apMax; u.mv = 0; u.mvAp = 0;
         if(u.cds) Object.keys(u.cds).forEach(function(k){
           var n = (Number(u.cds[k]) || 0) - 1;
           if(n > 0) u.cds[k] = n; else delete u.cds[k];
@@ -7241,6 +7243,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var u = o[i];
     if(!C.started) C.started = true;
     selId = u.id;
+    u.mv = 0; u.mvAp = 0;
     log('轮到 ' + u.name + ' 行动');
     fireEff(u, 'turnStart');
     commit();
@@ -7351,7 +7354,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     h += '</div>';
     h += '<div class="fb-rule">' + (aimSp
       ? '施法中：点高亮格子作为落点（射程 ' + rangeText(aimSp) + '、范围 ' + areaText(aimSp) + '），点「取消施法」退出。'
-      : '点空格移动：AP 按角色移速折算（移速越快越省 AP），落脚处不能有单位；直线被挡时要看跳跃距离够不够。') + '</div></div>';
+      : '点空格移动：按直线距离计费，1 AP 换移速那么多距离，同一回合内连续走会累计扣 AP；落脚处不能有单位，直线被挡要看跳跃距离。') + '</div></div>';
     return h;
   }
   function statTable(src, u){
@@ -7374,7 +7377,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   function actionList(u){
     var ap = u.ap, rows = [
-      ['主动动作（攻击 / 主要动作）', 2], ['移动（按移速折算，1 AP 起）', 1], ['飞行（起飞/维持/落地）', 1],
+      ['主动动作（攻击 / 主要动作）', 2], ['移动（1 AP = 移速，直线计费）', 1], ['飞行（起飞/维持/落地）', 1],
       ['瞬发动作', 1], ['援护（本回合第一次）', 1], ['援护（后续）', 2], ['强制瞬发', 3], ['对话交流', 0]
     ];
     var h = '<div class="fb-acts">';
@@ -7387,12 +7390,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(ba.ok){
       var perAp = ba.perAp > 0 ? ba.perAp : C.cellMeters;
       var cells = perAp / Math.max(0.1, C.cellMeters);
+      var mv0 = Number(u.mv) || 0, mvAp0 = Number(u.mvAp) || 0;
+      var leftM = Math.max(0, (mvAp0 + (Number(u.ap) || 0)) * perAp - mv0);
       h += '<div class="fb-rule">' + (ba.spd > 0
-        ? ('移速 ' + metersText(ba.spd) + '/回合 → 每 AP 约 ' + metersText(perAp) + '（' + (Math.round(cells * 10) / 10) + ' 格）')
+        ? ('1 AP = 移速 ' + metersText(perAp) + '（约 ' + r1(cells) + ' 格）；本回合已走 ' + metersText(mv0) + '，还能走 ' + metersText(leftM))
         : '移速 0（负重脱力）——开战后不能移动') +
         '；跳跃距离 ' + metersText(ba.jump) + '；格挡 ' + u.block + '；判定 +' + ba.judge + '。</div>';
     }
-    h += '<div class="fb-rule">当前 AP ' + ap + '：可做 ' + Math.floor(ap / 2) + ' 次主动动作，移动按上面的折算。</div>';
+    h += '<div class="fb-rule">当前 AP ' + ap + '：可做 ' + Math.floor(ap / 2) + ' 次主动动作；移动按「1 AP = 移速」累计计费。</div>';
     return h;
   }
   function abilityHtml(u){
@@ -7591,14 +7596,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(u.px === x && u.py === y) return;
         var occ = C.units.filter(function(o){ return o.id !== u.id && o.px === x && o.py === y; })[0];
         if(occ){ toast('这一格站着 ' + occ.name + '，换一格'); return; }
-        var dist = Math.max(Math.abs(x - u.px), Math.abs(y - u.py));
-        var meters = dist * C.cellMeters;
+        var dx = x - u.px, dy = y - u.py;
+        var steps = Math.max(Math.abs(dx), Math.abs(dy));        /* 路径格子数：挡人 / 跳跃判定用 */
+        var lineCells = Math.sqrt(dx * dx + dy * dy);            /* 直线距离（格）：移动计费 */
+        var meters = lineCells * C.cellMeters;
         var ba = battleAttrs(u);
         /* 直线路径上有单位挡着：要靠跳跃距离越过去 */
         var crossed = null;
-        if(dist >= 2 && (u.px === x || u.py === y || Math.abs(x - u.px) === Math.abs(y - u.py))){
-          var sx = Math.sign(x - u.px), sy = Math.sign(y - u.py);
-          for(var sp = 1; sp < dist; sp++){
+        if(steps >= 2 && (dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy))){
+          var sx = Math.sign(dx), sy = Math.sign(dy);
+          for(var sp = 1; sp < steps; sp++){
             var cx = u.px + sx * sp, cy = u.py + sy * sp;
             var occ2 = C.units.filter(function(o){ return o.id !== u.id && o.px === cx && o.py === cy; })[0];
             if(occ2){ crossed = occ2; break; }
@@ -7608,21 +7615,27 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             return;
           }
         }
+        var need = 0;
         if(C.started){
           if(ba.ok && ba.kind === 'char' && ba.spd <= 0 && !isAdmin()){ toast('移速为 0（负重脱力），走不动'); return; }
-          var perAp = ba.perAp > 0 ? ba.perAp : C.cellMeters;
-          var need = Math.max(1, Math.ceil(meters / perAp));
-          if(u.ap < need){
-            toast('走 ' + dist + ' 格（' + metersText(meters) + '）要 ' + need + ' AP，现在只有 ' + u.ap + '（移速 ' + metersText(ba.spd) + '/回合，每 AP 约 ' + metersText(perAp) + '）');
+          var perAp = ba.perAp > 0 ? ba.perAp : C.cellMeters;     /* 1 AP = 移速（米） */
+          var mv0 = Number(u.mv) || 0, spent0 = Number(u.mvAp) || 0;
+          var totalNeed = Math.ceil((mv0 + meters) / perAp - 1e-9);
+          need = Math.max(0, totalNeed - spent0);
+          if(need > u.ap){
+            var leftM = Math.max(0, (spent0 + u.ap) * perAp - mv0);
+            toast('直线 ' + r1(lineCells) + ' 格（' + metersText(meters) + '）要 ' + need + ' AP，现在只剩 ' + u.ap + ' AP；本回合还能走 ' + metersText(leftM) + '（1 AP = 移速 ' + metersText(perAp) + '）');
             return;
           }
           u.ap -= need;
-          fireEff(u, 'costAP');
+          u.mvAp = spent0 + need;
+          u.mv = mv0 + meters;
+          if(need > 0) fireEff(u, 'costAP');
         }
         u.px = x; u.py = y;
         fireEff(u, 'move');
         log(u.name + (crossed ? ' 跃过 ' + crossed.name + ' 移动到 ' : ' 移动到 ') + '(' + x + ',' + y + ')' +
-          (C.started ? '，' + dist + ' 格 / ' + metersText(meters) + '，AP −' + Math.max(1, Math.ceil(meters / (ba.perAp > 0 ? ba.perAp : C.cellMeters))) : ''));
+          (C.started ? '，直线 ' + r1(lineCells) + ' 格 / ' + metersText(meters) + '，AP −' + need + '（本回合累计 ' + metersText(u.mv) + '）' : ''));
         commit();
       };
     });

@@ -45,6 +45,13 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .lmode button.on{background:var(--pri);color:#fff}
 .lbody{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
 .lrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}
+.lbar-head{width:100%}
+.lbar-tg{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;background:#1f242c;color:#cdd6e2;font:inherit;font-size:12px;padding:4px 12px;cursor:pointer;max-width:100%}
+.lbar-tg:hover{background:#2f3744}
+.lbar-caret{font-size:10px;opacity:.8;width:10px;text-align:center}
+.lbar-sum{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60vw}
+.lbar-body{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+.lbar-body[hidden]{display:none!important}
 .ltag{flex:none;font-size:12px;color:#b7c0cd;background:#1f242c;border:1px solid var(--line);border-radius:6px;padding:2px 8px}
 .lbar .lbl{font-size:12px;color:var(--mut);white-space:nowrap}
 .lbar select.fsel{width:auto;min-width:104px}
@@ -2749,11 +2756,47 @@ function renderPane(kind){
   saveUI();   // 记住图鉴页签 + 子分类 + 筛选 / 排序
 }
 /* 列表栏：筛选与排序各自独立、同时可用 */
+function barSummary(kind){
+  const out = [];
+  const cu = (kind==='races') ? (raceFilter.tier || '全部') : sub[kind];
+  if(cu && cu !== '全部') out.push(cu);
+  if(kind==='spells'){
+    if(filters.ring && filters.ring !== '全部') out.push(filters.ring + '环');
+    if(filters.prof && filters.prof !== '全部') out.push(filters.prof);
+  } else if(kind==='specs'){
+    if(filters.rar && filters.rar !== '全部') out.push(filters.rar);
+    if(filters.rank && filters.rank !== '全部') out.push(filters.rank);
+  }
+  if(isSubKind(kind) && filters.learn && filters.learn !== '全部') out.push(filters.learn);
+  const sd = LIST_SORT[kind] || {k:'名称', dir:1};
+  if(sd && (sd.k !== '名称' || sd.dir !== 1)) out.push('按' + sd.k + (sd.dir === -1 ? '↓' : '↑'));
+  return out.join(' · ');
+}
+function isSubKind(kind){ return kind==='spells' || kind==='specs'; }
+function updateBarSummary(kind){
+  const el = document.querySelector('#subtabs .lbar-sum');
+  if(el) el.textContent = barSummary(kind) || '全部';
+}
 function renderListBar(kind){
   const box = $('#subtabs');
+  UI.foldBar = UI.foldBar || {};
+  const open = !!UI.foldBar[kind];              /* 默认收起，点一下才展开 */
+  const sum = barSummary(kind);
   box.innerHTML =
-    '<div class="lrow"><span class="ltag">筛选</span>'+filterPaneHtml(kind)+'</div>'+
-    '<div class="lrow"><span class="ltag">排序</span>'+sortPaneHtml(kind)+'</div>';
+    '<div class="lbar-head"><button type="button" id="lbarTg" class="lbar-tg">'+
+      '<span class="lbar-caret">'+(open ? '▾' : '▸')+'</span><span>筛选与排序</span>'+
+      '<span class="lbar-sum">'+esc(sum || '全部')+'</span>'+
+    '</button></div>'+
+    '<div class="lbar-body" id="lbarBody"'+(open ? '' : ' hidden')+'>'+
+      '<div class="lrow"><span class="ltag">筛选</span>'+filterPaneHtml(kind)+'</div>'+
+      '<div class="lrow"><span class="ltag">排序</span>'+sortPaneHtml(kind)+'</div>'+
+    '</div>';
+  const tg = box.querySelector('#lbarTg');
+  if(tg) tg.onclick = ()=>{
+    UI.foldBar[kind] = !UI.foldBar[kind];
+    saveUI();
+    renderListBar(kind);
+  };
   bindFilterPane(kind, box);
   bindSortPane(kind, box);
   saveUI();
@@ -2877,6 +2920,7 @@ function renderList(kind){
   if(items.length===0){
     box.innerHTML = '<div class="hint" style="padding:10px">'+(arr.length ? '没有符合筛选条件的条目。' : '图鉴里还没有条目，点上方「＋」新建。')+'</div>';
     if(kind==='spells'||kind==='specs') renderTools();
+    try{ updateBarSummary(kind); }catch(e){}
     return;
   }
   box.innerHTML = '';
@@ -2900,6 +2944,7 @@ function renderList(kind){
   });
   applyListFilter(kind);
   if(kind==='spells'||kind==='specs') renderTools();
+  try{ updateBarSummary(kind); }catch(e){}
   saveUI();   // 记住子分类 / 筛选 / 选中项
 }
 function subInfo(kind, it){

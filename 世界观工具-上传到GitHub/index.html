@@ -763,6 +763,26 @@ const CHANT_UNITS = ['AP'];
 const COOL_UNITS = ['回合'];
 const SEC_OF = {'秒':1,'分':60,'时':3600,'日':86400,'月':2592000,'年':31104000};
 const DEFAULT_EFFECTS = ['无'];
+/* 魔法用途：原来的 杀伤/防护/生活/辅助/特殊 已下线，只保留 战斗 / 非战斗 */
+const SPELL_USES = ['战斗','非战斗'];
+const SPELL_USE_LEGACY_COMBAT = ['杀伤','防护','辅助','特殊'];
+function migrateSpellUsesList(list){
+  (list || []).forEach(sp=>{
+    if(!sp) return;
+    const arr = Array.isArray(sp.uses) ? sp.uses : [];
+    let v;
+    if(arr.indexOf('战斗') >= 0) v = '战斗';
+    else if(arr.indexOf('非战斗') >= 0) v = '非战斗';
+    else if(arr.some(u=>SPELL_USE_LEGACY_COMBAT.indexOf(u) >= 0)) v = '战斗';
+    else if(arr.indexOf('生活') >= 0) v = '非战斗';
+    else v = '战斗';
+    sp.uses = [v];
+  });
+}
+function normalizeSpellUses(){
+  S.purposes = SPELL_USES.slice();
+  migrateSpellUsesList(S.spells);
+}
 /* 这两个名字表必须在 load() 之前就位：normalizeChar 在解析阶段就会用到它们
    （放在后面会命中 TDZ，导致整份角色表加载失败被清空——2026-12-08 定位） */
 const SEC_NAMES = ['生命上限 HP','魔力上限 MP','行动力上限 AP','基础伤害','基础防御','负重上限','移动速度','跳跃高度','跳跃距离','飞行高度','视野距离','最大发力','全判定加成'];
@@ -795,7 +815,7 @@ function blankChar(){
 }
 function defaults(){
   return {chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], cdxDel:{}, charDel:{},
-    purposes:['杀伤','防护','生活','辅助','特殊'],
+    purposes:SPELL_USES.slice(),
     specTypes:['被动','主动','特殊'],
     effects:DEFAULT_EFFECTS.slice()};
 }
@@ -869,7 +889,7 @@ function load(){
       d.spells = Array.isArray(o.spells) ? o.spells : [];
       d.specs = Array.isArray(o.specs) ? o.specs : [];
       d.races = Array.isArray(o.races) ? o.races : [];
-      d.purposes = Array.isArray(o.purposes) ? o.purposes : d.purposes;
+      d.purposes = SPELL_USES.slice();
       d.specTypes = Array.isArray(o.specTypes) ? o.specTypes : d.specTypes;
       d.cdxDel = (o.cdxDel && typeof o.cdxDel === 'object' && !Array.isArray(o.cdxDel)) ? o.cdxDel : {};
       d.charDel = (o.charDel && typeof o.charDel === 'object' && !Array.isArray(o.charDel)) ? o.charDel : {};
@@ -914,7 +934,7 @@ function load(){
       c.spellIds = d.spells.map(s=>s.id); c.specIds = d.specs.map(s=>s.id);
       if(o.templates && o.templates[0]) c.template = {name:o.templates[0].name||'', members:o.templates[0].members||[], bonus:o.templates[0].bonus||''};
       d.chars=[c]; d.currentId=c.id;
-      d.purposes = o.purposes || d.purposes;
+      d.purposes = SPELL_USES.slice();
       d.specTypes = o.specTypes || d.specTypes;
       d.effects = Array.isArray(o.effects) && o.effects.length ? o.effects.slice() : DEFAULT_EFFECTS.slice();
     d.effects = d.effects.filter(x=>['核心','分支','成长','天赋','学术','特殊'].indexOf(x)<0);
@@ -952,8 +972,10 @@ window.__perm = { role:'admin', admin:function(){ return window.__perm.role === 
 let S = load();
 migrateSpellCats(S.spells);   // 旧档：精神→灵能，魔药/预言两类已下线
 migrateSpellTime(S.spells);   // 旧档：吟唱时间→AP，冷却时间→回合
+normalizeSpellUses();         // 旧档：用途 → 战斗 / 非战斗
 let tab = 'char';
 let sub = {spells:'全部', specs:'全部'};
+if(sub.spells !== '全部' && SPELL_USES.indexOf(sub.spells) < 0) sub.spells = '全部';
 let filters = {ring:'全部', prof:'全部', rar:'全部', rank:'全部', learn:'全部'};
 let raceFilter = {tier:'全部'};
 let sel = {spells:-1, specs:-1};
@@ -2845,10 +2867,10 @@ function filterPaneHtml(kind){
   const cu = sub[kind];
   let html = '<span class="stab '+(cu==='全部'?'on':'')+'" data-s="全部">全部</span>';
   for(const name of list){
-    const x = '<span class="x" data-del="'+esc(name)+'">×</span>';
+    const x = (kind==='spells') ? '' : '<span class="x" data-del="'+esc(name)+'">×</span>';
     html += '<span class="stab '+(cu===name?'on':'')+'" data-s="'+esc(name)+'">'+esc(name)+x+'</span>';
   }
-  html += '<span class="stab" data-add="1">＋ '+(kind==='spells'?'用途':'类型')+'</span>';
+  if(kind!=='spells') html += '<span class="stab" data-add="1">＋ 类型</span>';
   html += '<span class="sep" style="margin:0 4px"></span>';
   if(kind==='spells'){
     const optA = (v,txt)=>'<option value="'+v+'"'+(filters.ring===v?' selected':'')+'>'+txt+'</option>';
@@ -2995,7 +3017,7 @@ function subInfo(kind, it){
 function addItem(kind){
   let it;
   if(kind==='spells'){
-    const cu = sub.spells==='全部' ? (S.purposes[0]||'杀伤') : sub.spells;
+    const cu = (sub.spells==='全部' || SPELL_USES.indexOf(sub.spells)<0) ? SPELL_USES[0] : sub.spells;
     it = {id:uid(), name:'新魔法', uses:[cu], cats:[], prins:[], ring:0, prof:0,
       chant:false, chantVal:0, chantUnit:'AP', coolSame:true, coolVal:0, coolUnit:'回合', diff:1,
       range:0, area:0,
@@ -3053,7 +3075,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
   box.innerHTML = [
     '<div class="card"><h3>魔法</h3>',
       fld('名称','<input data-f="name">'),
-      '<div class="fld"><label>用途（可多选）</label><div class="chips" id="useChips">'+
+      '<div class="fld"><label>用途（单选）</label><div class="chips" id="useChips">'+
         S.purposes.map(n=>'<span class="chip '+(uses.includes(n)?'on':'')+'" data-u="'+esc(n)+'">'+esc(n)+'</span>').join('')+
       '</div></div>',
       '<div class="fld"><label>分类（可多系复合）</label>'+
@@ -3101,9 +3123,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
   box.querySelector('[data-f="prof"]').onchange = ()=>renderDetailSpells(i);
   box.querySelectorAll('#useChips .chip').forEach(ch=>{
     ch.onclick = ()=>{
-      const n = ch.dataset.u; it.uses = it.uses||[];
-      if(it.uses.includes(n)){ if(it.uses.length<=1){ alert('至少保留一个用途。'); return; } it.uses.splice(it.uses.indexOf(n),1); }
-      else it.uses.push(n);
+      it.uses = [ch.dataset.u];
       save(); renderDetailSpells(i); renderList('spells');
     };
   });
@@ -3304,7 +3324,7 @@ function importJson(){
       S.spells = Array.isArray(o.spells) ? o.spells : [];
       migrateSpellCats(S.spells);
       S.specs = Array.isArray(o.specs) ? o.specs : [];
-      S.purposes = o.purposes || S.purposes;
+      normalizeSpellUses();
       S.specTypes = o.specTypes || S.specTypes;
       S.effects = Array.isArray(o.effects) && o.effects.length ? o.effects : S.effects;
       S.currentId = null;
@@ -5574,6 +5594,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             ['purposes','specTypes'].forEach(function(k){
               if(Array.isArray(lo[k]) || Array.isArray(snap.char[k])) mergedChar[k] = unionStr(lo[k], snap.char[k]);
             });
+            /* 用途只剩 战斗 / 非战斗：防止旧设备把 杀伤/防护/生活/辅助/特殊 顶回来 */
+            mergedChar.purposes = SPELL_USES.slice();
+            migrateSpellUsesList(mergedChar.spells);
             if(Array.isArray(lo.effects) || Array.isArray(snap.char.effects)) mergedChar.effects = unionStr(lo.effects, snap.char.effects);
             /* 界面归属本地：别人切角色/切页不该把我带走 */
             mergedChar.currentId = (lo.currentId && mergedChar.chars.some(function(c){ return c && c.id === lo.currentId; })) ? lo.currentId : null;

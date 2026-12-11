@@ -897,7 +897,7 @@ function effSummary(eff){
   return bs.map(function(b){
     const ops = (b.ops||[]).map(function(o){
       if(o.k==='dmg') return '伤害 ' + (o.v||'0') + (o.src==='own' ? '（持有者）' : '');
-      if(o.k==='apply'){ var ce = (S.effLib||[]).filter(function(e){ return e.id === o.eid; })[0]; return '施加「' + (ce ? (ce.name||'状态') : '已删除状态') + '」' + (Number(o.turns) ? ' ' + Number(o.turns) + ' 回合' : ''); }
+      if(o.k==='apply'){ var ce = (S.effLib||[]).filter(function(e){ return e.id === o.eid; })[0]; return '施加「' + (ce ? (ce.name||'状态') : '已删除状态') + '」' + (Number(o.turns) ? ' ' + Number(o.turns) + ' 回合' : '') + (Number(o.stacks) > 1 ? ' ' + Number(o.stacks) + ' 层' : ''); }
       if(o.k==='res') return EFF_RES_NAME(o.res||'hp') + ' ' + (Number(o.v)>=0?'+':'') + (o.v||0);
       return effAttrName(o.stat) + ' ' + (Number(o.v)>=0?'+':'') + (o.v||0);
     }).join('，');
@@ -929,7 +929,7 @@ function normalizeSpecUses(){
       b.ops = Array.isArray(b.ops) ? b.ops : [];
       b.ops.forEach(function(o){
         if(!o || typeof o !== 'object') return;
-        if(o.k === 'apply'){ o.eid = o.eid || ''; o.turns = Math.max(1, Number(o.turns) || 2); }
+        if(o.k === 'apply'){ o.eid = o.eid || ''; o.turns = Math.max(1, Number(o.turns) || 2); o.stacks = Math.max(1, Number(o.stacks) || 1); }
       });
     });
   });
@@ -1048,7 +1048,7 @@ function sanitizeEffLib(list){
       b.ops.forEach(function(o){
         if(!o.id) o.id = uid();
         if(o.k !== 'dmg' && o.k !== 'stat' && o.k !== 'res' && o.k !== 'apply') o.k = 'dmg';
-        if(o.k === 'apply'){ o.eid = o.eid || ''; o.turns = Math.max(1, Number(o.turns) || 2); }
+        if(o.k === 'apply'){ o.eid = o.eid || ''; o.turns = Math.max(1, Number(o.turns) || 2); o.stacks = Math.max(1, Number(o.stacks) || 1); }
         if(o.k === 'dmg' && (o.v === null || o.v === undefined || o.v === '')) o.v = '1d6';
         if(o.k === 'dmg') o.src = (o.src === 'own') ? 'own' : 'src';
         if(o.k === 'stat' && !o.stat) o.stat = 'zhuo';
@@ -3497,7 +3497,8 @@ function specBlocksHtml(it){
         if(o.eid && !(S.effLib||[]).some(function(e){ return e.id===o.eid; })) sopts += '<option value="'+esc(o.eid)+'" selected>（已删除的状态）</option>';
         if(!sopts) sopts = '<option value="">（状态库为空）</option>';
         h += '<select data-spe="'+bi+':'+oi+'">'+sopts+'</select>';
-        h += '<input type="number" min="1" step="1" data-spt="'+bi+':'+oi+'" value="'+(Number(o.turns)||2)+'" title="持续回合">';
+        h += '<span class="fxnum"><input type="number" min="1" step="1" data-spt="'+bi+':'+oi+'" value="'+(Number(o.turns)||2)+'" title="持续回合"><i>回合</i></span>';
+        h += '<span class="fxnum"><input type="number" min="1" step="1" data-sps="'+bi+':'+oi+'" value="'+(Number(o.stacks)||1)+'" title="每次施加的层数"><i>层</i></span>';
       }
       if(o.k==='stat'){
         h += '<select data-spstat="'+bi+':'+oi+'">'+EFF_ATTRS.map(function(a){ return '<option value="'+a[0]+'"'+(o.stat===a[0]?' selected':'')+'>'+a[1]+'</option>'; }).join('')+'</select>';
@@ -3575,12 +3576,13 @@ function bindSpecDetail(i){
       o.k = el.value;
       if(o.k==='stat'){ o.stat = o.stat || 'zhuo'; o.v = 0; }
       else if(o.k==='res'){ o.res = o.res || 'hp'; o.v = 0; }
-      else if(o.k==='apply'){ o.eid = o.eid || ((S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''); o.turns = Math.max(1, Number(o.turns)||2); }
+      else if(o.k==='apply'){ o.eid = o.eid || ((S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''); o.turns = Math.max(1, Number(o.turns)||2); o.stacks = Math.max(1, Number(o.stacks)||1); }
       else { o.v = (typeof o.v === 'number' || o.v == null) ? '1d6' : o.v; }
       andSave(); rerender();
     }; });
     box.querySelectorAll('[data-spe]').forEach(function(el){ el.onchange = function(){ const q=el.dataset.spe.split(':').map(Number); it.blocks[q[0]].ops[q[1]].eid = el.value; andSave(); rerender(); }; });
     box.querySelectorAll('[data-spt]').forEach(function(el){ el.oninput = function(){ const q=el.dataset.spt.split(':').map(Number); it.blocks[q[0]].ops[q[1]].turns = Math.max(1, Number(el.value)||1); andSave(); }; });
+    box.querySelectorAll('[data-sps]').forEach(function(el){ el.oninput = function(){ const q=el.dataset.sps.split(':').map(Number); it.blocks[q[0]].ops[q[1]].stacks = Math.max(1, Number(el.value)||1); andSave(); }; });
     box.querySelectorAll('[data-spstat]').forEach(el=>{ el.onchange = function(){ const q=el.dataset.spstat.split(':').map(Number); it.blocks[q[0]].ops[q[1]].stat = el.value; andSave(); }; });
     box.querySelectorAll('[data-spres]').forEach(el=>{ el.onchange = function(){ const q=el.dataset.spres.split(':').map(Number); it.blocks[q[0]].ops[q[1]].res = el.value; andSave(); }; });
     box.querySelectorAll('[data-spv]').forEach(el=>{ el.oninput = function(){
@@ -3700,6 +3702,7 @@ function renderDetailEff(i){
   const it = S.effLib[i];
   it.blocks = Array.isArray(it.blocks) ? it.blocks : [];
   it.rank = effRankName(it);
+  it.polar = effPolarKey(it);
   let h = '<div class="card"><h3>状态</h3><div class="grid">'+
     fld('名称','<input data-f="name">')+
     fld('位阶 / 优先级','<select data-f="rank">'+EFF_RANKS.slice().reverse().map(function(r){ return '<option value="'+r+'"'+(it.rank===r?' selected':'')+'>'+r+'</option>'; }).join('')+'</select>')+
@@ -3723,7 +3726,8 @@ function renderDetailEff(i){
         if(o.eid && !(S.effLib||[]).some(function(e){ return e.id===o.eid; })) eopts += '<option value="'+esc(o.eid)+'" selected>（已删除的状态）</option>';
         if(!eopts) eopts = '<option value="">（状态库为空）</option>';
         h += '<select data-ope="'+bi+':'+oi+'">'+eopts+'</select>';
-        h += '<input type="number" min="1" step="1" data-opt="'+bi+':'+oi+'" value="'+(Number(o.turns)||2)+'" title="持续回合">';
+        h += '<span class="fxnum"><input type="number" min="1" step="1" data-opt="'+bi+':'+oi+'" value="'+(Number(o.turns)||2)+'" title="持续回合"><i>回合</i></span>';
+        h += '<span class="fxnum"><input type="number" min="1" step="1" data-ops="'+bi+':'+oi+'" value="'+(Number(o.stacks)||1)+'" title="每次施加的层数"><i>层</i></span>';
       }
       if(o.k==='stat'){
         h += '<select data-opstat="'+bi+':'+oi+'">'+EFF_ATTRS.map(function(a){ return '<option value="'+a[0]+'"'+(o.stat===a[0]?' selected':'')+'>'+a[1]+'</option>'; }).join('')+'</select>';
@@ -3755,9 +3759,10 @@ function renderDetailEff(i){
   if(ab) ab.onclick = function(){ it.blocks.push({id:uid(), at:'turnStart', ops:[{id:uid(), k:'dmg', v:'1d6'}]}); saveAnd(); renderDetailEff(i); };
   box.querySelectorAll('[data-addop]').forEach(function(el){ el.onclick = function(){ const bi=Number(el.dataset.addop); it.blocks[bi].ops.push({id:uid(), k:'dmg', v:'1d6'}); saveAnd(); renderDetailEff(i); }; });
   box.querySelectorAll('[data-delop]').forEach(function(el){ el.onclick = function(){ const p=el.dataset.delop.split(':').map(Number); it.blocks[p[0]].ops.splice(p[1],1); saveAnd(); renderDetailEff(i); }; });
-  box.querySelectorAll('[data-opk]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opk.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.k = el.value; if(o.k==='stat'){ o.stat=o.stat||'zhuo'; o.v=0; } else if(o.k==='res'){ o.res=o.res||'hp'; o.v=0; } else if(o.k==='apply'){ o.eid = o.eid || ((S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''); o.turns = Math.max(1, Number(o.turns)||2); } else { o.v = o.v==null||typeof o.v==='number' ? '1d6' : o.v; } saveAnd(); renderDetailEff(i); }; });
+  box.querySelectorAll('[data-opk]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opk.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.k = el.value; if(o.k==='stat'){ o.stat=o.stat||'zhuo'; o.v=0; } else if(o.k==='res'){ o.res=o.res||'hp'; o.v=0; } else if(o.k==='apply'){ o.eid = o.eid || ((S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''); o.turns = Math.max(1, Number(o.turns)||2); o.stacks = Math.max(1, Number(o.stacks)||1); } else { o.v = o.v==null||typeof o.v==='number' ? '1d6' : o.v; } saveAnd(); renderDetailEff(i); }; });
   box.querySelectorAll('[data-ope]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.ope.split(':').map(Number); it.blocks[p[0]].ops[p[1]].eid = el.value; saveAnd(); renderDetailEff(i); }; });
   box.querySelectorAll('[data-opt]').forEach(function(el){ el.oninput = function(){ const p=el.dataset.opt.split(':').map(Number); it.blocks[p[0]].ops[p[1]].turns = Math.max(1, Number(el.value)||1); saveAnd(); }; });
+  box.querySelectorAll('[data-ops]').forEach(function(el){ el.oninput = function(){ const p=el.dataset.ops.split(':').map(Number); it.blocks[p[0]].ops[p[1]].stacks = Math.max(1, Number(el.value)||1); saveAnd(); }; });
   box.querySelectorAll('[data-opsrc]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opsrc.split(':').map(Number); it.blocks[p[0]].ops[p[1]].src = (el.value==='own'?'own':'src'); saveAnd(); }; });
   box.querySelectorAll('[data-opstat]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opstat.split(':').map(Number); it.blocks[p[0]].ops[p[1]].stat = el.value; saveAnd(); }; });
   box.querySelectorAll('[data-opres]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opres.split(':').map(Number); it.blocks[p[0]].ops[p[1]].res = el.value; saveAnd(); }; });
@@ -7232,7 +7237,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             var ce2 = effDef(o.eid);
             if(!ce2) return;
             if(u.effs.some(function(x){ return x.eid === ce2.id; })){ return; }
-            attachEff(u, ce2, Math.max(1, Number(o.turns) || 2), null);
+            attachEff(u, ce2, Math.max(1, Number(o.turns) || 2), null, Math.max(1, Number(o.stacks) || 1));
             log(u.name + ' 的专长「' + (it.name || '专长') + '」触发（' + effTriggerName(at) + '）：施加状态「' + (ce2.name || '状态') + '」');
             return;
           }
@@ -7267,7 +7272,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(o.k === 'apply'){
         var ce = effDef(o.eid);
         if(!ce){ log(u.name + ' 的专长「' + (spec.name || '专长') + '」要施加的状态已不存在'); return; }
-        if(!(u.effs || []).some(function(x){ return x.eid === ce.id; })) attachEff(u, ce, Math.max(1, Number(o.turns) || 2), u, 1);
+        if(!(u.effs || []).some(function(x){ return x.eid === ce.id; })) attachEff(u, ce, Math.max(1, Number(o.turns) || 2), u, Math.max(1, Number(o.stacks) || 1));
         return;
       }
       if(o.k === 'res'){
@@ -7325,7 +7330,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             var ce = effDef(o.eid);
             if(!ce) return;
             if(u.effs.some(function(x){ return x.eid === ce.id; })){ return; }
-            attachEff(u, ce, Math.max(1, Number(o.turns) || 2), null);
+            attachEff(u, ce, Math.max(1, Number(o.turns) || 2), null, Math.max(1, Number(o.stacks) || 1));
             log(u.name + ' 的「' + (eff.name || '状态') + '」触发（' + effTriggerName(at) + '）：施加状态「' + (ce.name || '状态') + '」');
             return;
           }

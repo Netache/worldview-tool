@@ -1621,30 +1621,98 @@ function bindSpellDiff(box, it){
   }
   refresh();
 }
+const PRE_TYPES = [['talent','天赋'],['race','种族'],['place','地点'],['fac','势力']];
+function preTypeName(t){
+  let s = '天赋';
+  PRE_TYPES.forEach(function(p){ if(p[0] === t) s = p[1]; });
+  return s;
+}
+/* 旧档只有天赋 id（字符串），统一成 {t,id,name} */
+function preNorm(obj){
+  const pre = Array.isArray(obj.pre) ? obj.pre : [];
+  obj.pre = pre.map(function(x){
+    if(x && typeof x === 'object'){
+      let t = 'talent';
+      PRE_TYPES.forEach(function(p){ if(p[0] === x.t) t = p[0]; });
+      return {t:t, id:String(x.id == null ? '' : x.id), name:String(x.name || '')};
+    }
+    return {t:'talent', id:String(x == null ? '' : x), name:''};
+  }).filter(function(x){ return x.id || x.name; });
+  return obj.pre;
+}
+/* 每一类前置的可选条目（来自当前天赋树 / 种族 / 地图地点 / 地图势力） */
+function preCandidates(t){
+  if(t === 'talent'){
+    return talentNodes().map(function(n){
+      return {id:String(n.id || ''), name:n.name || '未命名', meta:(n.costs || []).length ? ('消耗 ' + (n.costs || []).join('/')) : ''};
+    }).filter(function(n){ return n.id; });
+  }
+  if(t === 'race'){
+    return (S.races || []).map(function(r){
+      return {id:String(r.id || ''), name:r.name || '未命名', meta:r.tier || ''};
+    });
+  }
+  if(t === 'place'){
+    return (mapData().nodes || []).map(function(n){
+      let path = '';
+      try{ path = pathOfNode(n.id); }catch(e){ path = n.name || ''; }
+      return {id:String(n.id || ''), name:n.name || '未命名', meta:path === (n.name || '') ? '' : path};
+    }).filter(function(n){ return n.id; });
+  }
+  if(t === 'fac'){
+    return (mapData().factions || []).map(function(f){
+      return {id:String(f.id || ''), name:f.name || '未命名', meta:f.type || ''};
+    });
+  }
+  return [];
+}
+function preFindName(x){
+  let list = [];
+  try{ list = preCandidates(x.t); }catch(e){ list = []; }
+  const hit = (list || []).filter(function(n){
+    return x.id ? n.id === x.id : (x.name && n.name === x.name);
+  })[0];
+  return hit ? hit.name : (x.name || '（已删除）');
+}
 function preHtml(obj, tag, noLabel){
-  const pre = obj.pre = Array.isArray(obj.pre) ? obj.pre : [];
-  const all = talentList();
-  const chips = pre.map(id=>{
-    const n = all.find(x=>x.id===id);
-    return '<span class="chip on" data-pre-rm="'+id+'">'+esc(n?n.name:'（已删除）')+' ×</span>';
+  const pre = preNorm(obj);
+  const chips = pre.map(function(x, i){
+    return '<span class="chip on" data-pre-rm="' + i + '">' + esc(preTypeName(x.t)) + '：' + esc(preFindName(x)) + ' ×</span>';
   }).join('');
-  return '<div class="fld">'+(noLabel ? '' : '<label>学习前置</label>')+
-    (chips ? '<div class="chips" id="preChips'+tag+'">'+chips+'</div>' : '')+
-    '<div class="rowline" style="margin-top:6px"><button id="preAdd'+tag+'">＋ 添加前置</button></div></div>';
+  return '<div class="fld">' + (noLabel ? '' : '<label>学习前置</label>') +
+    (chips ? '<div class="chips" id="preChips' + tag + '">' + chips + '</div>' : '') +
+    '<div class="rowline" style="margin-top:6px"><button id="preAdd' + tag + '">＋ 添加前置</button></div></div>';
 }
 function bindPre(box, obj, tag, rerender){
-  const pre = obj.pre = Array.isArray(obj.pre) ? obj.pre : [];
-  box.querySelectorAll('[data-pre-rm]').forEach(ch=>{
-    ch.onclick = ()=>{ obj.pre = pre.filter(x=>x!==ch.dataset.preRm); save(); rerender(); };
+  preNorm(obj);
+  box.querySelectorAll('[data-pre-rm]').forEach(function(ch){
+    ch.onclick = ()=>{ obj.pre.splice(Number(ch.dataset.preRm), 1); save(); rerender(); };
   });
-  const add = box.querySelector('#preAdd'+tag);
-  if(add) add.onclick = ()=>{
-    const cands = talentList().filter(n=>!obj.pre.includes(n.id));
+  const add = box.querySelector('#preAdd' + tag);
+  if(!add) return;
+  add.onclick = ()=>{
     openPicker({
-      title:'添加前置（天赋）',
-      items:cands.map(n=>({id:n.id, name:n.name||'未命名', meta:(n.costs||[]).length?('消耗 '+(n.costs||[]).join('/')):''})),
-      emptyText:'天赋树里没有可添加的节点',
-      onPick:(id)=>{ if(!obj.pre.includes(id)) obj.pre.push(id); save(); rerender(); }
+      title:'添加前置 · 选择类型',
+      items:PRE_TYPES.map(function(p){ return {id:p[0], name:p[1], meta:''}; }),
+      emptyText:'没有可选的类型',
+      onPick:(type)=>{
+        const cands = preCandidates(type).filter(function(n){
+          return !obj.pre.some(function(x){
+            return x.t === type && (x.id ? x.id === n.id : (x.name && x.name === n.name));
+          });
+        });
+        openPicker({
+          title:'添加前置 · ' + preTypeName(type),
+          items:cands.map(function(n, i){ return {id:String(i), name:n.name, meta:n.meta || ''}; }),
+          emptyText: type === 'talent' ? '天赋树里没有可添加的节点' : (type === 'race' ? '图鉴里还没有种族' : (type === 'place' ? '地图里还没有地点' : '地图里还没有势力')),
+          onPick:(idx)=>{
+            const n = cands[Number(idx)];
+            if(!n) return;
+            obj.pre.push({t:type, id:n.id, name:n.name});
+            save(); rerender();
+          }
+        });
+      }
     });
   };
 }

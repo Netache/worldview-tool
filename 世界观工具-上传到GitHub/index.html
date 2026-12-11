@@ -725,6 +725,7 @@ function migrateSpellTime(list){
       it.coolVal = v > 0 ? Math.ceil(v * (SEC_OF[it.coolUnit] || 1) / 6) : 0;
       it.coolUnit = '回合';
     }
+    if(it.diff == null) it.diff = 1;
   });
 }
 function migrateSpellCats(list){
@@ -1213,6 +1214,27 @@ function tpBalance(c){
   const m = manualCur(c, TP_CUR);
   return (Number(c.talentPoints)||0) - talentSpentOf(c) + m.inSum - m.outSum;
 }
+/* 天赋点消耗：魔法 = 环位 × 学习难度；专长 = 1 × 10^稀有度档 × 2^位阶档 */
+function spellTpCost(s){
+  const ring = Math.max(0, Number(s && s.ring) || 0);
+  const diff = Math.max(0, Number(s && s.diff) || 0);
+  return Math.round(ring * diff);
+}
+function specTpCost(s){
+  const ri = Math.max(0, RARITY.indexOf(String((s && s.rarity) || 'N')));
+  const ki = Math.max(0, SPEC_RANKS.indexOf(String((s && s.rank) || 'E')));
+  return Math.round(Math.pow(10, ri) * Math.pow(2, ki));
+}
+/* 花天赋点：余额不够就什么都不动 */
+function payTp(c, cost, note){
+  cost = Math.max(0, Math.round(Number(cost) || 0));
+  if(!c || cost <= 0) return true;
+  const bal = tpBalance(c);
+  if(bal < cost){ toast('天赋点不足：需要 ' + cost + '，当前 ' + bal); return false; }
+  c.ledger = Array.isArray(c.ledger) ? c.ledger : [];
+  c.ledger.push({id:uid(), kind:'out', cur:TP_CUR, amount:cost, note:note || '学习消耗'});
+  return true;
+}
 /* 货币持有量：只由「货币收支」记录自动算出，不手改 */
 function curHold(c, name){
   if(name === TP_CUR) return tpBalance(c);
@@ -1273,6 +1295,25 @@ function openPicker(cfg){
   renderPicker();
 }
 
+function ADMIN(){ return !!(window.__perm && window.__perm.admin && window.__perm.admin()); }
+function specTpLine(it){
+  const ri = Math.max(0, RARITY.indexOf(String(it.rarity || 'N')));
+  const ki = Math.max(0, SPEC_RANKS.indexOf(String(it.rank || 'E')));
+  return '<div class="hint">天赋点消耗：<b>' + specTpCost(it) + '</b>（基础 1 × 稀有度 10^' + ri + ' × 位阶 2^' + ki + '）</div>';
+}
+function bindSpellDiff(box, it){
+  const inp = box.querySelector('#diffVal');
+  const out = box.querySelector('#diffCost');
+  const refresh = ()=>{
+    if(out) out.textContent = '消耗天赋点：' + spellTpCost(it) + '（' + (Number(it.ring)||0) + ' 环 × 难度 ' + (Number(it.diff)||0) + '）';
+  };
+  if(inp){
+    inp.value = (it.diff === '' || it.diff == null) ? 1 : it.diff;
+    inp.oninput = ()=>{ it.diff = inp.value === '' ? 0 : (Number(inp.value) || 0); refresh(); save(); };
+    inp.onblur = ()=>{ inp.value = it.diff; };
+  }
+  refresh();
+}
 function preHtml(obj, tag){
   const pre = obj.pre = Array.isArray(obj.pre) ? obj.pre : [];
   const all = talentList();
@@ -1947,19 +1988,33 @@ function renderAbility(c, box){
     title:'加入魔法',
     items:S.spells.filter(s=>!c.spellIds.includes(s.id)).map(s=>({
       id:s.id, name:s.name||'未命名',
-      meta:(Number(s.ring)||0)+'环 · '+spellRankName(Number(s.ring)||0)+((s.uses||[]).length?' · '+s.uses.join('/'):'')
+      meta:(Number(s.ring)||0)+'环 · '+spellRankName(Number(s.ring)||0)+((s.uses||[]).length?' · '+s.uses.join('/'):'')+' · '+spellTpCost(s)+' 天赋点'
     })),
     emptyText:'图鉴里的魔法都已经加入了',
-    onPick:(id)=>{ if(!c.spellIds.includes(id)) c.spellIds.push(id); save(); renderAbility(c, box); }
+    onPick:(id)=>{
+      if(c.spellIds.includes(id)) return;
+      const s = S.spells.find(x=>x.id===id) || {};
+      const cost = spellTpCost(s);
+      if(!payTp(c, cost, '学习魔法「'+(s.name||'未命名')+'」')) return;
+      c.spellIds.push(id); save(); renderAbility(c, box);
+      toast('学习「'+(s.name||'未命名')+'」，天赋点 −'+cost);
+    }
   });
   box.querySelector('#addSpecBtn').onclick = ()=>openPicker({
     title:'加入专长',
     items:S.specs.filter(s=>!c.specIds.includes(s.id)).map(s=>({
       id:s.id, name:s.name||'未命名',
-      meta:(s.rarity||'N')+' · '+(s.rank||'E')+' · '+((s.types||[]).join('/'))
+      meta:(s.rarity||'N')+' · '+(s.rank||'E')+' · '+((s.types||[]).join('/'))+' · '+specTpCost(s)+' 天赋点'
     })),
     emptyText:'图鉴里的专长都已经加入了',
-    onPick:(id)=>{ if(!c.specIds.includes(id)) c.specIds.push(id); save(); renderAbility(c, box); }
+    onPick:(id)=>{
+      if(c.specIds.includes(id)) return;
+      const s = S.specs.find(x=>x.id===id) || {};
+      const cost = specTpCost(s);
+      if(!payTp(c, cost, '获得专长「'+(s.name||'未命名')+'」')) return;
+      c.specIds.push(id); save(); renderAbility(c, box);
+      toast('获得「'+(s.name||'未命名')+'」，天赋点 −'+cost);
+    }
   });
   box.querySelectorAll('[data-rm-spell]').forEach(b=>b.onclick=()=>{ c.spellIds=c.spellIds.filter(x=>x!==b.dataset.rmSpell); save(); renderAbility(c, box); });
   box.querySelectorAll('[data-rm-spec]').forEach(b=>b.onclick=()=>{
@@ -2846,7 +2901,7 @@ function addItem(kind){
   if(kind==='spells'){
     const cu = sub.spells==='全部' ? (S.purposes[0]||'杀伤') : sub.spells;
     it = {id:uid(), name:'新魔法', uses:[cu], cats:[], prins:[], ring:0, prof:0,
-      chant:false, chantVal:0, chantUnit:'AP', coolSame:true, coolVal:0, coolUnit:'回合',
+      chant:false, chantVal:0, chantUnit:'AP', coolSame:true, coolVal:0, coolUnit:'回合', diff:1,
       costs:[{k:'魔力', v:''}], effect:'', look:'', desc:'', pre:[]};
   } else if(kind==='races'){
     it = {id:uid(), name:'新种族', tier:'青铜种', trait:'', pop:'', dists:[]};
@@ -2924,8 +2979,11 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
       '</div>',
     '</div>',
     '<div class="card"><h3>施法消耗</h3><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button></div>',
-    '<div class="card"><h3>效果 / 外观</h3>',
+    '<div class="card"><h3>学习前置 / 学习难度</h3>',
+      fld('学习难度（管理员可改）','<div class="rowline"><input type="number" id="diffVal" style="width:110px" min="0" step="1"'+(ADMIN()?'':' disabled')+'><span class="hint" id="diffCost"></span></div>'),
       preHtml(it, 's'),
+    '</div>',
+    '<div class="card"><h3>效果 / 外观</h3>',
       fld('法术效果','<textarea data-f="effect" style="min-height:70px"></textarea>'),
       fld('法术外观（可省略）','<textarea data-f="look" style="min-height:70px"></textarea>'),
       fld('备注','<textarea data-f="desc" style="min-height:70px"></textarea>'),
@@ -2934,6 +2992,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
 
   bindFields(box, it);
   bindPre(box, it, 's', ()=>renderDetailSpells(i));
+  bindSpellDiff(box, it);
   box.querySelector('[data-f="ring"]').onchange = ()=>renderDetailSpells(i);
   box.querySelector('[data-f="prof"]').onchange = ()=>renderDetailSpells(i);
   box.querySelectorAll('#useChips .chip').forEach(ch=>{
@@ -2985,7 +3044,7 @@ function specDetailHtml(i){
       '</div>',
 
     '</div>',
-    '<div class="card"><h3>获取消耗</h3><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button></div>',
+    '<div class="card"><h3>获取消耗</h3><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button>'+specTpLine(it)+'</div>',
     '<div class="card"><h3>学习前置</h3>'+preHtml(it, 'p')+'</div>'
   ].join('');
 }
@@ -3003,6 +3062,7 @@ function bindSpecDetail(i){
     };
   });
   const rank = box.querySelector('[data-f="rank"]'); if(rank) rank.onchange = ()=>renderDetail('specs');
+  const rar = box.querySelector('[data-f="rarity"]'); if(rar) rar.onchange = ()=>renderDetail('specs');
   bindCosts(box, it, ()=>renderDetail('specs'));
   box.querySelector('#addCost').onclick = ()=>{ it.costs.push({k:'',v:''}); save(); renderDetail('specs'); };
 }

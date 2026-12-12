@@ -82,6 +82,9 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .chip{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;background:#242a34;color:var(--mut)}
 .chip.on{background:#2f3744;border-color:#818cf8;color:#3730a3}
 .costrow{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-bottom:6px}
+.costrow.spc{grid-template-columns:118px 106px 240px 92px minmax(48px,1fr);align-items:center}
+.costrow.spc>input{width:100%}
+.costrow.spc>button{justify-self:end}
 .hint{font-size:11px;color:var(--mut);line-height:1.6}
 .warn{color:var(--warn)}
 .tag{font-size:10px;padding:1px 7px;border-radius:999px;color:#fff;font-weight:700}
@@ -856,6 +859,12 @@ const EFF_TRIGGERS = [
   ['costAP','消耗 AP 时'], ['costMP','消耗 MP 时'], ['costHP','消耗 HP 时'],
   ['act','使用动作时'], ['move','移动时']
 ];
+/* 魔法消耗的触发时机：默认「单次消耗」，其余沿用状态时机，常驻不适用于消耗 */
+const SPELL_COST_WHEN = [['once','单次消耗']].concat(EFF_TRIGGERS.filter(function(t){ return t[0] !== 'always'; }));
+function spellCostWhenName(k){
+  for(let i=0;i<SPELL_COST_WHEN.length;i++) if(SPELL_COST_WHEN[i][0]===k) return SPELL_COST_WHEN[i][1];
+  return '单次消耗';
+}
 const EFF_ATTRS = [['zhuo','壮硕'],['bao','爆发'],['xie','协调'],['fan','反应'],['jing','精神'],['xing','幸运']];
 /* 能由状态/专长临时加成的非一级属性 */
 const EFF_MORE = [['jian','减伤'],['blk','格挡'],['hpr','生命恢复'],['mpr','魔力恢复']];
@@ -1221,6 +1230,8 @@ function sanitizeLists(d){
       x.k = (/生命|HP|血量|气血/i.test(x.k || '')) ? '生命 HP' : (/行动|AP/i.test(x.k || '') ? '行动力 AP' : '魔力 MP');
       if(x.mode === 'normal'){ x.mat = ''; x.qty = 1; }
       else { if(!x.mat) x.mat = ''; x.qty = Math.max(1, Math.floor(Number(x.qty) || 1)); }
+      if(!x.when || x.when === 'always') x.when = 'once';
+      if(!SPELL_COST_WHEN.some(function(t){ return t[0] === x.when; })) x.when = 'once';
     });
     sp.uses = Array.isArray(sp.uses) ? sp.uses : [];
     sp.cats = Array.isArray(sp.cats) ? sp.cats : [];
@@ -4061,7 +4072,7 @@ function addItem(kind){
     it = {id:uid(), name:'新魔法', uses:[cu], cats:[], prins:[], ring:0, prof:0,
       castType:'主动', chant:false, chantVal:0, chantUnit:'AP', coolSame:true, coolVal:0, coolUnit:'回合', diff:1,
       range:0, area:0, fx:[], hit:'roll', hitRate:70, hitA:'xie', hitB:'fan', hitSide:'src',
-      costs:[{mode:'normal', k:'魔力 MP', v:'', mat:'', qty:1}], effect:'', look:'', desc:'', pre:[]};
+      costs:[{mode:'normal', k:'魔力 MP', v:'', mat:'', qty:1, when:'once'}], effect:'', look:'', desc:'', pre:[]};
   } else if(kind==='effLib'){
     it = {id:uid(), name:'新状态', desc:'', polar:'neg', rank:'C', blocks:[{id:uid(), at:'turnStart', ops:[{id:uid(), k:'dmg', v:'1d6'}]}]};
   } else if(kind==='races'){
@@ -4140,27 +4151,33 @@ function spellCostRows(rows){
     const mode = r.mode==='special' ? 'special' : 'normal';
     let body;
     if(mode==='normal'){
-      body = '<select data-ck="'+i+'" style="width:120px">'+
+      body = '<select data-ck="'+i+'">'+
         SPELL_COST_NORMAL.map(k=>'<option'+(r.k===k?' selected':'')+'>'+k+'</option>').join('')+'</select>';
     }else{
-      body = '<select data-cm="'+i+'" style="width:170px">'+
+      body = '<select data-cm="'+i+'">'+
         (mats.length
           ? mats.map(m=>'<option value="'+esc(m.id)+'"'+(r.mat===m.id?' selected':'')+'>'+esc(m.name)+'</option>').join('')
  : '<option value="">暂无素材</option>')+
         '</select>';
     }
     const val = (mode==='special') ? (Math.max(1,Math.floor(Number(r.qty)||1))) : (r.v==null?'':r.v);
-    return '<div class="costrow">'+
-      '<select data-cmode="'+i+'" style="width:106px">'+
+    const when = spellCostWhenName(r.when);
+    return '<div class="costrow spc">'+
+      '<select data-cwhen="'+i+'" title="触发时机">'+
+        SPELL_COST_WHEN.map(t=>'<option value="'+t[0]+'"'+(when===t[1]?' selected':'')+'>'+t[1]+'</option>').join('')+'</select>'+
+      '<select data-cmode="'+i+'" title="消耗方式">'+
         '<option value="normal"'+(mode==='normal'?' selected':'')+'>正常消耗</option>'+
         '<option value="special"'+(mode==='special'?' selected':'')+'>特殊消耗</option></select>'+
       body+
-      '<input type="number" min="0" step="1" data-cv="'+i+'" value="'+esc(val)+'" placeholder="数量" style="width:84px">'+
+      '<input type="number" min="0" step="1" data-cv="'+i+'" value="'+esc(val)+'" placeholder="数量">'+
       '<button data-cdel="'+i+'" class="danger">删除</button></div>';
   }).join('');
 }
 function bindSpellCosts(root, obj, onChange){
   const cs = obj.costs = Array.isArray(obj.costs) ? obj.costs : [];
+  root.querySelectorAll('[data-cwhen]').forEach(el=>{
+    el.onchange = ()=>{ const r=cs[Number(el.dataset.cwhen)]; if(r){ r.when = el.value; save(); } };
+  });
   root.querySelectorAll('[data-cmode]').forEach(el=>{
     el.onchange = ()=>{
       const r = cs[Number(el.dataset.cmode)]; if(!r) return;
@@ -4381,7 +4398,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
   const kv = box.querySelector('#coolVal'); if(kv){ kv.value = (it.coolVal===''||it.coolVal==null) ? 0 : it.coolVal; kv.oninput = ()=>{ it.coolVal = kv.value==='' ? 0 : (Number(kv.value)||0); save(); }; kv.onblur = ()=>{ kv.value = it.coolVal; }; }
   const ku = box.querySelector('#coolUnit'); if(ku){ ku.onchange = ()=>{ it.coolUnit=ku.value; save(); }; }
   bindSpellCosts(box, it, ()=>renderDetailSpells(i));
-  box.querySelector('#addCost').onclick = ()=>{ it.costs.push({mode:'normal', k:'魔力 MP', v:'', mat:'', qty:1}); save(); renderDetailSpells(i); };
+  box.querySelector('#addCost').onclick = ()=>{ it.costs.push({mode:'normal', k:'魔力 MP', v:'', mat:'', qty:1, when:'once'}); save(); renderDetailSpells(i); };
 }
 
 /* ---------- 专长详情 ---------- */
@@ -7546,6 +7563,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   .costrow>span:first-child{flex:1 1 100%!important;font-size:12px;word-break:keep-all}
   .costrow>select{flex:1 1 96px!important;width:auto!important;min-width:0}
   .costrow>input{flex:1 1 84px!important;width:auto!important;min-width:0}
+  .costrow.spc{display:flex;flex-wrap:wrap}
+  .costrow.spc>select{flex:1 1 108px!important;width:auto!important;min-width:0}
+  .costrow.spc>input{flex:1 1 76px!important;width:auto!important;min-width:0}
   .moneyrow>span.hint{min-width:0}
   #ledRows .rowline,#ledTypes .rowline{row-gap:6px}
   #paneRoster .rbar{flex-wrap:wrap;row-gap:6px}
@@ -9122,15 +9142,19 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!spells.length) h += '<div class="fb-empty">没有魔法。</div>';
     spells.forEach(function(s){
       var cd = Number(u.cds[s.id]) || 0;
-      var cost = 0, hpCostB = 0, apCostB = 0, matsB = [];
+      var cost = 0, hpCostB = 0, apCostB = 0, matsB = [], timedTxt = [];
       (s.costs || []).forEach(function(x){
         var n = Number(x.v) || 0;
+        var wl = (x.when && x.when !== 'once') ? spellCostWhenName(x.when) : '';
         if(x.mode === 'special'){
           var q = Math.max(1, Math.floor(Number(x.qty) || 1));
           var m = (S.itemLib || []).filter(function(it){ return it.id === x.mat; })[0];
-          matsB.push((m ? m.name : '素材') + '×' + q);
+          if(wl) timedTxt.push(wl + ' 素材 ' + (m ? m.name : '素材') + '×' + q);
+          else matsB.push((m ? m.name : '素材') + '×' + q);
           return;
         }
+        var kn = /行动|AP/i.test(x.k || '') ? '行动力' : (/生命|HP|血量|气血/i.test(x.k || '') ? '生命' : '魔力');
+        if(wl){ timedTxt.push(wl + ' ' + kn + ' ' + n); return; }
         if(/行动|AP/i.test(x.k || '')) apCostB += n;
         else if(/生命|HP|血量|气血/i.test(x.k || '')) hpCostB += n;
         else cost += n;
@@ -9144,7 +9168,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var apOk = u.ap >= castAp + apCostB + typeAp;
       var ok = cd <= 0 && enough && apOk && !(castType === '瞬发' && instLeft <= 0);
       var btn = editable ? '<button class="fb-use" data-use-spell="' + s.id + '"' + (ok ? '' : ' disabled') + '>使用</button>' : '';
-      var costTxt = [];
+      var costTxt = timedTxt.slice();
       if(cost) costTxt.push('魔力 ' + cost);
       if(hpCostB) costTxt.push('生命 ' + hpCostB);
       if(apCostB) costTxt.push('行动力 ' + apCostB);

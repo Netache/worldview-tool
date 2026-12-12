@@ -2788,13 +2788,35 @@ function moneyList(c){
 function newItem(){
   return {id:uid(), name:'新物品', weight:0, volume:0, qty:1, cat:'装备',
     base:[], special:[], effects:[], rating:'', slot:'', origin:'', originUnknown:false, grade:'E', rarity:'N', mclass:'生物',
-    quality:'普通白', effect:'', costCur:'金元', costVal:''};
+    quality:'普通白', effect:'', costCur:'金元', costVal:'', spellIds:[]};
 }
 
 function itemSlots(it){
   if(!it) return [];
   if(Array.isArray(it.slots)) return it.slots.filter(s=>typeof s==='string' && s);
   return (typeof it.slot==='string' && it.slot) ? [it.slot] : [];
+}
+function itemSpellIds(it){
+  return (it && Array.isArray(it.spellIds)) ? it.spellIds.filter(x=>typeof x==='string') : [];
+}
+/* 已装备物品内置的魔法 */
+function gearSpellIds(c){
+  const out = [];
+  if(!c) return out;
+  const eq = c.equip || {};
+  const held = {};
+  Object.keys(eq).forEach(k=>{ if(eq[k]) held[eq[k]] = 1; });
+  (c.items || []).forEach(it=>{
+    if(!it || it.cat !== '装备' || !held[it.id]) return;
+    itemSpellIds(it).forEach(id=>{ if(out.indexOf(id) < 0) out.push(id); });
+  });
+  return out;
+}
+/* 角色可用的魔法 = 学会的 + 装备内置的 */
+function usableSpellIds(c){
+  const own = (c && Array.isArray(c.spellIds)) ? c.spellIds : [];
+  const gear = gearSpellIds(c).filter(id=>own.indexOf(id) < 0);
+  return own.concat(gear);
 }
 function newSummon(){
   return {id:uid(), name:'新召唤物', desc:'', zhuo:10, bao:10, xie:10, fan:10, jing:10, xing:10,
@@ -3089,7 +3111,8 @@ function renderBackground(c, box){
 
 /* ---------- 能力 ---------- */
 function renderAbility(c, box){
-  const spells = S.spells.filter(s=>c.spellIds.includes(s.id));
+  const gearSpells = gearSpellIds(c);
+  const spells = S.spells.filter(s=>c.spellIds.includes(s.id) || gearSpells.includes(s.id));
   const specs = S.specs.filter(s=>c.specIds.includes(s.id));
   const spellRows = spells.map(s=>
     '<div class="abrow"><span class="abname">'+esc(s.name||'未命名')+'</span>'+
@@ -3097,12 +3120,12 @@ function renderAbility(c, box){
     '<select class="fsel" data-sp-prof="'+s.id+'" title="熟练度" style="max-width:112px">'+
       PROF_STAGES.map((n,k)=>'<option value="'+k+'"'+(spellStageIdx(s,c)===k?' selected':'')+'>'+esc(n)+'</option>').join('')+
     '</select>'+
-    '<button class="dbtn" data-rm-spell="'+s.id+'">移除</button></div>').join('');
+    (c.spellIds.includes(s.id) ? '<button class="dbtn" data-rm-spell="'+s.id+'">移除</button>' : '')+'</div>').join('');
   const specRows = specs.map(s=>
     '<div class="abrow"><span class="abname">'+esc(s.name||'未命名')+'</span>'+
     '<span class="abmeta">'+(s.rarity||'N')+' · '+(s.rank||'E')+' · '+((s.types||[]).join('/'))+'</span>'+
     '<button class="dbtn" data-rm-spec="'+s.id+'">移除</button></div>').join('');
-  const spAvail = S.spells.filter(s=>!c.spellIds.includes(s.id));
+  const spAvail = S.spells.filter(s=>!c.spellIds.includes(s.id) && gearSpells.indexOf(s.id) < 0);
   const scAvail = S.specs.filter(s=>!c.specIds.includes(s.id));
   box.innerHTML = [
     '<div class="card"><div class="abhead"><h3>魔法</h3><span class="abcount">'+spells.length+' 项</span></div>',
@@ -3122,7 +3145,7 @@ function renderAbility(c, box){
 
   box.querySelector('#addSpellBtn').onclick = ()=>openPicker({
     title:'加入魔法',
-    items:S.spells.filter(s=>!c.spellIds.includes(s.id)).map(s=>({
+    items:S.spells.filter(s=>!c.spellIds.includes(s.id) && gearSpells.indexOf(s.id) < 0).map(s=>({
       id:s.id, name:s.name||'未命名',
       meta:(Number(s.ring)||0)+'环 · '+spellRankName(Number(s.ring)||0)+((s.uses||[]).length?' · '+s.uses.join('/'):'')+' · '+spellTpCost(s)+' 天赋点'
     })),
@@ -3794,6 +3817,13 @@ function renderItemDetail(c, box, idx, opts){
     const allSlots = slotAll();
  rows.push('<div class="card"><h3>占用栏位</h3>'+
       (allSlots.length ? '<div class="chips" id="slotChips">'+allSlots.map(x=>'<span class="chip'+(itemSlots(it).includes(x)?' on':'')+'" data-slot="'+esc(x)+'">'+esc(x)+'</span>').join('')+'</div>' : '')+'</div>');
+    const itsp = itemSpellIds(it);
+    rows.push('<div class="card"><h3>内置魔法</h3>'+
+      (itsp.length ? '<div class="chips" id="itemSpellChips">'+itsp.map(id=>{
+        const sp = (S.spells||[]).find(x=>x.id===id);
+        return '<span class="chip on" data-isp="'+esc(id)+'">'+esc(sp ? (sp.name||'未命名') : '已删除的魔法')+'</span>';
+      }).join('')+'</div>' : '')+
+      '<button id="addItemSpell" style="margin-top:4px">＋ 添加魔法</button></div>');
     rows.push('<div class="card"><h3>数值加成</h3><div id="attrList"></div><button id="addAttr" style="margin-top:4px">＋ 添加数值加成</button></div>');
     rows.push('<div class="card"><h3>装备特效</h3><div id="effList"></div><button id="addEff" style="margin-top:4px">＋ 添加特效</button></div>');
     rows.push('<div class="card"><h3>评价</h3>'+fld('评价','<textarea data-i="rating" style="min-height:70px"></textarea>')+'</div>');
@@ -3856,6 +3886,30 @@ function renderItemDetail(c, box, idx, opts){
   });
   const catSel = d.querySelector('[data-i="cat"]');
   catSel.onchange = ()=>{ it.cat = catSel.value; save(); renderItemDetail(c, box, idx, opts); if(opts.onChange) opts.onChange(); };
+
+  d.querySelectorAll('[data-isp]').forEach(ch=>{
+    ch.onclick = ()=>{
+      it.spellIds = itemSpellIds(it).filter(x=>x !== ch.dataset.isp);
+      save(); renderItemDetail(c, box, idx, opts);
+    };
+  });
+  const addIsp = d.querySelector('#addItemSpell');
+  if(addIsp) addIsp.onclick = ()=>{
+    const have = itemSpellIds(it);
+    openPicker({
+      title:'添加内置魔法',
+      items:(S.spells||[]).filter(s=>have.indexOf(s.id) < 0).map(s=>({
+        id:s.id, name:s.name||'未命名',
+        meta:(Number(s.ring)||0)+'环 · '+spellRankName(Number(s.ring)||0)
+      })),
+      emptyText:'图鉴里的魔法都已经加入了',
+      onPick:(id)=>{
+        it.spellIds = itemSpellIds(it);
+        if(it.spellIds.indexOf(id) < 0) it.spellIds.push(id);
+        save(); renderItemDetail(c, box, idx, opts);
+      }
+    });
+  };
 
   if(it.cat==='装备'){
     const al = d.querySelector('#attrList');
@@ -9581,7 +9635,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function abilityHtml(u){
     var src = srcOf(u); if(!src) return '<div class="fb-empty">没有可用的能力面板。</div>';
     var c = src.obj;
-    var spells = (S.spells || []).filter(function(s){ return (c.spellIds || []).indexOf(s.id) >= 0; });
+    var spells = (S.spells || []).filter(function(s){ return usableSpellIds(c).indexOf(s.id) >= 0; });
     var specs = (S.specs || []).filter(function(s){ return (c.specIds || []).indexOf(s.id) >= 0; });
     var editable = canControl(u) && !turnLocked(u);
     var row = function(nameHtml, metaHtml, btnHtml, off){

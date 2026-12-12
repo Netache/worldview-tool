@@ -101,6 +101,7 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .oprow>select[data-opk]{flex:0 0 100px}
 .oprow>select[data-opsrc]{flex:0 0 82px}
 .oprow>select[data-fxs]{flex:0 0 78px}
+.oprow>select[data-fxown]{flex:0 0 124px}
 .oprow>select[data-opstat],.oprow>select[data-opres]{flex:0 0 84px}
 .oprow>select[data-fxe]{flex:1 1 130px;min-width:0}
 .oprow>input[type=number]{flex:0 1 76px;min-width:56px}
@@ -859,7 +860,9 @@ const EFF_TRIGGERS = [
   ['turnStart','回合开始时'], ['turnEnd','回合结束时'],
   ['roundStart','轮次开始时'], ['roundEnd','轮次结束时'],
   ['costAP','消耗 AP 时'], ['costMP','消耗 MP 时'], ['costHP','消耗 HP 时'],
-  ['act','使用动作时'], ['move','移动时']
+  ['act','使用动作时'], ['move','移动时'],
+  ['pick','选中目标时'], ['targeted','被选中为目标时'],
+  ['deal','造成伤害时'], ['take','受到伤害时']
 ];
 /* 魔法消耗的触发时机：默认「单次消耗」，其余沿用状态时机，常驻不适用于消耗 */
 const SPELL_COST_WHEN = [['once','单次消耗']].concat(EFF_TRIGGERS.filter(function(t){ return t[0] !== 'always'; }));
@@ -1334,6 +1337,7 @@ function sanitizeLists(d){
       f.turns = Math.max(0, Number(f.turns) || 0);
       f.stacks = Math.max(1, Number(f.stacks) || 1);
       if(f.k === 'eff'){ if(!f.eid) f.eid = ''; if(!f.turns) f.turns = 2; }
+      if(f.k === 'sum') f.owner = (f.owner === 'own') ? 'own' : 'src';
     });
     sp.fxByProf = (sp.fxByProf && typeof sp.fxByProf === 'object' && !Array.isArray(sp.fxByProf)) ? sp.fxByProf : {};
     Object.keys(sp.fxByProf).forEach(function(kk){
@@ -1344,6 +1348,7 @@ function sanitizeLists(d){
         if(!f.id) f.id = uid();
         if(f.k === 'dmg' && (f.v === null || f.v === undefined || f.v === '')) f.v = '1d6';
         if(f.k === 'dmg') f.src = (f.src === 'own') ? 'own' : 'src';
+        if(f.k === 'sum') f.owner = (f.owner === 'own') ? 'own' : 'src';
       });
       sp.fxByProf[kk] = arr;
     });
@@ -3681,6 +3686,7 @@ function renderItemDetail(c, box, idx, opts){
     '<div class="card"><h3>物品详情</h3><div class="grid">',
       fld('名称','<input data-i="name">'),
       fld('类型','<select data-i="cat">'+ITEM_CATS.map(x=>'<option>'+x+'</option>').join('')+'</select>'),
+    '</div><div class="grid3" style="margin-top:10px">',
       fld('重量(kg)','<input type="number" data-i="weight" min="0" step="0.1">'),
       fld('体积(m³)','<input type="number" data-i="volume" min="0" step="0.1">'),
       fld('数量','<input type="number" data-i="qty" min="1" step="1">'),
@@ -4712,7 +4718,7 @@ function specBlocksHtml(it){
     b.ops = Array.isArray(b.ops) ? b.ops : [];
     h += '<div class="blockcard" data-bi="'+bi+'">';
     h += blockHeadHtml('sp', bi, b, '＋ 效果项', {
-      always: '常驻：这一段的「属性变化」在战斗中一直生效，离开战斗后撤销；「给予护盾」在挂上时结算一次；「伤害 / 资源变化」是瞬间结算，常驻下不触发。',
+      always: '',
       act: '主动专长点「使用」时结算这一段；被动专长由时机自动触发。'
     });
     b.ops.forEach(function(o, oi){
@@ -4734,9 +4740,9 @@ function specDetailHtml(i){
  '<div class="fld"><label>类型</label><div class="chips" id="typeChips">'+
         S.specTypes.map(n=>'<span class="chip '+(types.includes(n)?'on':'')+'" data-t="'+esc(n)+'">'+esc(n)+'</span>').join('')+
       '</div><div class="hint">至少要保留一个类型；多类型专长会同时出现在多个类型界面里。</div></div>',
-      '<div class="fld"><label>释放类型</label><div class="chips" id="specCastChips">'+
+      (((it.types||[]).indexOf('主动')>=0) ? '<div class="fld"><label>释放类型</label><div class="chips" id="specCastChips">'+
         CAST_TYPES.map(n=>'<span class="chip '+((it.castType||'主动')===n?'on':'')+'" data-ct="'+esc(n)+'">'+esc(n)+'</span>').join('')+
-      '</div></div>'+
+      '</div></div>' : '')+
       '<div class="fld"><label>用途</label><div class="chips" id="specUseChips">'+
         (S.purposes||['战斗','非战斗']).map(u=>'<span class="chip '+((specUseName(it)===u)?'on':'')+'" data-u="'+esc(u)+'">'+esc(u)+'</span>').join('')+
       '</div><div class="hint">战斗专长会按「触发时机」在战斗里被动生效；非战斗专长只作为设定描述。</div></div>',
@@ -4762,6 +4768,7 @@ function bindSpecDetail(i){
       const n = ch.dataset.t; it.types = it.types||[];
       if(it.types.includes(n)){ if(it.types.length<=1){ toast('至少要保留一个类型'); return; } it.types.splice(it.types.indexOf(n),1); }
       else it.types.push(n);
+      if(it.types.indexOf('主动') < 0) it.castType = '主动';
       save(); renderList('specs'); renderDetail('specs');
     };
   });
@@ -4844,7 +4851,8 @@ function fxRowsHtml(list){
   return arr.map(function(f, x){
     let row = '<div class="oprow" data-fxi="'+x+'">';
     row += '<select data-fxk="'+x+'"><option value="dmg"'+(f.k!=='eff'&&f.k!=='sum'?' selected':'')+'>造成伤害</option><option value="eff"'+(f.k==='eff'?' selected':'')+'>施加状态</option><option value="sum"'+(f.k==='sum'?' selected':'')+'>召唤</option></select>';
-    if(f.k !== 'eff') row += '<select data-fxs="'+x+'" title="公式里的属性取自谁"><option value="src"'+(f.src==='own'?'':' selected')+'>施放者</option><option value="own"'+(f.src==='own'?' selected':'')+'>目标</option></select>';
+    if(f.k === 'sum') row += '<select data-fxown="'+x+'" title="算作谁的召唤物"><option value="src"'+(f.owner==='own'?'':' selected')+'>施放者的召唤物</option><option value="own"'+(f.owner==='own'?' selected':'')+'>目标的召唤物</option></select>';
+    else if(f.k !== 'eff') row += '<select data-fxs="'+x+'" title="公式里的属性取自谁"><option value="src"'+(f.src==='own'?'':' selected')+'>施放者</option><option value="own"'+(f.src==='own'?' selected':'')+'>目标</option></select>';
     if(f.k === 'sum'){
       let sopts = (S.summonLib||[]).map(sm=>'<option value="'+sm.id+'"'+(f.sid===sm.id?' selected':'')+'>'+esc(sm.name||'未命名')+'</option>').join('');
       if(f.sid && !(S.summonLib||[]).some(sm=>sm.id===f.sid)) sopts += '<option value="'+esc(f.sid)+'" selected>召唤物已删除</option>';
@@ -4899,9 +4907,9 @@ function bindFx(box, it, i){
     el.onchange = ()=>{
       const x = Number(el.dataset.fxk), f = own()[x];
       f.k = el.value;
-      if(f.k === 'eff'){ f.eid = (S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''; f.turns = Math.max(1, Number(f.turns)||2); f.stacks = Math.max(1, Number(f.stacks) || 1); }
-      else if(f.k === 'sum'){ f.sid = (S.summonLib && S.summonLib[0]) ? S.summonLib[0].id : ''; f.turns = 0; f.stacks = 1; }
-      else { f.v = f.v || '1d6'; f.turns = 0; f.stacks = 1; }
+      if(f.k === 'eff'){ delete f.owner; f.eid = (S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''; f.turns = Math.max(1, Number(f.turns)||2); f.stacks = Math.max(1, Number(f.stacks) || 1); }
+      else if(f.k === 'sum'){ f.sid = (S.summonLib && S.summonLib[0]) ? S.summonLib[0].id : ''; f.turns = 0; f.stacks = 1; f.owner = (f.owner === 'own') ? 'own' : 'src'; }
+      else { delete f.owner; f.v = f.v || '1d6'; f.turns = 0; f.stacks = 1; }
       save(); refresh(); renderList('spells');
     };
   });
@@ -4914,6 +4922,7 @@ function bindFx(box, it, i){
   fbox.querySelectorAll('[data-fxe]').forEach(el=>{ el.onchange = ()=>{ const x=Number(el.dataset.fxe); own()[x].eid = el.value; save(); refresh(); renderList('spells'); }; });
   fbox.querySelectorAll('[data-fxsm]').forEach(el=>{ el.onchange = ()=>{ const x=Number(el.dataset.fxsm); own()[x].sid = el.value; save(); refresh(); renderList('spells'); }; });
   fbox.querySelectorAll('[data-fxs]').forEach(el=>{ el.onchange = ()=>{ const x = Number(el.dataset.fxs), f = own()[x]; f.src = (el.value==='own'?'own':'src'); save(); renderList('spells'); }; });
+  fbox.querySelectorAll('[data-fxown]').forEach(el=>{ el.onchange = ()=>{ const x = Number(el.dataset.fxown), f = own()[x]; f.owner = (el.value==='own'?'own':'src'); save(); }; });
   fbox.querySelectorAll('[data-fxt]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxt); own()[x].turns = Math.max(0, Number(el.value)||0); save(); }; });
   fbox.querySelectorAll('[data-fxst]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxst); own()[x].stacks = Math.max(1, Number(el.value)||1); save(); }; });
   fbox.querySelectorAll('[data-delfx]').forEach(el=>{ el.onclick = ()=>{ own().splice(Number(el.dataset.delfx),1); save(); refresh(); renderList('spells'); }; });
@@ -8331,6 +8340,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     });
     return true;
   }
+  /* 命中类时机入口：同一次命中只播一层，避免触发互相递归 */
+  function fireHitTrigger(u, at){
+    if(!C || !C.started || !u) return;
+    if(fireHitTrigger.busy) return;
+    fireHitTrigger.busy = 1;
+    try{ fireEff(u, at); } finally { fireHitTrigger.busy = 0; }
+  }
   function fireEff(u, at){
     if(!C || !C.started) return;
     if(!u || (Number(u.hp) || 0) <= 0) return;
@@ -8721,6 +8737,25 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       });
       if(dupT){ toast('本小回合已经对 ' + dupT.name + ' 瞬发过一次'); return false; }
     }
+    /* 召唤：同一只召唤物同时只能有一个主人 */
+    var sumPre = [], sumBad = '';
+    var fxPre = (typeof charSpellFx === 'function') ? charSpellFx(sp, ((srcOf(u) || {}).obj) || null) : (Array.isArray(sp.fx) ? sp.fx : []);
+    (fxPre || []).forEach(function(f){
+      if(!f || f.k !== 'sum') return;
+      var smn = (S.summonLib || []).filter(function(x){ return x.id === f.sid; })[0];
+      if(!smn){ sumBad = sumBad || '召唤物已删除'; return; }
+      sumPre.push({ f:f, sm:smn });
+    });
+    if(sumBad){ toast(sumBad); return false; }
+    if(sumPre.length){
+      C = C || loadCbt();
+      for(var sq = 0; sq < sumPre.length; sq++){
+        var cf = sumPre[sq].f, cs = sumPre[sq].sm;
+        var liveS = (C.units || []).filter(function(x){ return x.kind === 'summon' && x.charId === cs.id && (Number(x.hp) || 0) > 0; })[0];
+        if(liveS){ toast('「' + (cs.name || '召唤物') + '」已经在场，主人是 ' + (ownerNameOf(liveS) || '未指定')); return false; }
+        if(cf.owner === 'own' && !sumTargetAt(cell, sp)){ toast('「' + (cs.name || '召唤物') + '」要算作目标的召唤物，先选一个站着单位的落点'); return false; }
+      }
+    }
     (sp.costs || []).forEach(function(x){
       if(x.mode === 'special'){
         var q = Math.max(1, Math.floor(Number(x.qty) || 1));
@@ -8837,16 +8872,25 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
                 txt: (f.v || '0') + (stk > 1 ? ' ×' + stk + ' 层' : '') + (useOwn ? '，按目标属性' : '') + ' → ' + r.detail};
             };
             hit.forEach(function(o){
+              fireHitTrigger(u, 'pick'); fireHitTrigger(o, 'targeted');
               var d1 = dmgRoll(o);
               var m = applyStrike(o, d1.raw);
+              if(m.fin > 0){ fireHitTrigger(u, 'deal'); fireHitTrigger(o, 'take'); }
  extra += '；对 ' + o.name + ' 造成 ' + m.fin + ' 伤害，' + d1.txt + hitText(m) + '，剩余 HP ' + o.hp;
             });
           }
         } else if(f.k === 'sum'){
           var smn = (S.summonLib || []).filter(function(x){ return x.id === f.sid; })[0];
           if(!smn){ extra += '；召唤物已删除'; return; }
-          var nu = addSummon(smn, u.camp, u);
-          extra += '；召唤「' + (smn.name || '召唤物') + '」' + (nu ? '' : '失败');
+          var ownU = u;
+          if(f.owner === 'own'){
+            var tt = hit.filter(function(o){ return o.id !== u.id; })[0] || hit[0] || sumTargetAt(cell, sp);
+            if(!tt){ extra += '；没有可算作主人的目标'; return; }
+            ownU = tt;
+          }
+          if(ownU.kind === 'summon') ownU = unitById(ownU.ownerId) || ownU;
+          var nu = addSummon(smn, ownU.camp, ownU);
+          extra += '；召唤「' + (smn.name || '召唤物') + '」' + (nu ? ('，主人 ' + (ownerNameOf(nu) || ownU.name || '未指定')) : '失败');
         } else if(f.k === 'eff'){
           var eff = effDef(f.eid);
           if(!eff){ extra += '；状态已不存在'; return; }
@@ -8929,8 +8973,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   /* 召唤物入场：独立单位，归属召唤者阵营，由召唤者操作 */
   function addSummon(sm, campId, ownerU){
     if(!sm) return null;
-    var has = C.units.filter(function(u){ return u.kind === 'summon' && u.charId === sm.id; })[0];
+    var has = C.units.filter(function(u){ return u.kind === 'summon' && u.charId === sm.id && (Number(u.hp) || 0) > 0; })[0];
     if(has) return has;
+    C.units = C.units.filter(function(u){ return !(u.kind === 'summon' && u.charId === sm.id); });
     var s = statsOf(sm);
     var camp = campId || (ownerU && ownerU.camp) || C.camps[0].id;
     var p = freeCell(camp);
@@ -8944,6 +8989,20 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     C.units.push(u);
     log((C.started ? '召唤入场：' : '加入战斗：') + u.name);
     return u;
+  }
+  function ownerNameOf(u){
+    if(!u || u.kind !== 'summon') return '';
+    var o = u.ownerId ? unitById(u.ownerId) : null;
+    return o ? (o.name || '') : '';
+  }
+  function sumTargetAt(cell, sp){
+    if(!cell || !C) return null;
+    var ar = (typeof spellArea === 'function') ? spellArea(sp) : 0;
+    return (C.units || []).filter(function(o){
+      if((Number(o.hp) || 0) <= 0) return false;
+      var dd = Math.sqrt(Math.pow((Number(o.px) || 0) - cell.x, 2) + Math.pow((Number(o.py) || 0) - cell.y, 2));
+      return ar > 0 ? dd <= ar + 1e-9 : dd < 1e-9;
+    })[0] || null;
   }
   function snapshotState(){
     try{
@@ -9159,6 +9218,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         }
       }
     }
+    fireHitTrigger(att, 'pick'); fireHitTrigger(def, 'targeted');
     var B = statsOfU(def);
     var jd = battleAttrs(def).judge;
     var dfn = 0, dfnTxt = '不应对';
@@ -9196,6 +9256,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         note += '防御成功，格挡 ' + fmtNum(def.block) + '；';
       }
       var m = applyStrike(def, dmg);
+      if(m.fin > 0){ fireHitTrigger(att, 'deal'); fireHitTrigger(def, 'take'); }
       note += '伤害 ' + dmg + hitText(m) + ' → 实扣 ' + m.fin + '，剩余 HP ' + def.hp;
  if(counter === 'block' && !blockOk) note += '，防御对抗失败，没有获得格挡';
  if(counter === 'counter') note += cgUsed ? '，对攻本小回合已用过，按命中结算' : '，对攻失败';
@@ -9514,7 +9575,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var src = srcOf(u);
     var visible = sameSide(u);
     var h = '<div class="fb-card"><div class="fb-ct">' + esc(u.name) + '<span class="fb-sub">' + esc(campName(u.camp)) + '</span></div>';
-    h += '<div class="fb-meta">先攻 ' + u.init + ' · ' + (u.mid ? '中途加入' : '开战前加入') + (canControl(u) ? ' · 可操作' : '') + '</div>';
+    h += '<div class="fb-meta">先攻 ' + u.init + ' · ' + (u.mid ? '中途加入' : '开战前加入') + (u.kind === 'summon' ? ' · 主人 ' + esc(ownerNameOf(u) || '未指定') : '') + (canControl(u) ? ' · 可操作' : '') + '</div>';
     if(!src){ h += '<div class="fb-empty">找不到对应的角色数据。</div></div>'; return h; }
     if(visible){
       h += statTable(src.obj, u);

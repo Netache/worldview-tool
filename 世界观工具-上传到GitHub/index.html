@@ -549,6 +549,21 @@ button:disabled { opacity:.45;cursor:not-allowed }
 #paneMap #mp-form { margin-top:0;display:flex;flex-direction:column;gap:10px;flex:1 }
 #paneMap label { font-size:12px;color:var(--mut) }
 #paneMap input, #paneMap textarea, #paneMap select { font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#242a34;color:var(--ink) }
+
+/* === 工具栏形态统一：搜索框与折叠按钮在所有面板内都是同一颗胶囊 ===
+   （面板级 #paneMap input / #paneTree input / #paneMap button 优先级更高，这里用双 ID 覆盖回来） */
+#paneMap #mp-bar .bar-q, #paneTree #tt-bar .bar-q {
+  font-size:12px;padding:4px 10px;border-radius:999px;height:26px;line-height:16px }
+#paneMap #mp-bar .lbar-tg, #paneTree #tt-bar .lbar-tg {
+  font-size:12px;padding:4px 12px;border-radius:999px;height:26px;
+  background:#1f242c!important;border-color:var(--line)!important;color:#cdd6e2!important }
+#paneMap #mp-bar .lbar-tools button, #paneTree #tt-bar > button {
+  font-size:12px;padding:3px 9px;border-radius:999px;height:24px;line-height:16px;
+  background:#1f242c!important;border-color:var(--line)!important;color:#cdd6e2!important }
+#paneMap #mp-bar .lbar-tools button.tg-main, #paneTree #tt-bar > button.primary {
+  background:var(--pri)!important;border-color:var(--pri)!important;color:#fff!important }
+#paneMap #mp-bar .lbar-tools button.tg-danger, #paneTree #tt-bar > button.danger {
+  color:#ff9a9a!important }
 #paneMap #mp-m_name { font-size:15px;font-weight:600 }
 #paneMap #mp-m_desc { flex:1;min-height:160px;resize:vertical;line-height:1.7 }
 /* 地域评级条 */

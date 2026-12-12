@@ -387,7 +387,7 @@ button:disabled { opacity:.45;cursor:not-allowed }
     linear-gradient(90deg,rgba(148,163,184,.13) 1px,transparent 1px);
   background-size:20px 20px,20px 20px,100px 100px,100px 100px }
 #paneTree #tt-wrap.panning { cursor:grabbing }
-#paneTree #tt-canvas { will-change:transform }
+#paneTree #tt-canvas { will-change:auto }
 #paneTree #tt-canvas { position:relative;transform-origin:0 0;background-color:transparent }
 #paneTree #tt-canvas.editing .node { cursor:grab }
 #paneTree #tt-canvas .node.dragging { cursor:grabbing;z-index:4;box-shadow:0 8px 22px rgba(0,0,0,.5) }
@@ -4086,7 +4086,7 @@ function spellCostRows(rows){
       body+
       '<input type="number" min="0" step="1" data-cv="'+i+'" value="'+esc(val)+'" placeholder="数量" style="width:84px">'+
       '<button data-cdel="'+i+'" class="danger">删除</button></div>';
-  }).join('') + (mats.length ? '' : '<div class="hint" style="margin-top:4px">特殊消耗要从「图鉴 · 素材」里选，先去那边建素材。</div>');
+  }).join('');
 }
 function bindSpellCosts(root, obj, onChange){
   const cs = obj.costs = Array.isArray(obj.costs) ? obj.costs : [];
@@ -4561,12 +4561,10 @@ function fxRowsHtml(it){
       } else {
         row += '<span class="fxnum"><input type="number" min="1" step="1" data-fxt="'+x+'" value="'+(Number(f.turns)||2)+'"><i>回合</i></span>';
       }
+      row += '<span class="fxnum"><input type="number" min="1" step="1" data-fxst="'+x+'" value="'+(Number(f.stacks)||1)+'"><i>层</i></span>';
     } else {
       row += '<div class="fxwrap"><input data-fxv="'+x+'" value="'+esc(f.v==null?'1d6':f.v)+'" placeholder="5d精神 / 2d6+3"><span class="fxpv">'+esc(diceExprText(f.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span></div>';
-      row += '<span class="fxnum"><input type="number" min="0" step="1" data-fxt="'+x+'" value="'+(Number(f.turns)||0)+'" title="0 = 瞬发"><i>回合</i></span>';
-
     }
-    row += '<span class="fxnum"><input type="number" min="1" step="1" data-fxst="'+x+'" value="'+(Number(f.stacks)||1)+'"><i>层</i></span>';
     row += '<button class="dbtn" data-delfx="'+x+'">×</button></div>';
     return row;
   }).join('');
@@ -4583,13 +4581,17 @@ function bindFx(box, it, i){
     el.onchange = ()=>{
       const x = Number(el.dataset.fxk), f = it.fx[x];
       f.k = el.value;
-      if(f.k === 'eff'){ f.eid = (S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''; f.turns = Math.max(1, Number(f.turns)||2); }
-      else { f.v = f.v || '1d6'; }
-      f.stacks = Math.max(1, Number(f.stacks) || 1);
+      if(f.k === 'eff'){ f.eid = (S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''; f.turns = Math.max(1, Number(f.turns)||2); f.stacks = Math.max(1, Number(f.stacks) || 1); }
+      else { f.v = f.v || '1d6'; f.turns = 0; f.stacks = 1; }
       save(); refresh(); renderList('spells');
     };
   });
-  fbox.querySelectorAll('[data-fxv]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxv); it.fx[x].v = el.value; save(); }; });
+  fbox.querySelectorAll('[data-fxv]').forEach(el=>{ el.oninput = ()=>{
+    const x = Number(el.dataset.fxv); it.fx[x].v = el.value;
+    const pv = el.parentNode.querySelector('.fxpv');
+    if(pv) pv.textContent = diceExprText(el.value, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10});
+    save();
+  }; });
   fbox.querySelectorAll('[data-fxe]').forEach(el=>{ el.onchange = ()=>{ const x=Number(el.dataset.fxe); it.fx[x].eid = el.value; save(); refresh(); renderList('spells'); }; });
   fbox.querySelectorAll('[data-fxs]').forEach(el=>{ el.onchange = ()=>{ const x = Number(el.dataset.fxs), f = it.fx[x]; f.src = (el.value==='own'?'own':'src'); save(); renderList('spells'); }; });
   fbox.querySelectorAll('[data-fxt]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxt); it.fx[x].turns = Math.max(0, Number(el.value)||0); save(); }; });
@@ -5746,6 +5748,7 @@ if(wrapEl){
     if(e.button !== 0) return;
     if(e.target.closest('.node')) return;
     pan = { sx: e.clientX, sy: e.clientY, ox: view.x, oy: view.y };
+    canvas.style.willChange = 'transform';
     wrapEl.classList.add('panning');
     e.preventDefault();
   });
@@ -5758,6 +5761,7 @@ if(wrapEl){
   window.addEventListener('mouseup', function(){
     if(!pan) return;
     pan = null; wrapEl.classList.remove('panning');
+    canvas.style.willChange = '';
   });
   wrapEl.addEventListener('dblclick', function(e){
     if(!e.target.closest('.node')) resetView();
@@ -5773,6 +5777,7 @@ if(wrapEl){
       e.preventDefault();
     } else if(e.touches.length === 1 && !e.target.closest('.node')){
       touchState = { mode:'pan', sx: e.touches[0].clientX, sy: e.touches[0].clientY, ox: view.x, oy: view.y };
+      canvas.style.willChange = 'transform';
     }
   }, { passive: false });
   wrapEl.addEventListener('touchmove', function(e){
@@ -5790,7 +5795,7 @@ if(wrapEl){
     }
   }, { passive: false });
   wrapEl.addEventListener('touchend', function(e){
-    if(!e.touches.length) touchState = null;
+    if(!e.touches.length){ touchState = null; canvas.style.willChange = ''; }
     else if(e.touches.length === 1) touchState = { mode:'pan', sx: e.touches[0].clientX, sy: e.touches[0].clientY, ox: view.x, oy: view.y };
   }, { passive: false });
   applyView();

@@ -3757,6 +3757,69 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
 /* ---------- 专长详情 ---------- */
 function specUseName(it){ return (Array.isArray(it.uses) && it.uses[0]) ? it.uses[0] : '非战斗'; }
 function isCombatSpec(it){ return specUseName(it) === '战斗'; }
+/* ---------- 效果项行：专长（pre='spop'）与状态库（pre='op'）共用同一套 ---------- */
+var OP_KINDS = [['dmg','造成伤害'],['stat','属性变化'],['res','资源变化'],['shield','给予护盾'],['apply','施加状态']];
+function opRowHtml(pre, bi, oi, o, opt){
+  opt = opt || {};
+  var key = bi + ':' + oi;
+  var h = '<div class="oprow" data-oi="' + oi + '">';
+  h += '<select data-' + pre + 'k="' + key + '">' + OP_KINDS.map(function(x){
+    return '<option value="' + x[0] + '"' + (o.k === x[0] ? ' selected' : '') + '>' + x[1] + '</option>';
+  }).join('') + '</select>';
+  if(opt.src && o.k === 'dmg'){
+    h += '<select data-' + pre + 'src="' + key + '" title="公式里的属性取自谁"><option value="src"' + (o.src === 'own' ? '' : ' selected') + '>施放者</option><option value="own"' + (o.src === 'own' ? ' selected' : '') + '>持有者</option></select>';
+  }
+  if(o.k === 'apply'){
+    var eopts = (S.effLib || []).map(function(e){ return '<option value="' + e.id + '"' + (o.eid === e.id ? ' selected' : '') + '>' + esc(e.name || '未命名') + '</option>'; }).join('');
+    if(o.eid && !(S.effLib || []).some(function(e){ return e.id === o.eid; })) eopts += '<option value="' + esc(o.eid) + '" selected>（已删除的状态）</option>';
+    if(!eopts) eopts = '<option value="">（状态库为空）</option>';
+    h += '<select data-' + pre + 'e="' + key + '">' + eopts + '</select>';
+    h += '<span class="fxnum"><input type="number" min="1" step="1" data-' + pre + 't="' + key + '" value="' + (Number(o.turns) || 2) + '" title="持续回合"><i>回合</i></span>';
+    h += '<span class="fxnum"><input type="number" min="1" step="1" data-' + pre + 's="' + key + '" value="' + (Number(o.stacks) || 1) + '" title="每次施加的层数"><i>层</i></span>';
+  }
+  if(o.k === 'stat'){
+    h += '<select data-' + pre + 'stat="' + key + '">' + EFF_STAT_OPTS.map(function(a){ return '<option value="' + a[0] + '"' + (o.stat === a[0] ? ' selected' : '') + '>' + a[1] + '</option>'; }).join('') + '</select>';
+    h += '<input type="number" step="1" data-' + pre + 'v="' + key + '" value="' + esc(o.v == null ? '0' : o.v) + '" style="width:80px">';
+  } else if(o.k === 'res'){
+    h += '<select data-' + pre + 'res="' + key + '">' + EFF_RES.map(function(r){ return '<option value="' + r[0] + '"' + ((o.res || 'hp') === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select>';
+    h += '<input type="number" step="1" data-' + pre + 'v="' + key + '" value="' + esc(o.v == null ? '0' : o.v) + '" style="width:80px">';
+  } else if(o.k === 'shield'){
+    h += '<span class="fxnum"><input type="number" step="1" min="0" data-' + pre + 'v="' + key + '" value="' + esc(o.v == null ? 0 : o.v) + '" style="width:80px" title="给予的护盾值"><i>护盾</i></span>';
+  } else if(o.k !== 'apply'){
+    h += '<div class="fxwrap"><input data-' + pre + 'v="' + key + '" value="' + esc(o.v == null ? '1d6' : o.v) + '" placeholder="5d精神 / 2d6+3"><span class="fxpv" data-' + pre + 'prev="' + key + '">' + esc(diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10})) + '</span></div>';
+  }
+  return h + '<button class="dbtn" data-' + pre + 'delop="' + key + '">×</button></div>';
+}
+function bindOpRows(box, it, pre, onChange){
+  var pick = function(name){ return box.querySelectorAll('[data-' + pre + name + ']'); };
+  var opOf = function(el, name){
+    var q = el.dataset[pre + name].split(':').map(Number);
+    return it.blocks[q[0]].ops[q[1]];
+  };
+  pick('k').forEach(function(el){ el.onchange = function(){
+    var o = opOf(el, 'k');
+    o.k = el.value;
+    if(o.k === 'stat'){ o.stat = o.stat || 'zhuo'; o.v = 0; }
+    else if(o.k === 'res'){ o.res = o.res || 'hp'; o.v = 0; }
+    else if(o.k === 'shield'){ o.v = 0; }
+    else if(o.k === 'apply'){ o.eid = o.eid || ((S.effLib && S.effLib[0]) ? S.effLib[0].id : ''); o.turns = Math.max(1, Number(o.turns) || 2); o.stacks = Math.max(1, Number(o.stacks) || 1); }
+    else if(o.k === 'dmg'){ o.v = (o.v == null || typeof o.v === 'number') ? '1d6' : o.v; }
+    onChange();
+  }; });
+  pick('e').forEach(function(el){ el.onchange = function(){ opOf(el, 'e').eid = el.value; onChange(); }; });
+  pick('t').forEach(function(el){ el.oninput = function(){ opOf(el, 't').turns = Math.max(1, Number(el.value) || 1); onChange(); }; });
+  pick('s').forEach(function(el){ el.oninput = function(){ opOf(el, 's').stacks = Math.max(1, Number(el.value) || 1); onChange(); }; });
+  pick('src').forEach(function(el){ el.onchange = function(){ opOf(el, 'src').src = (el.value === 'own' ? 'own' : 'src'); onChange(); }; });
+  pick('stat').forEach(function(el){ el.onchange = function(){ opOf(el, 'stat').stat = el.value; onChange(); }; });
+  pick('res').forEach(function(el){ el.onchange = function(){ opOf(el, 'res').res = el.value; onChange(); }; });
+  pick('v').forEach(function(el){ el.oninput = function(){
+    var o = opOf(el, 'v');
+    o.v = (o.k === 'stat' || o.k === 'res' || o.k === 'shield') ? (Number(el.value) || 0) : el.value;
+    var pv = box.querySelector('[data-' + pre + 'prev="' + el.dataset[pre + 'v'] + '"]');
+    if(pv) pv.textContent = diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10});
+    onChange();
+  }; });
+}
 function specBlocksHtml(it){
   it.blocks = Array.isArray(it.blocks) ? it.blocks : [];
   let h = '<div class="card"><h3>触发时机 / 战斗效果</h3>';
@@ -3769,28 +3832,7 @@ function specBlocksHtml(it){
       (b.at === 'always' ? '<div class="hint">常驻：这一段的「属性变化」在战斗中一直生效，离开战斗后撤销；「给予护盾」在挂上时结算一次；「伤害 / 资源变化」是瞬间结算，常驻下不触发。</div>' : '') +
       (b.at === 'act' ? '<div class="hint">主动专长点「使用」时结算这一段；被动专长由时机自动触发。</div>' : '');
     b.ops.forEach(function(o, oi){
-      h += '<div class="oprow" data-oi="'+oi+'">';
-      h += '<select data-spopk="'+bi+':'+oi+'"><option value="dmg"'+(o.k==='dmg'?' selected':'')+'>造成伤害</option><option value="stat"'+(o.k==='stat'?' selected':'')+'>属性变化</option><option value="res"'+(o.k==='res'?' selected':'')+'>资源变化</option><option value="shield"'+(o.k==='shield'?' selected':'')+'>给予护盾</option><option value="apply"'+(o.k==='apply'?' selected':'')+'>施加状态</option></select>';
-      if(o.k==='apply'){
-        let sopts = (S.effLib||[]).map(function(e){ return '<option value="'+e.id+'"'+(o.eid===e.id?' selected':'')+'>'+esc(e.name||'未命名')+'</option>'; }).join('');
-        if(o.eid && !(S.effLib||[]).some(function(e){ return e.id===o.eid; })) sopts += '<option value="'+esc(o.eid)+'" selected>（已删除的状态）</option>';
-        if(!sopts) sopts = '<option value="">（状态库为空）</option>';
-        h += '<select data-spe="'+bi+':'+oi+'">'+sopts+'</select>';
-        h += '<span class="fxnum"><input type="number" min="1" step="1" data-spt="'+bi+':'+oi+'" value="'+(Number(o.turns)||2)+'" title="持续回合"><i>回合</i></span>';
-        h += '<span class="fxnum"><input type="number" min="1" step="1" data-sps="'+bi+':'+oi+'" value="'+(Number(o.stacks)||1)+'" title="每次施加的层数"><i>层</i></span>';
-      }
-      if(o.k==='stat'){
-        h += '<select data-spstat="'+bi+':'+oi+'">'+EFF_STAT_OPTS.map(function(a){ return '<option value="'+a[0]+'"'+(o.stat===a[0]?' selected':'')+'>'+a[1]+'</option>'; }).join('')+'</select>';
-        h += '<input type="number" step="1" data-spv="'+bi+':'+oi+'" value="'+esc(o.v==null?'0':o.v)+'" style="width:80px">';
-      } else if(o.k==='res'){
-        h += '<select data-spres="'+bi+':'+oi+'">'+EFF_RES.map(function(r){ return '<option value="'+r[0]+'"'+((o.res||'hp')===r[0]?' selected':'')+'>'+r[1]+'</option>'; }).join('')+'</select>';
-        h += '<input type="number" step="1" data-spv="'+bi+':'+oi+'" value="'+esc(o.v==null?'0':o.v)+'" style="width:80px">';
-      } else if(o.k==='shield'){
-        h += '<span class="fxnum"><input type="number" step="1" min="0" data-spv="'+bi+':'+oi+'" value="'+esc(o.v==null?0:o.v)+'" style="width:80px" title="给予的护盾值"><i>护盾</i></span>';
-      } else if(o.k !== 'apply'){
-        h += '<div class="fxwrap"><input data-spv="'+bi+':'+oi+'" value="'+esc(o.v==null?'1d6':o.v)+'" placeholder="5d精神 / 2d6+3"><span class="fxpv" data-spprev="'+bi+':'+oi+'">'+esc(diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span></div>';
-      }
-      h += '<button class="dbtn" data-spdelop="'+bi+':'+oi+'">×</button></div>';
+      h += opRowHtml('spop', bi, oi, o, {});
     });
     h += '</div>';
   });
@@ -3851,29 +3893,8 @@ function bindSpecDetail(i){
     const ab = box.querySelector('#spAddBlock');
     if(ab) ab.onclick = function(){ it.blocks.push({id:uid(), at:'turnStart', ops:[{id:uid(), k:'stat', stat:'zhuo', v:1}]}); andSave(); rerender(); };
     box.querySelectorAll('[data-spaddop]').forEach(el=>{ el.onclick = function(){ it.blocks[Number(el.dataset.spaddop)].ops.push({id:uid(), k:'stat', stat:'zhuo', v:1}); andSave(); rerender(); }; });
-    box.querySelectorAll('[data-spdelop]').forEach(el=>{ el.onclick = function(){ const q=el.dataset.spdelop.split(':').map(Number); it.blocks[q[0]].ops.splice(q[1],1); andSave(); rerender(); }; });
-    box.querySelectorAll('[data-spopk]').forEach(el=>{ el.onchange = function(){
-      const q=el.dataset.spopk.split(':').map(Number); const o=it.blocks[q[0]].ops[q[1]];
-      o.k = el.value;
-      if(o.k==='stat'){ o.stat = o.stat || 'zhuo'; o.v = 0; }
-      else if(o.k==='res'){ o.res = o.res || 'hp'; o.v = 0; }
-      else if(o.k==='shield'){ o.v = 0; }
-      else if(o.k==='apply'){ o.eid = o.eid || ((S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''); o.turns = Math.max(1, Number(o.turns)||2); o.stacks = Math.max(1, Number(o.stacks)||1); }
-      else { o.v = (typeof o.v === 'number' || o.v == null) ? '1d6' : o.v; }
-      andSave(); rerender();
-    }; });
-    box.querySelectorAll('[data-spe]').forEach(function(el){ el.onchange = function(){ const q=el.dataset.spe.split(':').map(Number); it.blocks[q[0]].ops[q[1]].eid = el.value; andSave(); rerender(); }; });
-    box.querySelectorAll('[data-spt]').forEach(function(el){ el.oninput = function(){ const q=el.dataset.spt.split(':').map(Number); it.blocks[q[0]].ops[q[1]].turns = Math.max(1, Number(el.value)||1); andSave(); }; });
-    box.querySelectorAll('[data-sps]').forEach(function(el){ el.oninput = function(){ const q=el.dataset.sps.split(':').map(Number); it.blocks[q[0]].ops[q[1]].stacks = Math.max(1, Number(el.value)||1); andSave(); }; });
-    box.querySelectorAll('[data-spstat]').forEach(el=>{ el.onchange = function(){ const q=el.dataset.spstat.split(':').map(Number); it.blocks[q[0]].ops[q[1]].stat = el.value; andSave(); }; });
-    box.querySelectorAll('[data-spres]').forEach(el=>{ el.onchange = function(){ const q=el.dataset.spres.split(':').map(Number); it.blocks[q[0]].ops[q[1]].res = el.value; andSave(); }; });
-    box.querySelectorAll('[data-spv]').forEach(el=>{ el.oninput = function(){
-      const q=el.dataset.spv.split(':').map(Number); const o=it.blocks[q[0]].ops[q[1]];
-      o.v = (o.k==='stat' || o.k==='res' || o.k==='shield') ? (Number(el.value)||0) : el.value;
-      const pv = box.querySelector('[data-spprev="'+el.dataset.spv+'"]');
-      if(pv) pv.textContent = diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10});
-      andSave();
-    }; });
+    box.querySelectorAll('[data-spopdelop]').forEach(el=>{ el.onclick = function(){ const q=el.dataset.spopdelop.split(':').map(Number); it.blocks[q[0]].ops.splice(q[1],1); andSave(); rerender(); }; });
+    bindOpRows(box, it, 'spop', function(){ andSave(); rerender(); });
   }
   const rank = box.querySelector('[data-f="rank"]'); if(rank) rank.onchange = ()=>renderDetail('specs');
   const rar = box.querySelector('[data-f="rarity"]'); if(rar) rar.onchange = ()=>renderDetail('specs');
@@ -3999,31 +4020,7 @@ function renderDetailEff(i){
       '<button class="addop" data-addop="'+bi+'">＋ 状态项</button><button class="dbtn" data-delblock="'+bi+'">删除时机</button></div>'+
       (b.at === 'always' ? '<div class="hint">常驻：这一段的「属性变化」挂着就一直生效；「给予护盾」在挂上时结算一次（护盾跨回合保留）；「造成伤害 / 资源变化」是瞬间结算，常驻下不触发，请改选具体时机。整条状态全为常驻时视为永久，不按回合递减。</div>' : '');
     b.ops.forEach(function(o, oi){
-      h += '<div class="oprow" data-oi="'+oi+'">';
-      h += '<select data-opk="'+bi+':'+oi+'"><option value="dmg"'+(o.k==='dmg'?' selected':'')+'>造成伤害</option><option value="stat"'+(o.k==='stat'?' selected':'')+'>属性变化</option><option value="res"'+(o.k==='res'?' selected':'')+'>资源变化</option><option value="shield"'+(o.k==='shield'?' selected':'')+'>给予护盾</option><option value="apply"'+(o.k==='apply'?' selected':'')+'>施加状态</option></select>';
-      if(o.k==='dmg'){
-        h += '<select data-opsrc="'+bi+':'+oi+'" title="公式里的属性取自谁"><option value="src"'+(o.src==='own'?'':' selected')+'>施放者</option><option value="own"'+(o.src==='own'?' selected':'')+'>持有者</option></select>';
-      }
-      if(o.k==='apply'){
-        let eopts = (S.effLib||[]).map(function(e){ return '<option value="'+e.id+'"'+(o.eid===e.id?' selected':'')+'>'+esc(e.name||'未命名')+'</option>'; }).join('');
-        if(o.eid && !(S.effLib||[]).some(function(e){ return e.id===o.eid; })) eopts += '<option value="'+esc(o.eid)+'" selected>（已删除的状态）</option>';
-        if(!eopts) eopts = '<option value="">（状态库为空）</option>';
-        h += '<select data-ope="'+bi+':'+oi+'">'+eopts+'</select>';
-        h += '<span class="fxnum"><input type="number" min="1" step="1" data-opt="'+bi+':'+oi+'" value="'+(Number(o.turns)||2)+'" title="持续回合"><i>回合</i></span>';
-        h += '<span class="fxnum"><input type="number" min="1" step="1" data-ops="'+bi+':'+oi+'" value="'+(Number(o.stacks)||1)+'" title="每次施加的层数"><i>层</i></span>';
-      }
-      if(o.k==='stat'){
-        h += '<select data-opstat="'+bi+':'+oi+'">'+EFF_STAT_OPTS.map(function(a){ return '<option value="'+a[0]+'"'+(o.stat===a[0]?' selected':'')+'>'+a[1]+'</option>'; }).join('')+'</select>';
-        h += '<input type="number" step="1" data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'0':o.v)+'" style="width:80px">';
-      } else if(o.k==='res'){
-        h += '<select data-opres="'+bi+':'+oi+'">'+EFF_RES.map(function(r){ return '<option value="'+r[0]+'"'+((o.res||'hp')===r[0]?' selected':'')+'>'+r[1]+'</option>'; }).join('')+'</select>';
-        h += '<input type="number" step="1" data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'0':o.v)+'" style="width:80px">';
-      } else if(o.k==='shield'){
-        h += '<span class="fxnum"><input type="number" step="1" min="0" data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?0:o.v)+'" style="width:80px" title="给予的护盾值"><i>护盾</i></span>';
-      } else if(o.k !== 'apply'){
-        h += '<div class="fxwrap"><input data-opv="'+bi+':'+oi+'" value="'+esc(o.v==null?'1d6':o.v)+'" placeholder="5d精神 / 2d6+3"><span class="fxpv" data-prev="'+bi+':'+oi+'">'+esc(diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span></div>';
-      }
-      h += '<button class="dbtn" data-delop="'+bi+':'+oi+'">×</button></div>';
+      h += opRowHtml('op', bi, oi, o, {src:true});
     });
     h += '</div>';
   });
@@ -4043,15 +4040,8 @@ function renderDetailEff(i){
   const ab = box.querySelector('#addBlock');
   if(ab) ab.onclick = function(){ it.blocks.push({id:uid(), at:'turnStart', ops:[{id:uid(), k:'dmg', v:'1d6'}]}); saveAnd(); renderDetailEff(i); };
   box.querySelectorAll('[data-addop]').forEach(function(el){ el.onclick = function(){ const bi=Number(el.dataset.addop); it.blocks[bi].ops.push({id:uid(), k:'dmg', v:'1d6'}); saveAnd(); renderDetailEff(i); }; });
-  box.querySelectorAll('[data-delop]').forEach(function(el){ el.onclick = function(){ const p=el.dataset.delop.split(':').map(Number); it.blocks[p[0]].ops.splice(p[1],1); saveAnd(); renderDetailEff(i); }; });
-  box.querySelectorAll('[data-opk]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opk.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.k = el.value; if(o.k==='stat'){ o.stat=o.stat||'zhuo'; o.v=0; } else if(o.k==='res'){ o.res=o.res||'hp'; o.v=0; } else if(o.k==='apply'){ o.eid = o.eid || ((S.effLib&&S.effLib[0]) ? S.effLib[0].id : ''); o.turns = Math.max(1, Number(o.turns)||2); o.stacks = Math.max(1, Number(o.stacks)||1); } else if(o.k==='shield'){ o.v = 0; } else { o.v = o.v==null||typeof o.v==='number' ? '1d6' : o.v; } saveAnd(); renderDetailEff(i); }; });
-  box.querySelectorAll('[data-ope]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.ope.split(':').map(Number); it.blocks[p[0]].ops[p[1]].eid = el.value; saveAnd(); renderDetailEff(i); }; });
-  box.querySelectorAll('[data-opt]').forEach(function(el){ el.oninput = function(){ const p=el.dataset.opt.split(':').map(Number); it.blocks[p[0]].ops[p[1]].turns = Math.max(1, Number(el.value)||1); saveAnd(); }; });
-  box.querySelectorAll('[data-ops]').forEach(function(el){ el.oninput = function(){ const p=el.dataset.ops.split(':').map(Number); it.blocks[p[0]].ops[p[1]].stacks = Math.max(1, Number(el.value)||1); saveAnd(); }; });
-  box.querySelectorAll('[data-opsrc]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opsrc.split(':').map(Number); it.blocks[p[0]].ops[p[1]].src = (el.value==='own'?'own':'src'); saveAnd(); }; });
-  box.querySelectorAll('[data-opstat]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opstat.split(':').map(Number); it.blocks[p[0]].ops[p[1]].stat = el.value; saveAnd(); }; });
-  box.querySelectorAll('[data-opres]').forEach(function(el){ el.onchange = function(){ const p=el.dataset.opres.split(':').map(Number); it.blocks[p[0]].ops[p[1]].res = el.value; saveAnd(); }; });
-  box.querySelectorAll('[data-opv]').forEach(function(el){ el.oninput = function(){ const p=el.dataset.opv.split(':').map(Number); const o=it.blocks[p[0]].ops[p[1]]; o.v = (o.k==='stat' || o.k==='res' || o.k==='shield') ? (Number(el.value)||0) : el.value; const pv=box.querySelector('[data-prev="'+el.dataset.opv+'"]'); if(pv) pv.textContent = diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}); saveAnd(); }; });
+  box.querySelectorAll('[data-opdelop]').forEach(function(el){ el.onclick = function(){ const p=el.dataset.opdelop.split(':').map(Number); it.blocks[p[0]].ops.splice(p[1],1); saveAnd(); renderDetailEff(i); }; });
+  bindOpRows(box, it, 'op', function(){ saveAnd(); renderDetailEff(i); });
 }
 function renderDetailRaces(i){
   const box = $('#detail');
@@ -6397,7 +6387,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       }
       if(snap.map){ localStorage.setItem('maptree', JSON.stringify(snap.map)); wrote = true; }
       if(snap.talent){ localStorage.setItem('talenttree', JSON.stringify(snap.talent)); wrote = true; }
-      if(snap.combat){ localStorage.setItem('wvcombat', JSON.stringify(snap.combat)); try{ if(window.__cbtRemote) window.__cbtRemote(snap.combat); }catch(e){} wrote = true; }
       if(wrote){
         localStorage.setItem('wt_snap_tag', String(tag || ''));
         if(snap.ts) localStorage.setItem('wt_snap_ts', String(snap.ts));
@@ -6508,13 +6497,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return CLOUD.path.split('/').map(encodeURIComponent).join('/');
   }
   function cloudApi(){ return 'https://api.github.com/repos/' + CLOUD.repo + '/contents/' + cloudEncPath(); }
-  async function cloudPush(force){
+  async function cloudPush(){
     var tok = cloudToken();
     if(!tok) return false;
     if(cloud.pushing) return false;
     if(!/^https?:$/.test(location.protocol)) return false;
     var sig = hashStr(localRaw());
-    if(!force && sig === cloud.lastHash) return false;
+    if(sig === cloud.lastHash) return false;
     cloud.pushing = true;
     try{
       var snap = snapFromLocal();
@@ -6551,18 +6540,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     paintCloud();
     return true;
   }
-  function cloudPushSoon(gap, force){
+  function cloudPushSoon(){
     if(!cloudToken()) return;
     if(cloud.timer) clearTimeout(cloud.timer);
     var last = cloud.lastPush || 0;
-    var minGap = (gap > 0) ? gap : 5000;
-    var wait = Math.max(0, minGap - (Date.now() - last));
-    cloud.force = !!force || !!cloud.force;
-    cloud.timer = setTimeout(function(){
-      cloud.timer = null;
-      var f = !!cloud.force; cloud.force = false;
-      cloudPush(f);
-    }, 1200 + wait);
+    var wait = Math.max(0, 5000 - (Date.now() - last));
+    cloud.timer = setTimeout(function(){ cloud.timer = null; cloudPush(); }, 1200 + wait);
   }
   async function cloudPull(){
     if(!/^https?:$/.test(location.protocol)) return false;
@@ -6647,8 +6630,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return (hh >>> 0).toString(16);
   }
   /* 任何一次保存都调它：有令牌就自动排队写回云端，不需要点任何按钮 */
-  window.__cloudAuto = function(gap, force){
-    try{ if(cloudToken()) cloudPushSoon(gap, force); }catch(e){}
+  window.__cloudAuto = function(){
+    try{ if(cloudToken()) cloudPushSoon(); }catch(e){}
   };
   /* 自测用：只报状态，不暴露令牌本身 */
   window.__cloudInfo = function(){
@@ -6658,12 +6641,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   };
   /* 把本机四份数据打成一个快照（云端存档用；界面状态不写上云） */
   function snapFromLocal(){
-    var o = {v:1, t:Date.now(), ts:Date.now(), char:null, map:null, talent:null, combat:null};
+    var o = {v:1, t:Date.now(), ts:Date.now(), char:null, map:null, talent:null};
     try{ o.char = JSON.parse(localStorage.getItem('chartool') || 'null'); }catch(e){}
     if(o.char && typeof o.char === 'object'){ delete o.char.lastTab; delete o.char.currentId; }
     try{ o.map = JSON.parse(localStorage.getItem('maptree') || 'null'); }catch(e){}
     try{ o.talent = JSON.parse(localStorage.getItem('talenttree') || 'null'); }catch(e){}
-    try{ o.combat = JSON.parse(localStorage.getItem('wvcombat') || 'null'); }catch(e){}
     return o;
   }
   function stampOfLocal(){
@@ -7093,7 +7075,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         localStorage.setItem(K, JSON.stringify(C));
       }catch(e2){}
     }
-    if(window.__cloudAuto) window.__cloudAuto(30000, true);
   }
   function commit(){ persist(); render(); }
 

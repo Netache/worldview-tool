@@ -7514,18 +7514,18 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .fb-vitals .v-hp{color:#ff9aa2}
 #paneFight .fb-vitals .v-mp{color:#6fa8ff}
 #paneFight .fb-vitals .v-ap{color:#f0c674}
-#paneFight .fb-vbars{display:flex;flex-direction:column;gap:3px;margin:0 0 6px 33px}
-#paneFight .fb-vbar{height:6px;background:#1b1f27;border-radius:3px;overflow:hidden}
-#paneFight .fb-hprow{position:relative;display:flex;align-items:center;height:15px}
-#paneFight .fb-hprow .fb-vbar{flex:1}
-#paneFight .fb-vbar.hp.hasblk{box-shadow:0 0 0 1px rgba(127,178,240,.55) inset,0 0 5px rgba(127,178,240,.28)}
-#paneFight .fb-blk,#paneFight .fb-shd{position:absolute;top:50%;transform:translateY(-50%);pointer-events:none}
-#paneFight .fb-blk{left:-4px}
-#paneFight .fb-shd{right:-4px}
-#paneFight .fb-vbar i{display:block;height:100%;border-radius:3px}
+#paneFight .fb-vbars{display:flex;flex-direction:column;gap:2px;margin:0 0 8px 33px}
+#paneFight .fb-vrow{position:relative;display:flex;align-items:center;height:19px}
+#paneFight .fb-vrow .fb-vbar{flex:1}
+#paneFight .fb-vbar{height:7px;background:#161b23;border-radius:4px;overflow:hidden}
+#paneFight .fb-vbar.hp.hasblk{box-shadow:0 0 0 1.5px rgba(146,200,255,.72),0 0 9px rgba(93,163,255,.38)}
+#paneFight .fb-blk,#paneFight .fb-shd{position:absolute;top:50%;transform:translateY(-50%);pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+#paneFight .fb-blk{left:-9px}
+#paneFight .fb-shd{right:-9px}
+#paneFight .fb-vbar i{display:block;height:100%;border-radius:4px}
 #paneFight .fb-vbar.hp i{background:#e8555f}
 #paneFight .fb-vbar.mp i{background:#6fa8ff}
-#paneFight .fb-apgrid{display:flex;gap:2px;height:8px}
+#paneFight .fb-apgrid{display:flex;gap:2px;height:7px;flex:1}
 #paneFight .fb-apgrid i{flex:1;background:#2a303c;border-radius:2px}
 #paneFight .fb-apgrid i.on{background:#f0c674}
 #paneFight .fb-vbar.ap i{background:#f0c674}
@@ -8802,13 +8802,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   /* 盾牌徽记：格挡为淡蓝，护盾为白色，盾内写数值 */
   function shieldBadge(val, kind){
     var t = String(Math.max(0, Math.round(Number(val) || 0)));
-    var fsz = t.length >= 4 ? 5.4 : (t.length === 3 ? 6.4 : 7.6);
-    var fill = kind === 'blk' ? 'rgba(127,178,240,.22)' : 'rgba(255,255,255,.16)';
-    var stroke = kind === 'blk' ? 'rgba(127,178,240,.9)' : 'rgba(255,255,255,.85)';
-    var color = kind === 'blk' ? '#d7e8ff' : '#ffffff';
-    return '<svg class="fb-' + kind + '" width="19" height="17" viewBox="0 0 20 18" aria-hidden="true">' +
-      '<path d="M10 1 L18 3.4 V9.2 C18 12.9 14.4 16.1 10 17 C5.6 16.1 2 12.9 2 9.2 V3.4 Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.1"/>' +
-      '<text x="10" y="11.6" text-anchor="middle" font-size="' + fsz + '" font-weight="700" fill="' + color + '">' + esc(t) + '</text></svg>';
+    var fsz = t.length >= 4 ? 7 : (t.length === 3 ? 8.2 : 9.8);
+    var blk = kind === 'blk';
+    var fill = blk ? 'rgba(44,104,182,.96)' : 'rgba(226,240,255,.2)';
+    var stroke = blk ? 'rgba(178,220,255,.95)' : 'rgba(255,255,255,.9)';
+    var color = blk ? '#f2f8ff' : '#ffffff';
+    var line = blk ? '#0a1826' : '#0a1826';
+    return '<svg class="fb-' + kind + '" width="21" height="20" viewBox="0 0 24 23" aria-hidden="true">' +
+      '<path d="M12 1.6 L21.8 5.3 V12 C21.8 16.6 17.4 20.6 12 22 C6.6 20.6 2.2 16.6 2.2 12 V5.3 Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.7" stroke-linejoin="round"/>' +
+      '<path d="M12 4.4 L19 7.2 V11.9 C19 15 15.6 18 12 19.2 C8.4 18 5 15 5 11.9 V7.2 Z" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="0.9"/>' +
+      '<text x="12" y="14.9" text-anchor="middle" font-size="' + fsz + '" font-weight="800" fill="' + color + '" stroke="' + line + '" stroke-width="0.45" paint-order="stroke">' + esc(t) + '</text></svg>';
   }
   function bar(u){
     var hpMax = Math.max(1, Number(u.hpMax) || 1), mpMax = Math.max(1, Number(u.mpMax) || 1);
@@ -8821,13 +8824,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       ? '<div class="fb-vbar ap"><i style="width:' + Math.max(0, Math.min(100, ap / apMax * 100)) + '%"></i></div>'
       : '<div class="fb-apgrid">' + Array.from({length:apMax}, function(x, i){ return '<i class="' + (i < ap ? 'on' : '') + '"></i>'; }).join('') + '</div>';
     return '<div class="fb-vbars">' +
-      '<div class="fb-hprow">' +
+      '<div class="fb-vrow">' +
         '<div class="fb-vbar hp' + (blkCap > 0 ? ' hasblk' : '') + '"><i style="width:' + hpPct + '%"></i></div>' +
         (blkCap > 0 ? shieldBadge(u.block, 'blk') : '') +
         ((Number(u.shield) || 0) > 0 ? shieldBadge(u.shield, 'shd') : '') +
       '</div>' +
-      '<div class="fb-vbar mp"><i style="width:' + mpPct + '%"></i></div>' +
-      apHtml + '</div>';
+      '<div class="fb-vrow"><div class="fb-vbar mp"><i style="width:' + mpPct + '%"></i></div></div>' +
+      '<div class="fb-vrow">' + apHtml + '</div></div>';
   }
   function initList(){
     var o = order(), me = myUnit();

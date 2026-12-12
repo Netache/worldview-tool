@@ -1009,14 +1009,15 @@ function effSummary(eff){
   }).join('；');
 }
 /* 魔法用途：原来的 杀伤/防护/生活/辅助/特殊 已下线，只保留 战斗 / 非战斗 */
-const SPELL_USES = ['战斗','非战斗'];
+const SPELL_USES = ['战斗','非战斗','制作'];
 const SPELL_USE_LEGACY_COMBAT = ['杀伤','防护','辅助','特殊'];
 function migrateSpellUsesList(list){
   (list || []).forEach(sp=>{
     if(!sp) return;
     const arr = Array.isArray(sp.uses) ? sp.uses : [];
     let v;
-    if(arr.indexOf('战斗') >= 0) v = '战斗';
+    if(arr.indexOf('制作') >= 0) v = '制作';
+    else if(arr.indexOf('战斗') >= 0) v = '战斗';
     else if(arr.indexOf('非战斗') >= 0) v = '非战斗';
     else if(arr.some(u=>SPELL_USE_LEGACY_COMBAT.indexOf(u) >= 0)) v = '战斗';
     else if(arr.indexOf('生活') >= 0) v = '非战斗';
@@ -1251,6 +1252,9 @@ function sanitizeLists(d){
       });
       sp.fxByProf[kk] = arr;
     });
+    sp.craftCat = (typeof sp.craftCat === 'string') ? sp.craftCat : '';
+    sp.craftId = (typeof sp.craftId === 'string') ? sp.craftId : '';
+    if(sp.effect == null) sp.effect = '';
     sp.hit = HIT_MODES.indexOf(sp.hit) >= 0 ? sp.hit : (sp.hit === 'auto' ? 'must' : 'roll');
     sp.hitRate = (sp.hitRate === '' || sp.hitRate == null) ? 70 : Math.max(0, Math.min(100, Math.floor(Number(sp.hitRate) || 0)));
     sp.hitA = sp.hitA || 'xie';
@@ -4208,7 +4212,18 @@ function renderDetailSpells(i){
     it.prof = PROF_TH[k0];
   }
   const uses = it.uses||[], cats = it.cats||[], prins = it.prins||[];
-  const combatSpell = ((uses[0] || '战斗') === '战斗');
+  const useKind = (uses[0] || '战斗');
+  const combatSpell = (useKind === '战斗');
+  const craftSpell = (useKind === '制作');
+  const settleHtml = combatSpell
+    ? '<div class="spsec"><div class="spsec-t">战斗结算</div><div id="fxBox"></div>'+
+      '<button id="addFx" style="margin-top:6px">＋ 添加</button></div>'
+    : (craftSpell
+      ? '<div class="spsec"><div class="spsec-t">战斗结算</div><div id="craftBox"><div class="grid">'+
+          fld('物品种类','<select id="craftCat">'+ITEM_CATS.map(x=>'<option'+(String(it.craftCat||ITEM_CATS[0])===x?' selected':'')+'>'+x+'</option>').join('')+'</select>')+
+          fld('具体物品','<select id="craftItem"></select>')+
+        '</div></div></div>'
+      : '<div class="spsec"><div class="spsec-t">效果描述</div>'+fld('说明','<textarea data-f="effect" style="min-height:96px"></textarea>')+'</div>');
   const timeOpts = v => UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'+u+'</option>').join('');
   const unitOpts = v => UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'+u+'</option>').join('');
 const chantUnitOpts = v => CHANT_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'+u+'</option>').join('');
@@ -4253,18 +4268,17 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
             fld('射程','<input type="number" id="rangeVal" min="0" step="1" style="width:96px" placeholder="不限">'),
             fld('范围','<input type="number" id="areaVal" min="0" step="1" style="width:96px">'),
             fld('命中判定','<select id="hitVal">'+
-              '<option value="roll">需要命中判定</option>'+
- '<option value="must">必中</option>'+
+              '<option value="roll">近战/远程判定</option>'+
  '<option value="fixed">固定判定</option>'+
               '<option value="contest">属性对抗</option>'+
+              '<option value="must">必中</option>'+
             '</select>'),
           '</div>',
           '<div id="hitExtra"></div>',
         '</div>',
         '<div class="spsec"><div class="spsec-t">消耗</div><div id="costBox">'+spellCostRows(it.costs)+'</div>'+
           '<button id="addCost" style="margin-top:6px">＋ 增加消耗项</button></div>',
-        '<div class="spsec"><div class="spsec-t">战斗结算</div><div id="fxBox"></div>'+
-          '<button id="addFx" style="margin-top:6px">＋ 添加</button></div>',
+        settleHtml,
       '</div>',
     '</div>',
     '<div class="card"><h3>学习前置 / 学习难度</h3>',
@@ -4277,6 +4291,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
 
   bindFields(box, it);
   bindFx(box, it, i);
+  if(craftSpell) bindCraft(box, it);
   bindPre(box, it, 's', ()=>renderDetailSpells(i));
   bindSpellDiff(box, it);
   box.querySelectorAll('#ringChips .chip').forEach(ch=>{
@@ -4635,6 +4650,23 @@ function fxRowsHtml(list){
     row += '<button class="dbtn" data-delfx="'+x+'">×</button></div>';
     return row;
   }).join('');
+}
+function bindCraft(box, it){
+  const cat = box.querySelector('#craftCat'), item = box.querySelector('#craftItem');
+  if(!cat || !item) return;
+  const fill = ()=>{
+    const c = cat.value;
+    const list = (S.itemLib || []).filter(x=>x && (x.cat || '') === c);
+    if(!list.some(x=>x.id === it.craftId)) it.craftId = list.length ? list[0].id : '';
+    item.innerHTML = list.length
+      ? list.map(x=>'<option value="'+x.id+'"'+(x.id === it.craftId ? ' selected' : '')+'>'+esc(x.name || '未命名')+'</option>').join('')
+      : '<option value="">这个种类下还没有物品</option>';
+    item.value = it.craftId || '';
+  };
+  it.craftCat = cat.value;
+  fill();
+  cat.onchange = ()=>{ it.craftCat = cat.value; fill(); save(); };
+  item.onchange = ()=>{ it.craftId = item.value; save(); };
 }
 function bindFx(box, it, i){
   const fbox = box.querySelector('#fxBox');
@@ -9120,7 +9152,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var meta = (costTxt.length ? costTxt.join(' · ') : '无消耗') + ' · ' + castType + ' ' + typeAp + ' AP' +
         (castAp > 0 ? ' · 吟唱 ' + castAp + ' AP' : '') +
         (castType === '瞬发' ? ' · 剩 ' + instLeft + '/' + instMax : '') +
-        ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪') + '<br>射程 ' + rangeText(s) + ' · 范围 ' + areaText(s) + (s.hit === 'roll' ? ' · 需命中判定' : (s.hit === 'fixed' ? ' · 固定判定 ' + (Number(s.hitRate) || 0) + '%' : (s.hit === 'contest' ? ' · 属性对抗' : ' · 必中')));
+        ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪') + '<br>射程 ' + rangeText(s) + ' · 范围 ' + areaText(s) + (s.hit === 'roll' ? ' · 近战/远程判定' : (s.hit === 'fixed' ? ' · 固定判定 ' + (Number(s.hitRate) || 0) + '%' : (s.hit === 'contest' ? ' · 属性对抗' : ' · 必中')));
       h += row(esc(s.name || '未命名') + '<em>' + (Number(s.ring) || 0) + '环 · ' + esc((typeof spellStageName === 'function') ? spellStageName(s, c) : '') + ' · ' + esc((s.cats || []).join('/') || '无系') + '</em>', meta, btn, !ok);
     });
     h += '</div>';

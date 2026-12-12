@@ -3421,8 +3421,7 @@ function renderSummonLibDetail(i, box){
   sm.spellIds = Array.isArray(sm.spellIds) ? sm.spellIds : [];
   sm.specIds = Array.isArray(sm.specIds) ? sm.specIds : [];
   const after = ()=>{ renderDetail('summonLib'); renderList('summonLib'); };
-  box.innerHTML = '<div class="card"><div class="rowline"><span class="hint">召唤物：'+esc(sm.name||'未命名')+'</span></div></div>'+
-    summonMainHtml(sm, admin) + summonEquipHtml(sm, admin) + summonAbilityHtml(sm, admin);
+  box.innerHTML = summonMainHtml(sm, admin) + summonEquipHtml(sm, admin) + summonAbilityHtml(sm, admin);
   bindSummonMain(null, box, sm, admin);
   bindSummonEquip(null, box, sm, admin, after);
   bindSummonAbility(null, box, sm, admin, after);

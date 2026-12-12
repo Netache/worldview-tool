@@ -457,7 +457,7 @@ button:disabled { opacity:.45;cursor:not-allowed }
   <span class="sep"></span>
   <label>天赋点 <span id="tt-poolView"></span><input id="tt-pool" type="number" min="0" step="1" value="30"></label>
   <span class="sep"></span>
-  <input id="tt-q" type="search" placeholder="搜索节点名" style="width:150px;margin:0 12px">
+  <input id="tt-q" class="bar-q" type="search" placeholder="搜索节点名" style="margin:0 12px">
   <span class="sep"></span>
   <button id="tt-addRoot" class="primary">＋ 根节点</button>
   <button id="tt-relayout" title="清除手动摆放，回到自动排列">重排</button>
@@ -647,24 +647,19 @@ button:disabled { opacity:.45;cursor:not-allowed }
     <button id="mp-modeMap" class="on">地图</button>
     <button id="mp-modeFac">势力</button>
   </div>
-  <span class="sep"></span>
-  <input id="mp-q" type="search" placeholder="搜索名称" style="width:150px;margin:0 12px">
-  <span id="mp-mapTools"><button id="mp-addRoot" class="primary">＋ 宇宙</button></span>
-  <span id="mp-facTools" hidden><button id="mp-addFac" class="primary">＋ 势力</button></span>
-  <span id="mp-sortTools" class="lbody" style="margin-left:12px">
-    <span class="ltag">排序</span>
-    <span class="lbl">类型</span>
-    <select id="mp-sortKey" class="fsel" style="width:auto;min-width:92px"></select>
-    <span class="lbl">方式</span>
-    <select id="mp-sortDir" class="fsel" style="width:auto;min-width:110px">
-      <option value="1">从低到高</option>
-      <option value="-1">从高到低</option>
-    </select>
-  </span>
-  <span class="spacer"></span>
-  <button id="mp-clear" class="danger">清空</button>
-</div>
-<div id="mp-main">
+  <div class="lbar-head">
+    <input id="mp-q" class="bar-q" type="search" placeholder="搜索名称">
+    <span id="mp-mapTools" class="lbar-tools"><button id="mp-addRoot" class="tg-main">＋宇宙</button></span>
+    <span id="mp-facTools" class="lbar-tools" hidden><button id="mp-addFac" class="tg-main">＋势力</button></span>
+    <span class="lbar-tools"><button id="mp-clear" class="tg-btn tg-danger">清空</button></span>
+    <button type="button" id="mp-barTg" class="lbar-tg">
+      <span class="lbar-caret">▸</span><span>排序</span><span class="lbar-sum" id="mp-barSum">名称↑</span>
+    </button>
+  </div>
+  <div class="lbar-body" id="mp-barBody" hidden>
+    <div class="lrow" id="mp-sortTools"><span class="ltag">排序</span></div>
+  </div>
+</div><div id="mp-main">
   <aside id="mp-tree"></aside>
   <div id="mp-split" title="上下拖动调整列表与详情的高度"></div>
   <section id="mp-detail">
@@ -1385,6 +1380,7 @@ let LIST_SORT = {
   races:{k:'名称', dir:1},
   effLib:{k:'名称', dir:1},
   items:{k:'名称', dir:1},
+  bag:{k:'名称', dir:1},
   char:{k:'地图', dir:1}
 };
 let effPolarSel = '全部';
@@ -1394,6 +1390,7 @@ const SORT_FIELDS = {
   races:['名称','品阶'],
   effLib:['名称','位阶','类别','时机数'],
   items:['名称','位阶','稀有度'],
+  bag:['名称','稀有度','位阶','数量'],
   char:['名称','地图','势力','种族']
 };
 const SORT_KEYS = {
@@ -1421,6 +1418,12 @@ const SORT_KEYS = {
     '名称':it=>String(it.name||''),
     '位阶':it=>{ const i=SPEC_RANKS.indexOf(it.grade||'E'); return i<0?999:i; },
     '稀有度':it=>{ const i=RARITY.indexOf(it.rarity||'N'); return i<0?999:i; }
+  },
+  bag:{
+    '名称':it=>String(it.name||''),
+    '稀有度':it=>{ const i=RARITY.indexOf(it.rarity||'N'); return i<0?999:i; },
+    '位阶':it=>{ const i=SPEC_RANKS.indexOf(it.grade||'E'); return i<0?999:i; },
+    '数量':it=>Number(it.qty)||1
   },
   races:{
     '名称':it=>String(it.name||''),
@@ -1491,7 +1494,7 @@ let UI = (function(){
                filters:{ring:'全部', prof:'全部', rar:'全部', rank:'全部', learn:'全部', polar:'全部'},
                itemF:{cat:'全部', sub:'全部'},
                sel:{spells:-1, specs:-1, effLib:-1, items:-1},
-               listSort:{spells:{k:'名称',dir:1}, specs:{k:'名称',dir:1}, races:{k:'名称',dir:1}, effLib:{k:'名称',dir:1}, items:{k:'名称',dir:1}, char:{k:'地图',dir:1}},
+               listSort:{spells:{k:'名称',dir:1}, specs:{k:'名称',dir:1}, races:{k:'名称',dir:1}, effLib:{k:'名称',dir:1}, items:{k:'名称',dir:1}, bag:{k:'名称',dir:1}, char:{k:'地图',dir:1}},
                raceFilter:{tier:'全部'}, byChar:{}};
   try{
     const o = JSON.parse(LS.get(UI_KEY) || 'null');
@@ -1520,6 +1523,7 @@ LIST_SORT = {
   races:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.races) || {}),
   effLib:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.effLib) || {}),
   items:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.items) || {}),
+  bag:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.bag) || {}),
   char:Object.assign({k:'地图',dir:1}, (UI && UI.listSort && UI.listSort.char) || {})
 };
 raceFilter = Object.assign({tier:'全部'}, (UI && UI.raceFilter) || {});
@@ -1539,7 +1543,7 @@ function loadCharUI(id){
       itemF.cat = '全部'; itemF.sub = '全部';
       raceFilter.tier = '全部';
       sel.spells = sel.specs = sel.effLib = sel.items = -1;
-      ['spells','specs','races','effLib','items'].forEach(function(k){ LIST_SORT[k] = {k:'名称', dir:1}; });
+      ['spells','specs','races','effLib','items','bag'].forEach(function(k){ LIST_SORT[k] = {k:'名称', dir:1}; });
       qText = {spells:'', specs:'', races:'', effLib:'', items:''};
     }catch(e){ __caught(e); }
     return;
@@ -1767,7 +1771,7 @@ function renderPicker(){
     : '<div class="abempty">'+esc(all.length ? ('没有名字包含「'+pickState.q+'」的条目') : pickState.emptyText)+'</div>';
   m.innerHTML = '<div class="abpick pickbox">'+
     '<div class="abpickhead"><b class="picktitle">'+esc(pickState.title)+'</b><span class="spacer"></span><button id="pickClose">关闭</button></div>'+
-    '<input id="pickQ" placeholder="搜索名字" value="'+esc(pickState.q)+'">'+
+    '<input id="pickQ" class="bar-q" placeholder="搜索名字" value="'+esc(pickState.q)+'">'+
     (pickState.clock ? clockBarHtml() : '')+
     (pickState.clear ? '<div class="abprow" data-pclear="1"><span class="abname" style="color:var(--warn)">'+esc(pickState.clearText||'清除')+'</span><span class="spacer"></span></div>' : '')+
     '<div class="abplist" style="margin-top:8px">'+rows+'</div></div>';
@@ -2156,7 +2160,8 @@ function bindFields(root, obj){
 function nodeById(id){ return (mapData().nodes||[]).find(n=>n.id===id); }
 function facById(id){ return (mapData().factions||[]).find(f=>f.id===id); }
 function locLabel(c){
-  const ids=[c.loc.u,c.loc.w,c.loc.g,c.loc.r,c.loc.p].filter(Boolean);
+  const L=(c&&c.loc)||{};
+  const ids=[L.u,L.w,L.g,L.r,L.p].filter(Boolean);
   if(!ids.length) return '未设置';
   return ids.map(id=>{ const n=nodeById(id); return n ? n.name : '？'; }).join(' › ');
 }
@@ -2181,20 +2186,27 @@ function renderRoster(){
   const q = charQ.trim().toLowerCase();
   const list = q ? all.filter(c=>String(c.name||'').toLowerCase().includes(q)) : all;
 
-  let html = '<div class="rbar">'+
-    '<input id="charQ" placeholder="搜索角色名" value="'+esc(charQ)+'" style="width:180px">'+
-    '<span class="hint">共 '+list.length+' 个角色'+(q?'（全部 '+all.length+' 个）':'')+'</span>'+
-    (S.chars.length===0?'<button id="restoreChars" class="stab">恢复上次存档</button>':'')+'<span class="spacer"></span>'+
-    [
-      '<span class="lbl">排序类型</span>',
-      '<select class="fsel" id="chSortKey">'+SORT_FIELDS.char.map(k=>'<option'+(LIST_SORT.char.k===k?' selected':'')+'>'+k+'</option>').join('')+'</select>',
-      '<span class="lbl">排序方式</span>',
-      '<select class="fsel" id="chSortDir">'+
-        '<option value="1"'+(LIST_SORT.char.dir!==-1?' selected':'')+'>从低到高</option>'+
-        '<option value="-1"'+(LIST_SORT.char.dir===-1?' selected':'')+'>从高到低</option></select>'
-    ].join('')+
-    '<button id="newChar" class="primary" style="margin-left:8px"'+(canMakeChar()?'':' disabled title="每个账号只能创建一个角色"')+'>＋ 新建角色</button></div>'+
-    '';
+  UI.foldBar = UI.foldBar || {};
+  const rOpen = !!UI.foldBar.char;
+  let html = '<div class="rbar"><div class="lbar-head">'+
+    '<input id="charQ" class="bar-q" placeholder="搜索角色名" value="'+esc(charQ)+'">'+
+    '<span class="lbar-tools">'+
+      '<button id="newChar" class="tg-main"'+(canMakeChar()?'':' disabled title="每个账号只能创建一个角色"')+'>＋角色</button>'+
+      (S.chars.length===0?'<button id="restoreChars" class="tg-btn">恢复存档</button>':'')+
+    '</span>'+
+    '<button type="button" id="rbarTg" class="lbar-tg">'+
+      '<span class="lbar-caret">'+(rOpen?'▾':'▸')+'</span><span>排序</span>'+
+      '<span class="lbar-sum">'+esc(LIST_SORT.char.k + (LIST_SORT.char.dir===-1?'↓':'↑'))+'</span>'+
+    '</button></div>'+
+    '<div class="lbar-body" id="rbarBody"'+(rOpen?'':' hidden')+'>'+
+      '<div class="lrow"><span class="ltag">排序</span>'+
+        SORT_FIELDS.char.map(k=>'<span class="stab '+(LIST_SORT.char.k===k?'on':'')+'" data-chsort="'+esc(k)+'">'+esc(k)+'</span>').join('')+
+        '<span class="sep" style="margin:0 4px"></span>'+
+        '<span class="stab '+(LIST_SORT.char.dir!==-1?'on':'')+'" data-chdir="1">从低到高</span>'+
+        '<span class="stab '+(LIST_SORT.char.dir===-1?'on':'')+'" data-chdir="-1">从高到低</span>'+
+      '</div>'+
+      '<div class="lrow"><span class="ltag">结果</span><span class="hint">共 '+list.length+' 个角色'+(q?'（全部 '+all.length+' 个）':'')+'</span></div>'+
+    '</div></div>';
   if(list.length===0){
     html += '<div class="hint" style="padding:24px">'+(q?'没有名字包含「'+esc(charQ)+'」的角色。':'还没有角色，点右上角「＋ 新建角色」开始。')+'</div>';
   } else {
@@ -2221,11 +2233,10 @@ function renderRoster(){
   };
   const rb = box.querySelector('#restoreChars');
   if(rb) rb.onclick = ()=>{ toast(restoreLastChars()); renderRoster(); };
-  box.querySelectorAll('[data-sort]').forEach(b=>b.onclick=()=>{ LIST_SORT.char={k:b.dataset.sort, dir:LIST_SORT.char.dir}; renderRoster(); });
-  const ck = box.querySelector('#chSortKey');
-  if(ck) ck.onchange = ()=>{ LIST_SORT.char = {k:ck.value, dir:LIST_SORT.char.dir}; saveUI(); renderRoster(); };
-  const cd = box.querySelector('#chSortDir');
-  if(cd) cd.onchange = ()=>{ LIST_SORT.char = {k:LIST_SORT.char.k, dir:Number(cd.value)||1}; saveUI(); renderRoster(); };
+  const rt = box.querySelector('#rbarTg');
+  if(rt) rt.onclick = ()=>{ UI.foldBar = UI.foldBar || {}; UI.foldBar.char = !UI.foldBar.char; saveUI(); renderRoster(); };
+  box.querySelectorAll('[data-chsort]').forEach(b=>b.onclick=()=>{ LIST_SORT.char = {k:b.dataset.chsort, dir:LIST_SORT.char.dir}; saveUI(); renderRoster(); });
+  box.querySelectorAll('[data-chdir]').forEach(b=>b.onclick=()=>{ LIST_SORT.char = {k:LIST_SORT.char.k, dir:Number(b.dataset.chdir)||1}; saveUI(); renderRoster(); });
   box.querySelectorAll('[data-open]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); enterChar(b.dataset.open); });
   box.querySelectorAll('[data-copy]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); copyChar(b.dataset.copy); });
   box.querySelectorAll('[data-del]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); delChar(b.dataset.del); });
@@ -2462,6 +2473,7 @@ function raceOptions(curVal){
 }
 let charSec = 'main';
 let bagF = {cat:'全部', rar:'全部', grade:'全部'};
+let bagQ = '';
 let bagSel = -1;
 const EQUIP_SLOTS = ['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'];
 const ACC_SLOTS = ['手环一','手环二','戒指一','戒指二','项链','耳环'];
@@ -2863,35 +2875,68 @@ function renderBag(c, box){
   const w = bagWeight(c), cap = derived(c).cap;
   const vol = bagVolume(c), volCap = bagVolumeCap(c);
   moneyList(c);
+  UI.foldBar = UI.foldBar || {};
+  const bOpen = !!UI.foldBar.bag;
+  const bSort = LIST_SORT.bag || {k:'名称', dir:1};
+  const bSum = (bagF.cat!=='全部'?bagF.cat+' · ':'')+(bagF.rar!=='全部'?bagF.rar+' · ':'')+(bagF.grade!=='全部'?bagF.grade+'阶 · ':'')+(bSort.k+(bSort.dir===-1?'↓':'↑'));
   box.innerHTML = [
     '<div class="card"><h3>背包</h3>',
       '<div class="hint" id="bagWeight">负重：'+ (Math.round(w*100)/100) + ' / ' + cap + '</div>',
       '<div class="hint" id="bagVolume">体积：'+ (Math.round(vol*100)/100) + ' / ' + volCap + ' m³（携带 '+ (Math.round(carryVolume(c)*100)/100) +' + 装备 '+ (Math.round((volCap-carryVolume(c))*100)/100) +'）</div>',
-      '<div class="rowline" style="margin-top:8px">'+
-        '<select id="bagFCat" class="fsel">'+['全部'].concat(ITEM_CATS).map(x=>'<option'+(bagF.cat===x?' selected':'')+'>'+x+'</option>').join('')+'</select>'+
-        '<select id="bagFRar" class="fsel">'+['全部'].concat(RARITY).map(x=>'<option'+(bagF.rar===x?' selected':'')+'>'+x+'</option>').join('')+'</select>'+
-        '<select id="bagFGrade" class="fsel">'+['全部'].concat(SPEC_RANKS).map(x=>'<option'+(bagF.grade===x?' selected':'')+'>'+x+'</option>').join('')+'</select>'+
-      '</div>',
-      '<div id="itemList" style="margin-top:8px"></div>',
-      '<button id="addItem" class="primary" style="margin-top:8px">＋ 获取物品</button></div>',
+      '<div class="lbar-head" style="margin-top:8px">'+
+        '<input id="bagQ" class="bar-q" placeholder="搜索物品" value="'+esc(bagQ)+'">'+
+        '<span class="lbar-tools"><button id="addItem" class="tg-main">＋获取物品</button></span>'+
+        '<button type="button" id="bagTg" class="lbar-tg">'+
+          '<span class="lbar-caret">'+(bOpen?'▾':'▸')+'</span><span>筛选与排序</span>'+
+          '<span class="lbar-sum">'+esc(bSum)+'</span>'+
+        '</button>'+
+      '</div>'+
+      '<div class="lbar-body" id="bagBarBody"'+(bOpen?'':' hidden')+'>'+
+        '<div class="lrow"><span class="ltag">筛选</span>'+
+          ['全部'].concat(ITEM_CATS).map(x=>'<span class="stab '+(bagF.cat===x?'on':'')+'" data-bagcat="'+esc(x)+'">'+esc(x)+'</span>').join('')+
+          '<span class="sep" style="margin:0 4px"></span>'+
+          '<select id="bagFRar" class="fsel" style="width:auto;min-width:96px"><option value="全部"'+(bagF.rar==='全部'?' selected':'')+'>全部稀有度</option>'+
+            RARITY.map(x=>'<option'+(bagF.rar===x?' selected':'')+'>'+x+'</option>').join('')+'</select>'+
+          '<select id="bagFGrade" class="fsel" style="width:auto;min-width:96px"><option value="全部"'+(bagF.grade==='全部'?' selected':'')+'>全部位阶</option>'+
+            SPEC_RANKS.map(x=>'<option'+(bagF.grade===x?' selected':'')+'>'+x+'</option>').join('')+'</select>'+
+        '</div>'+
+        '<div class="lrow"><span class="ltag">排序</span>'+
+          SORT_FIELDS.bag.map(k=>'<span class="stab '+(bSort.k===k?'on':'')+'" data-bagsort="'+esc(k)+'">'+esc(k)+'</span>').join('')+
+          '<span class="sep" style="margin:0 4px"></span>'+
+          '<span class="stab '+(bSort.dir!==-1?'on':'')+'" data-bagdir="1">从低到高</span>'+
+          '<span class="stab '+(bSort.dir===-1?'on':'')+'" data-bagdir="-1">从高到低</span>'+
+        '</div>'+
+      '</div>'+
+      '<div id="itemList" style="margin-top:8px"></div></div>',
     '<div id="itemDetail"></div>'
   ].join('');
-  ['bagFCat','bagFRar','bagFGrade'].forEach((id,i)=>{
+  const redraw = ()=>{ renderBag(c, box); };
+  box.querySelectorAll('[data-bagcat]').forEach(el=>el.onclick=()=>{ bagF.cat = el.dataset.bagcat; redraw(); });
+  box.querySelectorAll('[data-bagsort]').forEach(el=>el.onclick=()=>{ LIST_SORT.bag = {k:el.dataset.bagsort, dir:(LIST_SORT.bag||{dir:1}).dir||1}; saveUI(); redraw(); });
+  box.querySelectorAll('[data-bagdir]').forEach(el=>el.onclick=()=>{ LIST_SORT.bag = {k:(LIST_SORT.bag||{k:'名称'}).k, dir:Number(el.dataset.bagdir)||1}; saveUI(); redraw(); });
+  const bt = box.querySelector('#bagTg');
+  if(bt) bt.onclick = ()=>{ UI.foldBar.bag = !UI.foldBar.bag; saveUI(); redraw(); };
+  const bq = box.querySelector('#bagQ');
+  if(bq) bq.oninput = ()=>{ bagQ = bq.value; const pos = bq.selectionStart; drawItems(); const n = box.querySelector('#bagQ'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){ __caught(e); } } };
+  ['bagFRar','bagFGrade'].forEach((id,i)=>{
     const el = box.querySelector('#'+id);
-    el.onchange = ()=>{ bagF[['cat','rar','grade'][i]] = el.value; renderBag(c, box); };
+    if(el) el.onchange = ()=>{ bagF[['rar','grade'][i]] = el.value; redraw(); };
   });
 
   const list = box.querySelector('#itemList');
   const drawItems = ()=>{
     list.innerHTML = '';
-    const shown = c.items.map((it,idx)=>({it,idx})).filter(({it})=>{
+    const kw = String(bagQ||'').trim().toLowerCase();
+    let rows = c.items.map((it,idx)=>({it:it, i:idx})).filter(({it})=>{
       if(bagF.cat!=='全部' && (it.cat||'')!==bagF.cat) return false;
       if(bagF.rar!=='全部' && (it.rarity||'N')!==bagF.rar) return false;
       if(bagF.grade!=='全部' && (it.grade||'')!==bagF.grade) return false;
+      if(kw && String(it.name||'').toLowerCase().indexOf(kw)<0) return false;
       return true;
     });
-    if(!shown.length){ list.innerHTML = '<div class="hint">没有符合条件的物品。</div>'; return; }
-    shown.forEach(({it,idx})=>{
+    rows = sortRows('bag', rows);
+    if(!rows.length){ list.innerHTML = '<div class="hint">没有符合条件的物品。</div>'; return; }
+    rows.forEach(({it,i:idx})=>{
       const row = document.createElement('div'); row.className='item'+(bagSel===idx?' sel':'');
       row.innerHTML = '<div class="nm">'+esc(it.name||'未命名')+'</div><div class="sub">'+esc(it.cat||'')+' · 数量 '+(it.qty||1)+' · 重 '+(it.weight||0)+' 体积 '+(it.volume||0)+'</div>';
       row.onclick = ()=>{ bagSel = idx; drawItems(); renderItemDetail(c, box, idx); };
@@ -2904,8 +2949,7 @@ function renderBag(c, box){
       bagF.cat = '全部'; bagF.rar = '全部'; bagF.grade = '全部';
       bagSel = c.items.length - 1; save(); renderBag(c, box);
     });
-  };
-  if(bagSel>=0 && c.items[bagSel]) renderItemDetail(c, box, bagSel);
+  };  if(bagSel>=0 && c.items[bagSel]) renderItemDetail(c, box, bagSel);
 }
 /* 背包「获取物品」：从图鉴物品库挑一件复制进来 */
 function openItemPicker(c, after){
@@ -2920,7 +2964,7 @@ function openItemPicker(c, after){
     '<div class="chips" id="ipCats" style="margin-bottom:8px">'+
       ['全部'].concat(ITEM_CATS).map(x=>'<span class="chip'+(x===cat?' on':'')+'" data-cat="'+esc(x)+'">'+esc(x)+'</span>').join('')+
     '</div>'+
-    '<input id="ipQ" placeholder="搜索名字" style="margin-bottom:8px">'+
+    '<input id="ipQ" class="bar-q" placeholder="搜索名字" style="margin-bottom:8px">'+
     '<div id="ipList" style="flex:1;overflow:auto;border:1px solid #3a424f;border-radius:8px;padding:6px;min-height:180px"></div>'+
     '<div style="display:flex;justify-content:flex-end;margin-top:10px"><button id="ipNo">取消</button></div>';
   mask.appendChild(card);
@@ -4805,14 +4849,25 @@ function mpSortList(m, arr){
   });
 }
 function renderMpSortBar(){
-  const bar = document.getElementById('mp-sortTools');
-  const key = document.getElementById('mp-sortKey');
-  const dir = document.getElementById('mp-sortDir');
-  if(!bar || !key || !dir) return;
   const m = (mode === 'fac') ? 'fac' : 'map';
-  const cfg = mpSort[m];
-  key.innerHTML = MP_SORTS[m].map(k=>'<option'+(cfg.k===k?' selected':'')+'>'+k+'</option>').join('');
-  dir.value = cfg.dir === -1 ? '-1' : '1';
+  const cfg = mpSort[m] || {k:'名称', dir:1};
+  const box = document.getElementById('mp-sortTools');
+  if(!box) return;
+  box.innerHTML = '<span class="ltag">排序</span>'+
+    MP_SORTS[m].map(k=>'<span class="stab '+(cfg.k===k?'on':'')+'" data-mpsk="'+esc(k)+'">'+esc(k)+'</span>').join('')+
+    '<span class="sep" style="margin:0 4px"></span>'+
+    '<span class="stab '+(cfg.dir!==-1?'on':'')+'" data-mpdir="1">从低到高</span>'+
+    '<span class="stab '+(cfg.dir===-1?'on':'')+'" data-mpdir="-1">从高到低</span>';
+  box.querySelectorAll('[data-mpsk]').forEach(el=>el.onclick=()=>{
+    mpSort[m] = {k:el.dataset.mpsk, dir:mpSort[m].dir};
+    saveMpSort(); renderMpSortBar(); renderTree(); renderFacList();
+  });
+  box.querySelectorAll('[data-mpdir]').forEach(el=>el.onclick=()=>{
+    mpSort[m] = {k:mpSort[m].k, dir:Number(el.dataset.mpdir)||1};
+    saveMpSort(); renderMpSortBar(); renderTree(); renderFacList();
+  });
+  const sum = document.getElementById('mp-barSum');
+  if(sum) sum.textContent = cfg.k + (cfg.dir===-1 ? '↓' : '↑');
 }
 
 
@@ -5404,18 +5459,16 @@ $('#mp-addRoot').onclick = addRoot;
 $('#mp-addFac').onclick = addFaction;
 $('#mp-modeMap').onclick = ()=>setMode('map');
 $('#mp-modeFac').onclick = ()=>setMode('fac');
-$('#mp-sortKey').addEventListener('change', ()=>{
-  const m = (mode === 'fac') ? 'fac' : 'map';
-  mpSort[m] = {k:$('#mp-sortKey').value, dir:mpSort[m].dir};
-  saveMpSort(); renderTree(); renderFacList();
-});
-$('#mp-sortDir').addEventListener('change', ()=>{
-  const m = (mode === 'fac') ? 'fac' : 'map';
-  mpSort[m] = {k:mpSort[m].k, dir:Number($('#mp-sortDir').value)||1};
-  saveMpSort(); renderTree(); renderFacList();
-});
-$('#mp-clear').onclick = clearAll;
-
+/* 排序：胶囊行，收在「排序」折叠里 */
+$('#mp-barTg').onclick = ()=>{
+  const b = document.getElementById('mp-barBody');
+  const c = document.querySelector('#mp-barTg .lbar-caret');
+  if(!b) return;
+  b.hidden = !b.hidden;
+  if(c) c.textContent = b.hidden ? '▸' : '▾';
+};
+$('#mp-addRoot').classList.add('tg-main');
+$('#mp-addFac').classList.add('tg-main');$('#mp-clear').onclick = clearAll;
 /* ---------- 初始 ---------- */
 const MAID_DATA = {
   worlds: [

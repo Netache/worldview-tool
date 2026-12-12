@@ -1081,7 +1081,7 @@ function blankChar(){
     zhuo:0, bao:0, xie:0, fan:0, jing:0, xing:0, load:0, attrPoints:0,
     loc:{u:'',w:'',g:'',r:'',p:''}, facs:[], spellIds:[], specIds:[], favSpells:[], favSpecs:[], favFacs:[],
     hpNow:null, mpNow:null, talentPoints:0, talent:{}, items:[], summons:[], money:[{name:TP_CUR,amount:0,locked:true},{name:ATTR_CUR,amount:0,locked:true},{name:'金元',amount:0}], equip:{}, slots:{eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']},
-    ledger:[], template:{name:'', members:[], bonus:''}};
+    ledger:[], tpPaid:{}, template:{name:'', members:[], bonus:''}};
 }
 function defaults(){
   return {clock:{y:1,m:1,d:1,h:0,mi:0,s:0}, chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], effLib:[], itemLib:[], cdxDel:{}, charDel:{},
@@ -1097,6 +1097,7 @@ function normalizeChar(c){
   x.facs = Array.isArray(c.facs) ? c.facs : [];
   x.spellIds = Array.isArray(c.spellIds) ? c.spellIds : [];
   x.spellProf = (c.spellProf && typeof c.spellProf === 'object' && !Array.isArray(c.spellProf)) ? c.spellProf : {};
+  x.tpPaid = (c.tpPaid && typeof c.tpPaid === 'object' && !Array.isArray(c.tpPaid)) ? c.tpPaid : {};
   x.specIds = Array.isArray(c.specIds) ? c.specIds : [];
   x.favSpells = Array.isArray(c.favSpells) ? c.favSpells : [];
   x.favSpecs = Array.isArray(c.favSpecs) ? c.favSpecs : [];
@@ -1779,6 +1780,24 @@ function payTp(c, cost, note){
   c.ledger.push({id:uid(), kind:'out', cur:TP_CUR, amount:cost, note:note || '学习消耗'});
   return true;
 }
+/* 退回天赋点：删除能力时按当初实付点数退回，记一条收入 */
+function refundTp(c, cost, note){
+  cost = Math.max(0, Math.round(Number(cost) || 0));
+  if(!c || cost <= 0) return 0;
+  c.ledger = Array.isArray(c.ledger) ? c.ledger : [];
+  c.ledger.push({id:uid(), kind:'in', cur:TP_CUR, amount:cost, note:note || '退回天赋点'});
+  return cost;
+}
+/* 学习时记下实付点数：图鉴里改了环位/位阶也按实付退 */
+function markTpPaid(c, key, cost){
+  c.tpPaid = (c.tpPaid && typeof c.tpPaid === 'object') ? c.tpPaid : {};
+  c.tpPaid[key] = Math.max(0, Math.round(Number(cost) || 0));
+}
+function takeTpPaid(c, key, fallback){
+  const raw = (c.tpPaid && c.tpPaid[key] != null) ? Number(c.tpPaid[key]) : NaN;
+  if(c.tpPaid) delete c.tpPaid[key];
+  return isFinite(raw) ? Math.max(0, Math.round(raw)) : Math.max(0, Math.round(Number(fallback) || 0));
+}
 /* 货币持有量：只由「货币收支」记录自动算出，不手改 */
 function curHold(c, name){
   if(name === TP_CUR) return tpBalance(c);
@@ -2431,14 +2450,29 @@ function delCodex(kind){
     if(used.length) warn = '有 ' + used.length + ' 个魔法引用这个状态：' + used.slice(0,3).join('、') + '，删除后这些魔法的该状态会失效。\n';
   }
   const id = arr[i].id;
-  confirmBox(warn + '删除「'+(arr[i].name||'未命名')+'」？', function(){
+  const delName = arr[i].name || '未命名';
+  const delBack = (kind==='spells') ? spellTpCost(arr[i]) : ((kind==='specs') ? specTpCost(arr[i]) : 0);
+  const delTpKey = (kind==='spells') ? 'spell:' : (kind==='specs' ? 'spec:' : '');
+  confirmBox(warn + '删除「'+delName+'」？', function(){
     S.cdxDel = S.cdxDel || {};
     S.cdxDel[kind + ':' + id] = Date.now();   // 删除墓碑：合并时压过旧副本
     arr.splice(i,1);
-    if(kind==='spells') S.chars.forEach(c=>{ c.spellIds=(c.spellIds||[]).filter(x=>x!==id); if(c.spellProf) delete c.spellProf[id]; });
-    if(kind==='specs') S.chars.forEach(c=>{ c.specIds=(c.specIds||[]).filter(x=>x!==id); if(c.template) c.template.members=(c.template.members||[]).filter(x=>x!==id); });
+    var refundSum = 0;
+    if(kind==='spells') S.chars.forEach(c=>{
+      if((c.spellIds||[]).indexOf(id) < 0) return;
+      c.spellIds = c.spellIds.filter(x=>x!==id);
+      if(c.spellProf) delete c.spellProf[id];
+      refundSum += refundTp(c, takeTpPaid(c, 'spell:'+id, delBack), '退回魔法「'+delName+'」');
+    });
+    if(kind==='specs') S.chars.forEach(c=>{
+      if((c.specIds||[]).indexOf(id) < 0) return;
+      c.specIds = c.specIds.filter(x=>x!==id);
+      if(c.template) c.template.members=(c.template.members||[]).filter(x=>x!==id);
+      refundSum += refundTp(c, takeTpPaid(c, 'spec:'+id, delBack), '退回专长「'+delName+'」');
+    });
     sel[kind] = -1;
     save(); renderList(kind); renderDetail(kind); renderTools();
+    if(refundSum) toast('已退回 ' + refundSum + ' 天赋点');
   });
 }
 function bindDup(kind){
@@ -2892,6 +2926,7 @@ function renderAbility(c, box){
       const s = S.spells.find(x=>x.id===id) || {};
       const cost = spellTpCost(s);
       if(!payTp(c, cost, '学习魔法「'+(s.name||'未命名')+'」')) return;
+      markTpPaid(c, 'spell:'+id, cost);
       c.spellProf = (c.spellProf && typeof c.spellProf==='object') ? c.spellProf : {};
       c.spellProf[id] = Math.max(0, Math.min(PROF_STAGES.length-1, Math.floor(Number(pf)||0)));
       c.spellIds.push(id); save(); renderAbility(c, box);
@@ -2910,6 +2945,7 @@ function renderAbility(c, box){
       const s = S.specs.find(x=>x.id===id) || {};
       const cost = specTpCost(s);
       if(!payTp(c, cost, '获得专长「'+(s.name||'未命名')+'」')) return;
+      markTpPaid(c, 'spec:'+id, cost);
       c.specIds.push(id); save(); renderAbility(c, box);
       toast('获得「'+(s.name||'未命名')+'」，天赋点 −'+cost);
     }
@@ -2924,19 +2960,23 @@ function renderAbility(c, box){
   });
   box.querySelectorAll('[data-rm-spell]').forEach(b=>b.onclick=()=>{
     const it = S.spells.find(x=>x.id===b.dataset.rmSpell) || {};
-    const cost = spellTpCost(it);
-    confirmBox('移除「'+(it.name||'未命名')+'」？\n已花的天赋点不会退回'+(cost?'，这条当初花了 '+cost+' 点':'')+'。', function(){
+    const back = (c.tpPaid && c.tpPaid['spell:'+b.dataset.rmSpell] != null) ? Number(c.tpPaid['spell:'+b.dataset.rmSpell]) : spellTpCost(it);
+    confirmBox('移除「'+(it.name||'未命名')+'」？'+(back?'\n当初花的 '+back+' 点天赋点会退回。':''), function(){
       c.spellIds=c.spellIds.filter(x=>x!==b.dataset.rmSpell);
       if(c.spellProf) delete c.spellProf[b.dataset.rmSpell];
+      const got = takeTpPaid(c, 'spell:'+b.dataset.rmSpell, back);
+      if(refundTp(c, got, '退回魔法「'+(it.name||'未命名')+'」')) toast('已移除「'+(it.name||'未命名')+'」，退回 '+got+' 天赋点');
       save(); renderAbility(c, box);
     });
   });
   box.querySelectorAll('[data-rm-spec]').forEach(b=>b.onclick=()=>{
     const it = S.specs.find(x=>x.id===b.dataset.rmSpec) || {};
-    const cost = specTpCost(it);
- confirmBox('移除「'+(it.name||'未命名')+'」？\n已花的天赋点不会退回'+(cost?'，这条当初花了 '+cost+' 点':'')+'。', function(){
+    const back = (c.tpPaid && c.tpPaid['spec:'+b.dataset.rmSpec] != null) ? Number(c.tpPaid['spec:'+b.dataset.rmSpec]) : specTpCost(it);
+ confirmBox('移除「'+(it.name||'未命名')+'」？'+(back?'\n当初花的 '+back+' 点天赋点会退回。':''), function(){
       c.specIds = c.specIds.filter(x=>x!==b.dataset.rmSpec);
       c.template.members = (c.template.members||[]).filter(x=>x!==b.dataset.rmSpec);
+      const got = takeTpPaid(c, 'spec:'+b.dataset.rmSpec, back);
+      if(refundTp(c, got, '退回专长「'+(it.name||'未命名')+'」')) toast('已移除「'+(it.name||'未命名')+'」，退回 '+got+' 天赋点');
       save(); renderAbility(c, box);
     });
   });

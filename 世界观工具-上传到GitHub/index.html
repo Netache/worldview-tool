@@ -10105,6 +10105,34 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   })();
 })();
 
+/* 版本自检：线上有新构建时自动刷新，避免停留在旧缓存页面 */
+(function(){
+  var KEY = 'wt_build_seen';
+  var busy = false;
+  function check(){
+    if(busy) return;
+    busy = true;
+    fetch('version.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){
+      return r.ok ? r.json() : null;
+    }).then(function(j){
+      busy = false;
+      if(!j || !j.build) return;
+      var seen = localStorage.getItem(KEY);
+      if(!seen){ localStorage.setItem(KEY, j.build); return; }
+      if(seen === j.build) return;
+      var a = document.activeElement;
+      if(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)){
+        setTimeout(check, 15000);
+        return;
+      }
+      localStorage.setItem(KEY, j.build);
+      location.replace(location.pathname + '?t=' + Date.now());
+    }).catch(function(){ busy = false; });
+  }
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) check(); });
+  setTimeout(check, 3000);
+  setInterval(check, 300000);
+})();
 </script>
 </body>
 </html>

@@ -55,6 +55,7 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .lbar-tools .tg-main{background:var(--pri);border-color:var(--pri);color:#fff}
 .lbar-tools .tg-danger{color:#ff9a9a}
 .lbar-tools button:disabled{opacity:.4;cursor:not-allowed}
+.bar-q,input.bar-q{-webkit-appearance:none;appearance:none}
 .lbar-tg{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;background:#1f242c;color:#cdd6e2;font:inherit;font-size:12px;padding:4px 12px;cursor:pointer;max-width:100%}
 .lbar-tg:hover{background:#2f3744}
 .lbar-caret{font-size:10px;opacity:.8;width:10px;text-align:center}
@@ -133,6 +134,7 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .pqrow b.lg{color:var(--gold);font-weight:700}
 .pqrow input{width:100%;padding:4px 6px;font-size:12px}
 .legendline{margin-top:8px;padding:6px 8px;border-radius:8px;background:var(--soft);font-size:12px;color:#cfd6e2;line-height:1.6}
+.legendline .lgx{display:block;margin-top:2px;color:#9fb0c6}
 @media (max-width:900px){ .pqrow{grid-template-columns:minmax(64px,1fr) 60px 46px 50px 34px;gap:5px;padding:5px 7px} .pqrow b{font-size:12px} }
 .attrrow.head{background:none;border:1px solid transparent;padding:0 10px;margin-bottom:4px;font-size:11px;color:var(--mut)}
 .attrrow.head>span:nth-child(n+2){text-align:right}
@@ -486,16 +488,16 @@ button:disabled { opacity:.45;cursor:not-allowed }
       <input id="tt-f_costs" type="text" value="1,2,3,4,5">
     </div>
     <div id="tt-f_fnWrap" hidden>
-      <label>消耗函数（按目标等级 lv 计算单级消耗，lv 从 1 起）</label>
+ <label>消耗函数</label>
       <div class="fnrow">
         <select id="tt-f_fn"></select>
         <button type="button" id="tt-f_fnNew">＋ 新建</button>
         <button type="button" id="tt-f_fnEdit">编辑</button>
       </div>
       <div class="hint" id="tt-f_fnPreview"></div>
-      <label class="chk"><input type="checkbox" id="tt-f_unlimited"> 无上限加点（等级不封顶，必须选择一个函数作为依据）</label>
+ <label class="chk"><input type="checkbox" id="tt-f_unlimited"> 无上限加点</label>
       <div id="tt-f_maxWrap">
-        <label>等级上限（未勾无上限时生效）</label>
+ <label>等级上限</label>
         <input id="tt-f_maxLv" type="number" min="1" step="1" value="5">
       </div>
     </div>
@@ -511,7 +513,7 @@ button:disabled { opacity:.45;cursor:not-allowed }
     <h3 id="tt-fnTitle">新建消耗函数</h3>
     <label>函数名称</label>
     <input id="tt-fn_name" type="text" placeholder="如：线性递增">
-    <label>表达式（变量 lv = 目标等级，从 1 开始；可用 Math.*）</label>
+ <label>表达式</label>
     <input id="tt-fn_expr" type="text" placeholder="lv*2 或 Math.ceil(lv*1.5)">
     <div class="hint" id="tt-fn_preview">前 6 级：—</div>
     <div class="btns"><button id="tt-fn_ok" class="primary">保存</button><button id="tt-fn_del">删除</button><button id="tt-fn_cancel">取消</button></div>
@@ -556,7 +558,7 @@ button:disabled { opacity:.45;cursor:not-allowed }
 #paneMap #mp-bar .lbar-tg, #paneTree #tt-bar .lbar-tg {
   font-size:12px;padding:4px 12px;border-radius:999px;height:26px;
   background:#1f242c!important;border-color:var(--line)!important;color:#cdd6e2!important }
-#paneMap #mp-bar .lbar-tools button, #paneTree #tt-bar > button {
+#paneMap #mp-bar .lbar-tools button, #paneMap #mp-bar > button, #paneTree #tt-bar > button {
   font-size:12px;padding:3px 9px;border-radius:999px;height:24px;line-height:16px;
   background:#1f242c!important;border-color:var(--line)!important;color:#cdd6e2!important }
 #paneMap #mp-bar .lbar-tools button.tg-main, #paneTree #tt-bar > button.primary {
@@ -643,7 +645,7 @@ button:disabled { opacity:.45;cursor:not-allowed }
 #paneMap #mp-fPlaceAdd select { flex:1 }
 #paneMap #mp-fPlaceAdd button { white-space:nowrap }
 #paneMap .plempty { font-size:12px;color:var(--mut);padding:2px 0 4px }
-/* 分栏拖拽条（列表页） */
+/* 分栏拖拽条 */
 #lSplit { flex:0 0 auto;position:relative;width:9px;background:transparent;cursor:col-resize;touch-action:none;-webkit-user-select:none;user-select:none }
 #lSplit::after { content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:2px;height:40px;border-radius:2px;background:#3a424f }
 #lSplit:hover::after { background:#5b8def }
@@ -684,7 +686,7 @@ button:disabled { opacity:.45;cursor:not-allowed }
     <div id="mp-empty">在左侧选择或新建一个节点。<br>「＋ 宇宙」创建顶层宇宙；选中某个节点后点「＋ 地点」，或把鼠标移到节点上点「＋」逐层展开世界、地域、地点。<br>选中后右侧就是它的专属界面，可以自定义名称与介绍；世界层有货币/政体，地域层有经济/政治/文化面板，除宇宙外各层都带外交关系面板。</div>
     <div id="mp-form" hidden>
       <div>
-        <label for="mp-m_parent">所属（上级节点）</label>
+ <label for="mp-m_parent">所属</label>
         <select id="mp-m_parent"></select>
       </div>
       <div>
@@ -716,7 +718,7 @@ button:disabled { opacity:.45;cursor:not-allowed }
   <div id="mp-fSplit" title="上下拖动调整列表与详情的高度"></div>
   <section id="mp-facDetail">
     <h2 id="mp-fTitle">势力</h2>
-    <div id="mp-fEmpty">在左侧新建一个势力。<br>所有势力共用同一套模板：平均强度、最高强度、人数规模、涉及范围、掌控度、忠诚度（0~9 级）+ 善恶九宫格倾向。</div>
+ <div id="mp-fEmpty">在左侧新建一个势力。<br>所有势力共用同一套模板：平均强度、最高强度、人数规模、涉及范围、掌控度、忠诚度、善恶九宫格倾向。</div>
     <div id="mp-fForm" hidden>
       <div>
         <label for="mp-f_name">名称</label>
@@ -734,16 +736,16 @@ button:disabled { opacity:.45;cursor:not-allowed }
           </select>
         </div>
         <div style="flex:1">
-          <label for="mp-f_align">倾向（九宫格）</label>
+ <label for="mp-f_align">倾向</label>
           <select id="mp-f_align"></select>
         </div>
       </div>
       <div>
-        <label>评级（0~9 级）</label>
+ <label>评级</label>
         <div id="mp-fRatings" class="fgrid"></div>
       </div>
       <div>
-        <label>具体范围（同层级地点，可增删）</label>
+ <label>具体范围</label>
         <div id="mp-fPlaces"></div>
         <div id="mp-fPlaceAdd">
           <button id="mp-f_place_btn" type="button">＋ 添加地点</button>
@@ -800,7 +802,7 @@ function migrateSpellTime(list){
         it.coolUnit = '回合';
       }
     }else{
-      // 非战斗魔法：允许 秒/分/时/日/月/年，AP / 回合 换成秒（1 回合 = 6 秒）
+ // 非战斗魔法：允许 秒/分/时/日/月/年，AP / 回合 换成秒
       if(UNITS.indexOf(it.chantUnit) < 0){
         const v = Number(it.chantVal)||0;
         it.chantVal = v > 0 ? v * (it.chantUnit === 'AP' || it.chantUnit === '回合' ? 6 : 1) : 0;
@@ -835,29 +837,30 @@ const SPEC_RANKS = ['E','D','C','B','A','S','SS','SSS'];
 const RANKS = ['小魔女','魔女','大魔女','尖峰','贤者','封王','真神'];
 const RANK_LIMIT = {'小魔女':['E'],'魔女':['E','D'],'大魔女':['C','B'],'尖峰':['A','S'],'贤者':['SS','SSS'],'封王':['SS','SSS'],'真神':['SSS']};
 const SIZES = [
-  {v:0,label:'0 · 微形（<10cm）'},{v:1,label:'1 · 1cm~1m'},{v:2,label:'2 · 1~2m'},{v:3,label:'3 · 2~5m'},
+ {v:0,label:'0 · 微形'},{v:1,label:'1 · 1cm~1m'},{v:2,label:'2 · 1~2m'},{v:3,label:'3 · 2~5m'},
   {v:4,label:'4 · 5~10m'},{v:5,label:'5 · 10~50m'},{v:6,label:'6 · 50~100m'},{v:7,label:'7 · 100~500m'},{v:8,label:'8 · 500m+'}
 ];
 const UNITS = ['秒','分','时','日','月','年'];
 const CHANT_UNITS = ['AP'];
 const COOL_UNITS = ['回合'];
 const HIT_MODES = ['roll','must','fixed','contest'];
+const CAST_TYPES = ['主动','瞬发','强制瞬发'];
 const HIT_ATTRS = [['zhuo','壮硕'],['bao','爆发'],['xie','协调'],['fan','反应'],['jing','精神'],['xing','幸运']];
 const SEC_OF = {'秒':1,'分':60,'时':3600,'日':86400,'月':2592000,'年':31104000};
 const DEFAULT_EFFECTS = ['无'];
 /* ===== 图鉴·状态库：时机 + 状态项 ===== */
 const EFF_TRIGGERS = [
-  ['always','常驻（挂着就生效）'],
+ ['always','常驻'],
   ['turnStart','回合开始时'], ['turnEnd','回合结束时'],
   ['roundStart','轮次开始时'], ['roundEnd','轮次结束时'],
   ['costAP','消耗 AP 时'], ['costMP','消耗 MP 时'], ['costHP','消耗 HP 时'],
   ['act','使用动作时'], ['move','移动时']
 ];
 const EFF_ATTRS = [['zhuo','壮硕'],['bao','爆发'],['xie','协调'],['fan','反应'],['jing','精神'],['xing','幸运']];
-/* 能由状态/专长临时加成的非一级属性（减伤是独立一层防御） */
+/* 能由状态/专长临时加成的非一级属性 */
 const EFF_MORE = [['jian','减伤'],['blk','格挡'],['hpr','生命恢复'],['mpr','魔力恢复']];
 const EFF_STAT_OPTS = EFF_ATTRS.concat(EFF_MORE);
-/* 位阶：结算优先级 + 图鉴排序，S 最高、E 最低（默认 C） */
+/* 位阶：结算优先级 + 图鉴排序，S 最高、E 最低 */
 const EFF_RANKS = ['E','D','C','B','A','S'];
 /* 状态分类：正面 / 负面 / 特殊 */
 const EFF_POLAR = [['pos','正面状态'],['neg','负面状态'],['spec','特殊状态']];
@@ -981,9 +984,9 @@ function rollDiceExprTotal(expr, attrs){
 }
 function diceExprText(expr, attrs){
   const raw = String(expr||'');
-  if(/传奇|[*\/]/.test(raw)) return raw.replace(/\s+/g,'') || '（空）';
+ if(/传奇|[*\/]/.test(raw)) return raw.replace(/\s+/g,'') || '';
   const terms = parseDiceExpr(expr, attrs);
-  if(!terms.length) return '（空）';
+ if(!terms.length) return '';
   return terms.map(function(t){
     if(t.flat !== undefined) return (t.sign<0?'-':'') + t.flat;
     const side = diceSideNum(t, attrs);
@@ -996,7 +999,7 @@ function effSummary(eff){
   if(!bs.length) return '无状态项';
   return bs.map(function(b){
     const ops = (b.ops||[]).map(function(o){
-      if(o.k==='dmg'){ return '伤害 ' + (o.v||'0') + (o.src==='own' ? '（持有者）' : ''); }
+ if(o.k==='dmg'){ return '伤害 ' + (o.v||'0'); }
       if(o.k==='apply'){ var ce = (S.effLib||[]).filter(function(e){ return e.id === o.eid; })[0]; return '施加「' + (ce ? (ce.name||'状态') : '已删除状态') + '」' + (Number(o.turns) ? ' ' + Number(o.turns) + ' 回合' : '') + (Number(o.stacks) > 1 ? ' ' + Number(o.stacks) + ' 层' : ''); }
       if(o.k==='res') return EFF_RES_NAME(o.res||'hp') + ' ' + (Number(o.v)>=0?'+':'') + (o.v||0);
       if(o.k==='shield') return '护盾 ' + (Number(o.v)>=0?'+':'') + (o.v||0);
@@ -1049,7 +1052,7 @@ const SEC_COMBAT = ['生命上限 HP','魔力上限 MP','行动力上限 AP','�
 const SEC_ALIAS = {'基础物理伤害':'基础伤害','最大爆发力度':'最大发力','幸运判定加成':'全判定加成','AP 上限':'行动力上限 AP'};
 const SEC_LEGACY = ['定性力量','躯体力度','SAN 上限'];
 const SPECIAL_NAMES = ['体积','壮硕','爆发','协调','反应','精神','幸运'];
-/* 装备数值加成：两级选择（先选一级/二级属性，再选具体属性） */
+/* 装备数值加成：两级选择 */
 const ATTR_GROUPS = [
   {name:'一级属性', list:['壮硕','爆发','协调','反应','精神','幸运']},
   {name:'二级属性', list:SEC_NAMES.concat(['体积'])}
@@ -1057,11 +1060,11 @@ const ATTR_GROUPS = [
 function attrGroupOf(t){
   if(ATTR_GROUPS[0].list.indexOf(t)>=0) return 0;
   if(ATTR_GROUPS[1].list.indexOf(t)>=0) return 1;
-  return -1;   // 已停用的旧属性（定性力量 / 躯体力度 / SAN 上限）
+ return -1; // 已停用的旧属性
 }
 const TP_CUR = '天赋点';   // 锁定货币：数量由总天赋点 − 加点得出，不可删
 const ATTR_CUR = '属性点'; // 锁定货币：数量由总属性点 − 一级属性已分配得出，不可删
-const ATTR_KEYS = ['zhuo','bao','xie','fan','jing','xing'];  // 一级属性键（PK 声明在后面，这里单独一份供读档时用）
+const ATTR_KEYS = ['zhuo','bao','xie','fan','jing','xing']; // 一级属性键
 
 function blankChar(){
   return {id:uid(), name:'新建角色', owner:myUser(), race:'魔女', age:'', gender:'', rank:'魔女', size:2, desc:'',
@@ -1128,7 +1131,7 @@ function normalizeChar(c){
   x.ledger = Array.isArray(c.ledger) ? c.ledger.filter(r=>r && typeof r==='object' && r.cur) : [];
   // 老存档把「属性点」直接存在 attrPoints：转成一条收入记录，此后只能靠收支增减
   if((Number(x.attrPoints)||0) > 0){
-    x.ledger.push({kind:'in', cur:ATTR_CUR, amount:Number(x.attrPoints)||0, note:'初始属性点（自动迁移）'});
+ x.ledger.push({kind:'in', cur:ATTR_CUR, amount:Number(x.attrPoints)||0, note:'初始属性点'});
     x.attrPoints = 0;
   }
   x.equip = (c.equip && typeof c.equip==='object') ? c.equip : {};
@@ -1176,7 +1179,7 @@ var LSK = {
   accounts: 'wt_accounts', session: 'wt_session', lastUser: 'wt_last_user',
   token: 'wt_gh_token', backups: 'wt_backups', seedV1: 'wt_seed_v1', seedV2: 'wt_seed_v2'
 };
-/* 被吞掉的异常记在这里（最近 60 条），排查时控制台敲 __errs 就能看 */
+/* 被吞掉的异常记在这里，排查时控制台敲 __errs 就能看 */
 function __caught(e){
   try{
     var b = window.__errs || (window.__errs = []);
@@ -1308,7 +1311,7 @@ function loadInner(){
           return;
         }
         try{ pairs.push({ oc, c: normalizeChar(oc) }); }
-        catch(err){ loadIssues.push('第 '+(idx+1)+' 个角色（'+(oc.name||'无名称')+'）读取失败：'+err.message+'，已跳过'); }
+        catch(err){ loadIssues.push('第 '+(idx+1)+' 个角色「'+(oc.name||'无名称')+'」读取失败：'+err.message+'，已跳过'); }
       });
       d.chars = pairs.map(p=>p.c);
       // v2 迁移：把角色自带的法术/专长并进图鉴
@@ -1347,15 +1350,15 @@ function loadInner(){
     }
     return d;
   }catch(e){
-    loadIssues.push('存档整体解析失败：'+e.message+'（已保留原存档，未覆盖）');
+ loadIssues.push('存档整体解析失败：'+e.message+'');
     return defaults();
   }
 }
 
 /* ===== 初始存档：首次加载灌入，之后不再覆盖 ===== */
 const SEED_CHARTOOL = "{\"chars\":[{\"id\":\"cq4b9tos\",\"name\":\"伊娅\",\"race\":\"魔女\",\"age\":\"\",\"gender\":\"女\",\"rank\":\"魔女\",\"size\":2,\"desc\":\"\",\"zhuo\":10,\"bao\":0,\"xie\":0,\"fan\":0,\"jing\":0,\"xing\":0,\"load\":0,\"attrPoints\":90,\"loc\":{\"u\":\"mxh1p1zy\",\"w\":\"m5tp9a58\",\"g\":\"mfmgbx6d\",\"r\":\"mioti9af\",\"p\":\"\"},\"facs\":[],\"spellIds\":[],\"specIds\":[],\"favSpells\":[],\"favSpecs\":[],\"favFacs\":[],\"talentPoints\":0,\"talent\":{},\"items\":[{\"id\":\"cqxej5x6\",\"name\":\"短剑\",\"weight\":0,\"volume\":0,\"qty\":1,\"cat\":\"装备\",\"base\":[],\"special\":[],\"effects\":[],\"rating\":\"\",\"slot\":\"主手\",\"origin\":\"\",\"originUnknown\":false,\"grade\":\"E\",\"rarity\":\"N\",\"mclass\":\"生物\",\"quality\":\"普通白\",\"effect\":\"\",\"costCur\":\"金元\",\"costVal\":\"\",\"slots\":[\"主手\"]},{\"id\":\"c04fl33j\",\"name\":\"长剑\",\"weight\":0,\"volume\":0,\"qty\":1,\"cat\":\"装备\",\"base\":[],\"special\":[{\"type\":\"壮硕\",\"value\":0}],\"effects\":[],\"rating\":\"\",\"slot\":\"主手\",\"origin\":\"\",\"originUnknown\":false,\"grade\":\"E\",\"rarity\":\"N\",\"mclass\":\"生物\",\"quality\":\"普通白\",\"effect\":\"\",\"costCur\":\"金元\",\"costVal\":\"\",\"slots\":[\"主手\"]}],\"summons\":[],\"money\":[{\"name\":\"天赋点\",\"amount\":0,\"locked\":true},{\"name\":\"属性点\",\"amount\":0,\"locked\":true},{\"name\":\"金元\",\"amount\":0}],\"equip\":{\"主手\":\"c04fl33j\"},\"slots\":{\"eq\":[\"主手\",\"副手\",\"左手臂\",\"右手臂\",\"胸部\",\"背部\",\"腿部\",\"脚部\",\"腰部\",\"上身\",\"下身\",\"全身\"],\"acc\":[\"手环一\",\"手环二\",\"戒指一\",\"戒指二\",\"项链\",\"耳环\"]},\"ledger\":[{\"id\":\"cjomst9m\",\"kind\":\"in\",\"cur\":\"天赋点\",\"amount\":100,\"note\":\"\"},{\"id\":\"codfilf0\",\"kind\":\"in\",\"cur\":\"属性点\",\"amount\":10,\"note\":\"\"}],\"template\":{\"name\":\"\",\"members\":[],\"bonus\":\"\"}}],\"currentId\":\"cq4b9tos\",\"lastTab\":\"char\",\"spells\":[{\"id\":\"cbctsdph\",\"name\":\"火球术\",\"uses\":[\"杀伤\"],\"cats\":[\"塑能\"],\"ring\":0,\"prof\":0,\"chant\":false,\"chantVal\":\"\",\"chantUnit\":\"秒\",\"coolSame\":true,\"coolVal\":\"\",\"coolUnit\":\"秒\",\"costs\":[{\"k\":\"魔力\",\"v\":\"\"}],\"effect\":\"\",\"look\":\"\",\"desc\":\"\",\"pre\":[]},{\"id\":\"cwfsa36t\",\"name\":\"超级火球术\",\"uses\":[\"杀伤\"],\"cats\":[],\"ring\":\"8\",\"prof\":0,\"chant\":false,\"chantVal\":0,\"chantUnit\":\"秒\",\"coolSame\":true,\"coolVal\":0,\"coolUnit\":\"秒\",\"costs\":[{\"k\":\"魔力\",\"v\":\"\"}],\"effect\":\"\",\"look\":\"\",\"desc\":\"\",\"pre\":[],\"prins\":[]},{\"id\":\"c76cj3qo\",\"name\":\"巨大火球术\",\"uses\":[\"杀伤\"],\"cats\":[],\"ring\":\"4\",\"prof\":0,\"chant\":false,\"chantVal\":0,\"chantUnit\":\"秒\",\"coolSame\":true,\"coolVal\":0,\"coolUnit\":\"秒\",\"costs\":[{\"k\":\"魔力\",\"v\":\"\"}],\"effect\":\"\",\"look\":\"\",\"desc\":\"\",\"pre\":[]},{\"id\":\"cwmz3gel\",\"name\":\"大火球术\",\"uses\":[\"杀伤\"],\"cats\":[],\"ring\":\"3\",\"prof\":0,\"chant\":false,\"chantVal\":0,\"chantUnit\":\"秒\",\"coolSame\":true,\"coolVal\":0,\"coolUnit\":\"秒\",\"costs\":[{\"k\":\"魔力\",\"v\":\"\"}],\"effect\":\"\",\"look\":\"\",\"desc\":\"\",\"pre\":[]}],\"specs\":[{\"id\":\"casfln2e\",\"name\":\"元素亲和\",\"types\":[\"被动\"],\"rarity\":\"R\",\"rank\":\"C\",\"effect\":\"无\",\"costs\":[{\"k\":\"经验\",\"v\":\"\"}],\"desc\":\"\",\"pre\":[]},{\"id\":\"ctu7qf98\",\"name\":\"劲大\",\"types\":[\"被动\"],\"rarity\":\"R\",\"rank\":\"C\",\"effect\":\"无\",\"costs\":[{\"k\":\"经验\",\"v\":\"\"}],\"desc\":\"\",\"pre\":[]},{\"id\":\"cc05yfpj\",\"name\":\"精神抗性\",\"types\":[\"被动\"],\"rarity\":\"R\",\"rank\":\"C\",\"effect\":\"无\",\"costs\":[{\"k\":\"经验\",\"v\":\"\"}],\"desc\":\"\",\"pre\":[]}],\"races\":[{\"id\":\"cz45j0jm\",\"name\":\"魔女\",\"tier\":\"黄金种\",\"trait\":\"\",\"pop\":\"\",\"dists\":[]}],\"purposes\":[\"杀伤\",\"防护\",\"生活\",\"辅助\",\"特殊\"],\"specTypes\":[\"被动\",\"主动\",\"特殊\"],\"effects\":[\"无\"]}";
-const SEED_MAPTREE = "{\"nodes\":[{\"id\":\"mxh1p1zy\",\"name\":\"西宇宙\",\"type\":0,\"desc\":\"\",\"parentId\":null,\"collapsed\":false},{\"id\":\"m5tp9a58\",\"name\":\"魔女世界\",\"type\":1,\"desc\":\"对应《地图分层》中的「潘多拉」（9星世界）\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[{\"name\":\"魔女\",\"tier\":\"黄金种\"}]},{\"id\":\"mfmgbx6d\",\"name\":\"神眠之地\",\"type\":2,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"mmwqpi5a\",\"name\":\"龙之国度\",\"type\":2,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":true,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"md6dmqhq\",\"name\":\"魔王领域\",\"type\":2,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":true,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"mhyqzlsy\",\"name\":\"至高领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mioti9af\",\"name\":\"魔女学院\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"mt2msgqu\",\"name\":\"虚空旋涡\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"m5bwucq1\",\"name\":\"万艺阁\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"mg7194sb\",\"name\":\"黄金乡\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m645vo44\",\"name\":\"乱武领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m6wypzpj\",\"name\":\"千舰工厂\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mw1wjkme\",\"name\":\"色欲封地\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"m2x6j4me\",\"name\":\"夜之城\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"myux9vrg\",\"name\":\"正义领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"m0tudh8t\",\"name\":\"黄金圣城\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mg8kc4s0\",\"name\":\"云鲸领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mrwtuos2\",\"name\":\"聚魂池\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m1q98y6z\",\"name\":\"吞星领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"mrzdxoh5\",\"name\":\"盘龙领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"mhrdish4\",\"name\":\"灵界之门\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mxg39oe7\",\"name\":\"幽影城\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mfkmzl5e\",\"name\":\"血月领\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mmebfrmz\",\"name\":\"万界铸炉\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mqtijxar\",\"name\":\"试炼高塔\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mvguww57\",\"name\":\"双生领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"m473s0it\",\"name\":\"毒龙谷\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m68mu95g\",\"name\":\"噬影领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"mtsrnzew\",\"name\":\"大吞噬者\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m5s12zgb\",\"name\":\"服务器\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mw8yq346\",\"name\":\"收容博物馆\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"m8pmjc2c\",\"name\":\"循环回廊\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mkxloapv\",\"name\":\"交界地\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mu4zy63l\",\"name\":\"空之环\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mgt3nbpw\",\"name\":\"时痕圣所\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mldwfdh6\",\"name\":\"美食之城\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"ms5qcyv8\",\"name\":\"碧海领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m8wam7xa\",\"name\":\"世界茧领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m4oamq4a\",\"name\":\"暗纹矿城\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mt8rbn9k\",\"name\":\"魔鬼赌场\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"m6udcvl1\",\"name\":\"影镜领\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mhjffpi2\",\"name\":\"蓬莱\",\"type\":3,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"m96o5ksh\",\"name\":\"天国\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"msifod9k\",\"name\":\"龙谷\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false},{\"id\":\"m3tirl7z\",\"name\":\"深渊\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false},{\"id\":\"mb2c505p\",\"name\":\"智械荒原\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false},{\"id\":\"mu8ner8o\",\"name\":\"地球\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"m93fj8kg\",\"name\":\"维度切片\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"mg56au09\",\"name\":\"冥府\",\"type\":3,\"desc\":\"魔女死亡后灵魂会被强制牵引到冥府，可以在这里进行复活\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{\"pop\":5,\"econ\":7,\"flow\":0,\"strAvg\":1,\"strMax\":9,\"econ_industry\":\"复活\",\"econ_resource\":\"灵魂制品\",\"pol_ruler\":\"黑羊贤者\",\"pol_faction\":\"机械神教\",\"pol_stab\":\"极高\",\"cul_religion\":\"机械神教\",\"cul_races\":\"灵魂\"},\"diplo\":[],\"races\":[]},{\"id\":\"m4bu29ac\",\"name\":\"白塔之国\",\"type\":3,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"m95v59zg\",\"name\":\"潘多拉\",\"type\":3,\"desc\":\"魔女世界的首都，世界意志潘多拉的实体在这里驻扎\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{\"pop\":3,\"econ\":3,\"flow\":2,\"strAvg\":7,\"strMax\":9},\"diplo\":[],\"races\":[]},{\"id\":\"mzdsjbb0\",\"name\":\"学院城外城区\",\"type\":4,\"desc\":\"\",\"parentId\":\"mioti9af\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]}],\"factions\":[{\"id\":\"mhnjtdy4\",\"name\":\"西宇宙众神\",\"level\":0,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m9fy1soz\",\"name\":\"贤者议会\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mtci1azi\",\"name\":\"审判庭\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mzru9sxa\",\"name\":\"神之遗民\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m47d9xlk\",\"name\":\"十三使徒阁\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mrnxf5lz\",\"name\":\"圆桌议会\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mty6uhi4\",\"name\":\"黄金乡\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mpg57hx2\",\"name\":\"天龙工程结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m759c0qa\",\"name\":\"血族十族\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m9p8kyov\",\"name\":\"魔网之灵\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mp82fxmn\",\"name\":\"伪神集团\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mshfcp0l\",\"name\":\"仙人遗民\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m54xo8l9\",\"name\":\"赎罪战团\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mco16jpz\",\"name\":\"正义战团\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mwpkrmz7\",\"name\":\"神恩结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"marw7sul\",\"name\":\"千人学者\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mce2qrjj\",\"name\":\"长生结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m33xj288\",\"name\":\"始源真主结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m41q7efj\",\"name\":\"荒诞剧团\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m9yyfhbm\",\"name\":\"恶魔医疗联合结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m3nkixls\",\"name\":\"创伤医疗结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"molxdtir\",\"name\":\"机械神教\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mna0zuv0\",\"name\":\"真理之眼结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m99dina6\",\"name\":\"侵蚀原暗结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m6ef925m\",\"name\":\"变识工厂\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m7e0zagc\",\"name\":\"混沌炼金结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mqtackma\",\"name\":\"渊中的人\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]}],\"v\":2}";
-const SEED_TALENTTREE = "{\"poolMax\":0,\"nodes\":[{\"id\":\"np5pmfnh\",\"name\":\"基础魔法总纲\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":false,\"costs\":[1,2,3,4,5],\"parents\":[],\"effect\":\"每级+20%经验获取\",\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"fnId\":\"fn_up\",\"nx\":20,\"ny\":380},{\"id\":\"nkc0bpr9\",\"name\":\"魔力节点识别\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":false,\"costs\":[1,2,3,4,5],\"parents\":[{\"id\":\"np5pmfnh\",\"req\":1}],\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"fnId\":\"fn_up\",\"nx\":320,\"ny\":20},{\"id\":\"n1qa5fmh\",\"name\":\"魔法构筑\",\"desc\":\"\",\"max\":12,\"alloc\":0,\"collapsed\":false,\"costs\":[1,2,3,4,5,6,7,8,9,10,11,12],\"parents\":[{\"id\":\"nkc0bpr9\",\"req\":1}],\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":12,\"nx\":620,\"ny\":20,\"fnId\":\"fn_up\",\"effect\":\"每级解锁对应环位魔法学习\"},{\"id\":\"n31cyziu\",\"name\":\"魔力使用效率\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":true,\"costs\":[1,2,3,4,5],\"parents\":[{\"id\":\"np5pmfnh\",\"req\":1}],\"effect\":\"每级+100%协调\",\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"fnId\":\"fn_up\",\"nx\":320,\"ny\":380},{\"id\":\"n6tnohxi\",\"name\":\"魔力回路\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":true,\"costs\":[1,2,3,4,5],\"parents\":[{\"id\":\"np5pmfnh\",\"req\":1}],\"effect\":\"每级+100%壮硕\",\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"nx\":320,\"ny\":200,\"fnId\":\"fn_up\"},{\"id\":\"n77ir8uk\",\"name\":\"魔力精密度\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":true,\"costs\":[1,2,3,4,5],\"parents\":[{\"id\":\"np5pmfnh\",\"req\":1}],\"effect\":\"每级+100%反应\",\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"fnId\":\"fn_up\",\"nx\":320,\"ny\":560},{\"id\":\"nsnm89kc\",\"name\":\"派系学识\",\"desc\":\"\",\"costs\":[1,2,3,4,5],\"parents\":[],\"alloc\":0,\"collapsed\":false,\"max\":5,\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"effect\":\"\",\"fnId\":\"fn_up\",\"nx\":20,\"ny\":1521.5},{\"id\":\"nfxsg9q3\",\"name\":\"炼金\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":975.5},{\"id\":\"nkbnbn8m\",\"name\":\"死灵\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":1157.5},{\"id\":\"ne34z15n\",\"name\":\"召唤\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":1339.5},{\"id\":\"np8zb1ci\",\"name\":\"塑能\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":1521.5},{\"id\":\"njinmgqw\",\"name\":\"变形\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":1703.5},{\"id\":\"n0733gua\",\"name\":\"灵能\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"effect\":\"\",\"fnId\":\"\",\"nx\":320,\"ny\":1880},{\"id\":\"n1ghjz9w\",\"name\":\"战法\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":2060},{\"id\":\"np47odc7\",\"name\":\"百科全书\",\"desc\":\"\",\"effect\":\"每级+20%天赋点获取\",\"costs\":[1,2,3,4,5],\"parents\":[],\"alloc\":0,\"collapsed\":false,\"max\":5,\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"nx\":20,\"ny\":2420,\"fnId\":\"fn_up\"},{\"id\":\"nkj64vh2\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1},{\"id\":\"nfxsg9q3\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"锻造学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":700,\"ny\":2220},{\"id\":\"n975toeh\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"name\":\"符文学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":320,\"ny\":2620,\"max\":5},{\"id\":\"nlykiq2u\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1},{\"id\":\"nfxsg9q3\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔药学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":700,\"ny\":2420,\"max\":5},{\"id\":\"nc7n02pi\",\"parents\":[{\"id\":\"n6tnohxi\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔力回路扩容\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":620,\"ny\":200},{\"id\":\"nuvon2qh\",\"parents\":[{\"id\":\"n6tnohxi\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔力回路加固\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":620,\"ny\":360},{\"id\":\"n8nf8hrx\",\"parents\":[{\"id\":\"n31cyziu\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔力消耗技巧\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":620,\"ny\":380},{\"id\":\"nuz7hvvf\",\"parents\":[{\"id\":\"n77ir8uk\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔力控制技巧\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":620,\"ny\":560},{\"id\":\"n0ffnljp\",\"parents\":[{\"id\":\"nkj64vh2\",\"req\":1},{\"id\":\"nlykiq2u\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"生物素材识别\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1140,\"ny\":2220,\"max\":5},{\"id\":\"nf7baeop\",\"name\":\"矿物素材识别\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"nkj64vh2\",\"req\":1},{\"id\":\"nlykiq2u\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1140,\"ny\":2380,\"max\":5},{\"id\":\"n84aq08i\",\"name\":\"灵体素材识别\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"nkj64vh2\",\"req\":1},{\"id\":\"nlykiq2u\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1140,\"ny\":2540,\"max\":5},{\"id\":\"nr73n98h\",\"parents\":[{\"id\":\"n975toeh\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"符文刻录\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2620,\"max\":5},{\"id\":\"naknk3uu\",\"parents\":[{\"id\":\"n975toeh\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"符文转译\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2780,\"max\":5},{\"id\":\"nxnrzo0h\",\"parents\":[{\"id\":\"n975toeh\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"符文解析\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2940,\"max\":5},{\"id\":\"n1psa19a\",\"parents\":[{\"id\":\"nr73n98h\",\"req\":1},{\"id\":\"naknk3uu\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"附魔学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":960,\"ny\":2780,\"max\":5},{\"id\":\"nz4fnj55\",\"parents\":[{\"id\":\"nxnrzo0h\",\"req\":1},{\"id\":\"nc7dco2s\",\"req\":1},{\"id\":\"nt5pulmo\",\"req\":1},{\"id\":\"nc6oxf7c\",\"req\":1},{\"id\":\"nrkxogo4\",\"req\":1},{\"id\":\"n174adz8\",\"req\":1},{\"id\":\"n4q0jqxs\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"鉴定学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"manual\",\"costs\":[10],\"fnId\":\"\",\"unlimited\":false,\"maxLv\":1,\"nx\":2060,\"ny\":2220,\"max\":1},{\"id\":\"nc7dco2s\",\"parents\":[{\"id\":\"n84aq08i\",\"req\":1},{\"id\":\"n0ffnljp\",\"req\":1},{\"id\":\"nf7baeop\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"素材识别\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1740,\"ny\":2220,\"max\":5},{\"id\":\"nftp982z\",\"parents\":[{\"id\":\"n0ffnljp\",\"req\":1},{\"id\":\"nkj64vh2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"生物素材处理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1460,\"ny\":2220,\"max\":5},{\"id\":\"n7ldn23b\",\"name\":\"矿物素材处理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"nf7baeop\",\"req\":1},{\"id\":\"nkj64vh2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1460,\"ny\":2380,\"max\":5},{\"id\":\"nw5yiwt7\",\"name\":\"灵体素材处理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"n84aq08i\",\"req\":1},{\"id\":\"nkj64vh2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1460,\"ny\":2540,\"max\":5},{\"id\":\"ng9ilm5c\",\"parents\":[{\"id\":\"nftp982z\",\"req\":1},{\"id\":\"n7ldn23b\",\"req\":1},{\"id\":\"nw5yiwt7\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"素材锻造\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1740,\"ny\":2380,\"max\":5},{\"id\":\"n0thv9yz\",\"name\":\"素材炼化\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"nftp982z\",\"req\":1},{\"id\":\"n7ldn23b\",\"req\":1},{\"id\":\"nw5yiwt7\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1740,\"ny\":2540,\"max\":5},{\"id\":\"nt5pulmo\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"name\":\"博物学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":320,\"ny\":3020,\"max\":5},{\"id\":\"nlxtken1\",\"parents\":[{\"id\":\"nt5pulmo\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"历史学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":3020,\"max\":5},{\"id\":\"nt44dxh4\",\"parents\":[{\"id\":\"nt5pulmo\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"金融学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":3180,\"max\":5},{\"id\":\"npktayaz\",\"parents\":[{\"id\":\"nt5pulmo\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"种族学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":3340,\"max\":5},{\"id\":\"nqpyxhj2\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"name\":\"魔导学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":320,\"ny\":2820,\"max\":5},{\"id\":\"n9st31sk\",\"parents\":[{\"id\":\"nqpyxhj2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔导回路铭刻\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2660,\"max\":5},{\"id\":\"nc6oxf7c\",\"parents\":[{\"id\":\"nqpyxhj2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔导回路原理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2820,\"max\":5},{\"id\":\"nrkxogo4\",\"parents\":[{\"id\":\"nqpyxhj2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔导回路修复\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2980,\"max\":5},{\"id\":\"n28relvl\",\"parents\":[{\"id\":\"n9st31sk\",\"req\":1},{\"id\":\"ng9ilm5c\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔导赋予\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":2120,\"ny\":2820,\"max\":5},{\"id\":\"nv76qbsf\",\"parents\":[{\"id\":\"n1ghjz9w\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"武术\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":740,\"ny\":1880,\"max\":5},{\"id\":\"n0qzn9ww\",\"parents\":[{\"id\":\"n1ghjz9w\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"体魄\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":740,\"ny\":2040,\"max\":5},{\"id\":\"nti6j3jx\",\"parents\":[{\"id\":\"n0733gua\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"心灵感知\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":740,\"ny\":1840,\"max\":5},{\"id\":\"nb3ltm9e\",\"parents\":[{\"id\":\"n0733gua\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"精神场\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":740,\"ny\":2000,\"max\":5},{\"id\":\"nohw1py2\",\"parents\":[{\"id\":\"n1qa5fmh\",\"req\":4},{\"id\":\"np8zb1ci\",\"req\":3}],\"alloc\":0,\"collapsed\":false,\"name\":\"元素嬗变\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":900,\"ny\":20,\"max\":5},{\"id\":\"nz9a047z\",\"parents\":[{\"id\":\"n1qa5fmh\",\"req\":1},{\"id\":\"ne34z15n\",\"req\":1},{\"id\":\"np47odc7\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"阵法学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":940,\"ny\":220,\"max\":5},{\"id\":\"n4q0jqxs\",\"parents\":[{\"id\":\"nz9a047z\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"阵法构成原理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1240,\"ny\":220,\"max\":5},{\"id\":\"n1gqq3fz\",\"parents\":[{\"id\":\"nz9a047z\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"阵法布置\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1240,\"ny\":380,\"max\":5},{\"id\":\"n174adz8\",\"parents\":[{\"id\":\"nz9a047z\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"阵法辨识\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1240,\"ny\":540,\"max\":5}],\"fns\":[{\"id\":\"fn_lin\",\"name\":\"每级 1 点\",\"expr\":\"1\"},{\"id\":\"fn_up\",\"name\":\"逐级递增（lv）\",\"expr\":\"lv\"}]}";
+const SEED_MAPTREE = "{\"nodes\":[{\"id\":\"mxh1p1zy\",\"name\":\"西宇宙\",\"type\":0,\"desc\":\"\",\"parentId\":null,\"collapsed\":false},{\"id\":\"m5tp9a58\",\"name\":\"魔女世界\",\"type\":1,\"desc\":\"对应《地图分层》中的「潘多拉」\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[{\"name\":\"魔女\",\"tier\":\"黄金种\"}]},{\"id\":\"mfmgbx6d\",\"name\":\"神眠之地\",\"type\":2,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"mmwqpi5a\",\"name\":\"龙之国度\",\"type\":2,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":true,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"md6dmqhq\",\"name\":\"魔王领域\",\"type\":2,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":true,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"mhyqzlsy\",\"name\":\"至高领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mioti9af\",\"name\":\"魔女学院\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"mt2msgqu\",\"name\":\"虚空旋涡\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"m5bwucq1\",\"name\":\"万艺阁\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"mg7194sb\",\"name\":\"黄金乡\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m645vo44\",\"name\":\"乱武领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m6wypzpj\",\"name\":\"千舰工厂\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mw1wjkme\",\"name\":\"色欲封地\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"m2x6j4me\",\"name\":\"夜之城\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"myux9vrg\",\"name\":\"正义领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"m0tudh8t\",\"name\":\"黄金圣城\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mg8kc4s0\",\"name\":\"云鲸领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mrwtuos2\",\"name\":\"聚魂池\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m1q98y6z\",\"name\":\"吞星领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"mrzdxoh5\",\"name\":\"盘龙领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"mhrdish4\",\"name\":\"灵界之门\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mxg39oe7\",\"name\":\"幽影城\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mfkmzl5e\",\"name\":\"血月领\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mmebfrmz\",\"name\":\"万界铸炉\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mqtijxar\",\"name\":\"试炼高塔\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mvguww57\",\"name\":\"双生领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"m473s0it\",\"name\":\"毒龙谷\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m68mu95g\",\"name\":\"噬影领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"mtsrnzew\",\"name\":\"大吞噬者\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m5s12zgb\",\"name\":\"服务器\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mw8yq346\",\"name\":\"收容博物馆\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"m8pmjc2c\",\"name\":\"循环回廊\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mkxloapv\",\"name\":\"交界地\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mu4zy63l\",\"name\":\"空之环\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mgt3nbpw\",\"name\":\"时痕圣所\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mldwfdh6\",\"name\":\"美食之城\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"ms5qcyv8\",\"name\":\"碧海领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m8wam7xa\",\"name\":\"世界茧领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m4oamq4a\",\"name\":\"暗纹矿城\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mt8rbn9k\",\"name\":\"魔鬼赌场\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"m6udcvl1\",\"name\":\"影镜领\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mhjffpi2\",\"name\":\"蓬莱\",\"type\":3,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"m96o5ksh\",\"name\":\"天国\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"msifod9k\",\"name\":\"龙谷\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false},{\"id\":\"m3tirl7z\",\"name\":\"深渊\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false},{\"id\":\"mb2c505p\",\"name\":\"智械荒原\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false},{\"id\":\"mu8ner8o\",\"name\":\"地球\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"m93fj8kg\",\"name\":\"维度切片\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"mg56au09\",\"name\":\"冥府\",\"type\":3,\"desc\":\"魔女死亡后灵魂会被强制牵引到冥府，可以在这里进行复活\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{\"pop\":5,\"econ\":7,\"flow\":0,\"strAvg\":1,\"strMax\":9,\"econ_industry\":\"复活\",\"econ_resource\":\"灵魂制品\",\"pol_ruler\":\"黑羊贤者\",\"pol_faction\":\"机械神教\",\"pol_stab\":\"极高\",\"cul_religion\":\"机械神教\",\"cul_races\":\"灵魂\"},\"diplo\":[],\"races\":[]},{\"id\":\"m4bu29ac\",\"name\":\"白塔之国\",\"type\":3,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"m95v59zg\",\"name\":\"潘多拉\",\"type\":3,\"desc\":\"魔女世界的首都，世界意志潘多拉的实体在这里驻扎\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{\"pop\":3,\"econ\":3,\"flow\":2,\"strAvg\":7,\"strMax\":9},\"diplo\":[],\"races\":[]},{\"id\":\"mzdsjbb0\",\"name\":\"学院城外城区\",\"type\":4,\"desc\":\"\",\"parentId\":\"mioti9af\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]}],\"factions\":[{\"id\":\"mhnjtdy4\",\"name\":\"西宇宙众神\",\"level\":0,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m9fy1soz\",\"name\":\"贤者议会\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mtci1azi\",\"name\":\"审判庭\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mzru9sxa\",\"name\":\"神之遗民\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m47d9xlk\",\"name\":\"十三使徒阁\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mrnxf5lz\",\"name\":\"圆桌议会\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mty6uhi4\",\"name\":\"黄金乡\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mpg57hx2\",\"name\":\"天龙工程结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m759c0qa\",\"name\":\"血族十族\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m9p8kyov\",\"name\":\"魔网之灵\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mp82fxmn\",\"name\":\"伪神集团\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mshfcp0l\",\"name\":\"仙人遗民\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m54xo8l9\",\"name\":\"赎罪战团\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mco16jpz\",\"name\":\"正义战团\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mwpkrmz7\",\"name\":\"神恩结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"marw7sul\",\"name\":\"千人学者\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mce2qrjj\",\"name\":\"长生结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m33xj288\",\"name\":\"始源真主结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m41q7efj\",\"name\":\"荒诞剧团\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m9yyfhbm\",\"name\":\"恶魔医疗联合结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m3nkixls\",\"name\":\"创伤医疗结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"molxdtir\",\"name\":\"机械神教\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mna0zuv0\",\"name\":\"真理之眼结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m99dina6\",\"name\":\"侵蚀原暗结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m6ef925m\",\"name\":\"变识工厂\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m7e0zagc\",\"name\":\"混沌炼金结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mqtackma\",\"name\":\"渊中的人\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]}],\"v\":2}";
+const SEED_TALENTTREE = "{\"poolMax\":0,\"nodes\":[{\"id\":\"np5pmfnh\",\"name\":\"基础魔法总纲\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":false,\"costs\":[1,2,3,4,5],\"parents\":[],\"effect\":\"每级+20%经验获取\",\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"fnId\":\"fn_up\",\"nx\":20,\"ny\":380},{\"id\":\"nkc0bpr9\",\"name\":\"魔力节点识别\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":false,\"costs\":[1,2,3,4,5],\"parents\":[{\"id\":\"np5pmfnh\",\"req\":1}],\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"fnId\":\"fn_up\",\"nx\":320,\"ny\":20},{\"id\":\"n1qa5fmh\",\"name\":\"魔法构筑\",\"desc\":\"\",\"max\":12,\"alloc\":0,\"collapsed\":false,\"costs\":[1,2,3,4,5,6,7,8,9,10,11,12],\"parents\":[{\"id\":\"nkc0bpr9\",\"req\":1}],\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":12,\"nx\":620,\"ny\":20,\"fnId\":\"fn_up\",\"effect\":\"每级解锁对应环位魔法学习\"},{\"id\":\"n31cyziu\",\"name\":\"魔力使用效率\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":true,\"costs\":[1,2,3,4,5],\"parents\":[{\"id\":\"np5pmfnh\",\"req\":1}],\"effect\":\"每级+100%协调\",\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"fnId\":\"fn_up\",\"nx\":320,\"ny\":380},{\"id\":\"n6tnohxi\",\"name\":\"魔力回路\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":true,\"costs\":[1,2,3,4,5],\"parents\":[{\"id\":\"np5pmfnh\",\"req\":1}],\"effect\":\"每级+100%壮硕\",\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"nx\":320,\"ny\":200,\"fnId\":\"fn_up\"},{\"id\":\"n77ir8uk\",\"name\":\"魔力精密度\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":true,\"costs\":[1,2,3,4,5],\"parents\":[{\"id\":\"np5pmfnh\",\"req\":1}],\"effect\":\"每级+100%反应\",\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"fnId\":\"fn_up\",\"nx\":320,\"ny\":560},{\"id\":\"nsnm89kc\",\"name\":\"派系学识\",\"desc\":\"\",\"costs\":[1,2,3,4,5],\"parents\":[],\"alloc\":0,\"collapsed\":false,\"max\":5,\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"effect\":\"\",\"fnId\":\"fn_up\",\"nx\":20,\"ny\":1521.5},{\"id\":\"nfxsg9q3\",\"name\":\"炼金\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":975.5},{\"id\":\"nkbnbn8m\",\"name\":\"死灵\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":1157.5},{\"id\":\"ne34z15n\",\"name\":\"召唤\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":1339.5},{\"id\":\"np8zb1ci\",\"name\":\"塑能\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":1521.5},{\"id\":\"njinmgqw\",\"name\":\"变形\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":1703.5},{\"id\":\"n0733gua\",\"name\":\"灵能\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"effect\":\"\",\"fnId\":\"\",\"nx\":320,\"ny\":1880},{\"id\":\"n1ghjz9w\",\"name\":\"战法\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":2060},{\"id\":\"np47odc7\",\"name\":\"百科全书\",\"desc\":\"\",\"effect\":\"每级+20%天赋点获取\",\"costs\":[1,2,3,4,5],\"parents\":[],\"alloc\":0,\"collapsed\":false,\"max\":5,\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"nx\":20,\"ny\":2420,\"fnId\":\"fn_up\"},{\"id\":\"nkj64vh2\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1},{\"id\":\"nfxsg9q3\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"锻造学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":700,\"ny\":2220},{\"id\":\"n975toeh\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"name\":\"符文学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":320,\"ny\":2620,\"max\":5},{\"id\":\"nlykiq2u\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1},{\"id\":\"nfxsg9q3\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔药学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":700,\"ny\":2420,\"max\":5},{\"id\":\"nc7n02pi\",\"parents\":[{\"id\":\"n6tnohxi\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔力回路扩容\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":620,\"ny\":200},{\"id\":\"nuvon2qh\",\"parents\":[{\"id\":\"n6tnohxi\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔力回路加固\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":620,\"ny\":360},{\"id\":\"n8nf8hrx\",\"parents\":[{\"id\":\"n31cyziu\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔力消耗技巧\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":620,\"ny\":380},{\"id\":\"nuz7hvvf\",\"parents\":[{\"id\":\"n77ir8uk\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔力控制技巧\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":620,\"ny\":560},{\"id\":\"n0ffnljp\",\"parents\":[{\"id\":\"nkj64vh2\",\"req\":1},{\"id\":\"nlykiq2u\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"生物素材识别\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1140,\"ny\":2220,\"max\":5},{\"id\":\"nf7baeop\",\"name\":\"矿物素材识别\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"nkj64vh2\",\"req\":1},{\"id\":\"nlykiq2u\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1140,\"ny\":2380,\"max\":5},{\"id\":\"n84aq08i\",\"name\":\"灵体素材识别\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"nkj64vh2\",\"req\":1},{\"id\":\"nlykiq2u\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1140,\"ny\":2540,\"max\":5},{\"id\":\"nr73n98h\",\"parents\":[{\"id\":\"n975toeh\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"符文刻录\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2620,\"max\":5},{\"id\":\"naknk3uu\",\"parents\":[{\"id\":\"n975toeh\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"符文转译\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2780,\"max\":5},{\"id\":\"nxnrzo0h\",\"parents\":[{\"id\":\"n975toeh\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"符文解析\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2940,\"max\":5},{\"id\":\"n1psa19a\",\"parents\":[{\"id\":\"nr73n98h\",\"req\":1},{\"id\":\"naknk3uu\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"附魔学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":960,\"ny\":2780,\"max\":5},{\"id\":\"nz4fnj55\",\"parents\":[{\"id\":\"nxnrzo0h\",\"req\":1},{\"id\":\"nc7dco2s\",\"req\":1},{\"id\":\"nt5pulmo\",\"req\":1},{\"id\":\"nc6oxf7c\",\"req\":1},{\"id\":\"nrkxogo4\",\"req\":1},{\"id\":\"n174adz8\",\"req\":1},{\"id\":\"n4q0jqxs\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"鉴定学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"manual\",\"costs\":[10],\"fnId\":\"\",\"unlimited\":false,\"maxLv\":1,\"nx\":2060,\"ny\":2220,\"max\":1},{\"id\":\"nc7dco2s\",\"parents\":[{\"id\":\"n84aq08i\",\"req\":1},{\"id\":\"n0ffnljp\",\"req\":1},{\"id\":\"nf7baeop\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"素材识别\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1740,\"ny\":2220,\"max\":5},{\"id\":\"nftp982z\",\"parents\":[{\"id\":\"n0ffnljp\",\"req\":1},{\"id\":\"nkj64vh2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"生物素材处理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1460,\"ny\":2220,\"max\":5},{\"id\":\"n7ldn23b\",\"name\":\"矿物素材处理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"nf7baeop\",\"req\":1},{\"id\":\"nkj64vh2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1460,\"ny\":2380,\"max\":5},{\"id\":\"nw5yiwt7\",\"name\":\"灵体素材处理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"n84aq08i\",\"req\":1},{\"id\":\"nkj64vh2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1460,\"ny\":2540,\"max\":5},{\"id\":\"ng9ilm5c\",\"parents\":[{\"id\":\"nftp982z\",\"req\":1},{\"id\":\"n7ldn23b\",\"req\":1},{\"id\":\"nw5yiwt7\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"素材锻造\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1740,\"ny\":2380,\"max\":5},{\"id\":\"n0thv9yz\",\"name\":\"素材炼化\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"nftp982z\",\"req\":1},{\"id\":\"n7ldn23b\",\"req\":1},{\"id\":\"nw5yiwt7\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1740,\"ny\":2540,\"max\":5},{\"id\":\"nt5pulmo\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"name\":\"博物学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":320,\"ny\":3020,\"max\":5},{\"id\":\"nlxtken1\",\"parents\":[{\"id\":\"nt5pulmo\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"历史学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":3020,\"max\":5},{\"id\":\"nt44dxh4\",\"parents\":[{\"id\":\"nt5pulmo\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"金融学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":3180,\"max\":5},{\"id\":\"npktayaz\",\"parents\":[{\"id\":\"nt5pulmo\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"种族学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":3340,\"max\":5},{\"id\":\"nqpyxhj2\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"name\":\"魔导学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":320,\"ny\":2820,\"max\":5},{\"id\":\"n9st31sk\",\"parents\":[{\"id\":\"nqpyxhj2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔导回路铭刻\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2660,\"max\":5},{\"id\":\"nc6oxf7c\",\"parents\":[{\"id\":\"nqpyxhj2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔导回路原理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2820,\"max\":5},{\"id\":\"nrkxogo4\",\"parents\":[{\"id\":\"nqpyxhj2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔导回路修复\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2980,\"max\":5},{\"id\":\"n28relvl\",\"parents\":[{\"id\":\"n9st31sk\",\"req\":1},{\"id\":\"ng9ilm5c\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔导赋予\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":2120,\"ny\":2820,\"max\":5},{\"id\":\"nv76qbsf\",\"parents\":[{\"id\":\"n1ghjz9w\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"武术\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":740,\"ny\":1880,\"max\":5},{\"id\":\"n0qzn9ww\",\"parents\":[{\"id\":\"n1ghjz9w\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"体魄\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":740,\"ny\":2040,\"max\":5},{\"id\":\"nti6j3jx\",\"parents\":[{\"id\":\"n0733gua\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"心灵感知\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":740,\"ny\":1840,\"max\":5},{\"id\":\"nb3ltm9e\",\"parents\":[{\"id\":\"n0733gua\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"精神场\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":740,\"ny\":2000,\"max\":5},{\"id\":\"nohw1py2\",\"parents\":[{\"id\":\"n1qa5fmh\",\"req\":4},{\"id\":\"np8zb1ci\",\"req\":3}],\"alloc\":0,\"collapsed\":false,\"name\":\"元素嬗变\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":900,\"ny\":20,\"max\":5},{\"id\":\"nz9a047z\",\"parents\":[{\"id\":\"n1qa5fmh\",\"req\":1},{\"id\":\"ne34z15n\",\"req\":1},{\"id\":\"np47odc7\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"阵法学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":940,\"ny\":220,\"max\":5},{\"id\":\"n4q0jqxs\",\"parents\":[{\"id\":\"nz9a047z\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"阵法构成原理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1240,\"ny\":220,\"max\":5},{\"id\":\"n1gqq3fz\",\"parents\":[{\"id\":\"nz9a047z\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"阵法布置\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1240,\"ny\":380,\"max\":5},{\"id\":\"n174adz8\",\"parents\":[{\"id\":\"nz9a047z\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"阵法辨识\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1240,\"ny\":540,\"max\":5}],\"fns\":[{\"id\":\"fn_lin\",\"name\":\"每级 1 点\",\"expr\":\"1\"},{\"id\":\"fn_up\",\"name\":\"逐级递增\",\"expr\":\"lv\"}]}";
 try{
   if(!LS.get(LSK.seedV1)){
     LS.set(LSK.char, SEED_CHARTOOL);
@@ -1375,8 +1378,10 @@ window.__perm = { role:'admin', admin:function(){ return window.__perm.role === 
 
 let S = load();
 migrateSpellCats(S.spells);   // 旧档：精神→灵能，魔药/预言两类已下线
-normalizeSpellUses();         // 旧档：用途 → 战斗 / 非战斗（须先于时间单位归一）
+normalizeSpellUses(); // 旧档：用途 → 战斗 / 非战斗
 migrateSpellTime(S.spells);   // 战斗魔法→AP/回合；非战斗魔法→秒/分/时/日/月/年
+(S.spells||[]).forEach(it=>{ if(it && CAST_TYPES.indexOf(it.castType)<0) it.castType = '主动'; });
+(S.specs||[]).forEach(it=>{ if(it && CAST_TYPES.indexOf(it.castType)<0) it.castType = '主动'; });
 let tab = 'char';
 let sub = {spells:'全部', specs:'全部', effLib:'全部'};
 if(sub.spells !== '全部' && SPELL_USES.indexOf(sub.spells) < 0) sub.spells = '全部';
@@ -1387,7 +1392,7 @@ let sel = {spells:-1, specs:-1, effLib:-1, items:-1};
 let qText = {spells:'', specs:'', races:'', effLib:'', items:''};
 
 /* ---------- 列表排序 ----------
-   每张列表一套：排序类型（与该模块的筛选字段一致）+ 排序方式（从低到高 / 从高到低）。
+ 每张列表一套：排序类型 + 排序方式。
    面板与「筛选」共用一条列表栏，可来回切换。 */
 const RACE_TIER_ORDER = ['黄金种','白银种','青铜种','黑铁种'];
 let LIST_SORT = {
@@ -1460,7 +1465,7 @@ function cmpSortVal(a, b){
   if(typeof a==='number' && typeof b==='number') return a-b;
   return String(a).localeCompare(String(b), 'zh');
 }
-/* 同值（同级）一律按名称首字母升序固定排列，不受「从高到低」影响，避免每次刷新顺序漂移 */
+/* 同值一律按名称首字母升序固定排列，不受「从高到低」影响，避免每次刷新顺序漂移 */
 function cmpName(a, b){
   return String(a||'').localeCompare(String(b||''), 'zh');
 }
@@ -1470,7 +1475,7 @@ function sortCompare(kind, a, b){
   const r = dir * cmpSortVal(sortValue(kind, cfg.k, a), sortValue(kind, cfg.k, b));
   return r || cmpName(a && a.name, b && b.name);
 }
-/* rows: [{it,i}]（角色列表直接传角色数组，会包成 {it:c,i:序号}） */
+/* rows: [{it,i}] */
 function sortRows(kind, rows){
   return rows.slice().sort((x,y)=> sortCompare(kind, x.it, y.it) || (x.i - y.i));
 }
@@ -1502,7 +1507,7 @@ function bindSortPane(kind, box){
 }
 
 /* ---------- 界面位置记忆 ----------
-   记下离开时的具体页面（哪个页签、角色下哪个子页、选中哪个物品等），
+ 记下离开时的具体页面，用于返回时还原，
    下次打开时回到同一处。只存界面状态，不碰角色/物品数据。 */
 const UI_KEY = LSK.charUI;
 let UI = (function(){
@@ -1602,7 +1607,7 @@ function saveUI(){
 }
 
 let allowEmptySave = false;   // 用户主动删掉最后一个角色时置真，允许写空
-/* 图鉴条目（魔法/专长/种族）各自的最后改动时间，供多人合并时判断谁更新 */
+/* 图鉴条目各自的最后改动时间，供多人合并时判断谁更新 */
 const __itemJson = Object.create(null);
 function stampCodexTs(){
   ['spells','specs','races','effLib'].forEach(function(k){
@@ -1629,7 +1634,7 @@ function save(){
     if(S.chars.length===0 && prev && !allowEmptySave){
       let had = false;
       try{ const p=JSON.parse(prev); had = (p.chars||[]).length>0; }catch(e){ had = true; }
-      if(had){ toast('检测到角色被清空，已阻止覆盖（旧存档保留）'); return; }
+ if(had){ toast('检测到角色被清空，已阻止覆盖'); return; }
     }
     const oldPrev = LS.get(LSK.charPrev);
     if(oldPrev) LS.set(LSK.charBak, oldPrev);
@@ -1638,7 +1643,7 @@ function save(){
     LS.set(LSK.char, JSON.stringify(S));
     window.__dataDirty = Date.now();
     if(window.__cloudAuto) window.__cloudAuto();
-  }catch(e){ toast('保存失败：'+e.message+'（可能超出浏览器存储上限）'); }
+ }catch(e){ toast('保存失败：'+e.message+''); }
   finally{ allowEmptySave = false; }
 }
 function restoreLastChars(){
@@ -1686,7 +1691,7 @@ function talentNodes(){
   try{ const o = JSON.parse(LS.get(LSK.talent) || '{}'); return (o.nodes||[]).map(n=>({id:n.id, name:n.name, costs:Array.isArray(n.costs)?n.costs:[1]})); }catch(e){ return []; }
 }
 function nodeCostSum(n, lvl){
-  // 优先用天赋树那套算法（支持自定义函数 / 无上限节点）
+ // 优先用天赋树那套算法
   try{
     if(window.__ttCostSum && n && n.id){
       const v = Number(window.__ttCostSum(n.id, lvl));
@@ -1712,7 +1717,7 @@ function talentSpentDetail(c){
 function talentSpentOf(c){
   return talentSpentDetail(c).reduce((a,r)=>a+r.spent, 0);
 }
-/* 某币种的手动收支合计（天赋点也有手动收支：任务奖励、兑换消耗等） */
+/* 某币种的手动收支合计 */
 function manualCur(c, name){
   const rows = (c && Array.isArray(c.ledger) ? c.ledger : []).filter(r=>r && r.cur===name);
   return {
@@ -1787,7 +1792,7 @@ function renderPicker(){
     : '<div class="abempty">'+esc(all.length ? ('没有名字包含「'+pickState.q+'」的条目') : pickState.emptyText)+'</div>';
   m.innerHTML = '<div class="abpick pickbox">'+
     '<div class="abpickhead"><b class="picktitle">'+esc(pickState.title)+'</b><span class="spacer"></span><button id="pickClose">关闭</button></div>'+
-    '<input id="pickQ" class="bar-q" placeholder="搜索名字" value="'+esc(pickState.q)+'">'+
+    '<input id="pickQ" class="bar-q" placeholder="搜索名称" value="'+esc(pickState.q)+'">'+
     (pickState.clock ? clockBarHtml() : '')+
     (pickState.clear ? '<div class="abprow" data-pclear="1"><span class="abname" style="color:var(--warn)">'+esc(pickState.clearText||'清除')+'</span><span class="spacer"></span></div>' : '')+
     '<div class="abplist" style="margin-top:8px">'+rows+'</div></div>';
@@ -1847,7 +1852,7 @@ function hpNowText(c){
   const v = charHpMp(c);
   return '当前 生命 <b>' + v.hNow + ' / ' + v.hMax + '</b> · 魔力 <b>' + v.mNow + ' / ' + v.mMax + '</b>　<span class="hint">战斗结束时写回；战斗外每过 1 小时恢复 10% 上限</span>';
 }
-/* 战斗外恢复：每满 1 小时 +10% 上限 + 生命/魔力恢复（装备、状态加成） */
+/* 战斗外恢复：每满 1 小时 +10% 上限 + 生命/魔力恢复 */
 function healOutside(hours){
   if(typeof window.__cbtActive === 'function' && window.__cbtActive()) return 0;
   let n = 0;
@@ -1931,13 +1936,13 @@ function ADMIN(){ return !!(window.__perm && window.__perm.admin && window.__per
 function specTpLine(it){
   const ri = Math.max(0, RARITY.indexOf(String(it.rarity || 'N')));
   const ki = Math.max(0, SPEC_RANKS.indexOf(String(it.rank || 'E')));
-  return '<div class="hint">天赋点消耗：<b>' + specTpCost(it) + '</b>（基础 1 × 稀有度 10^' + ri + ' × 位阶 2^' + ki + '）</div>';
+  return '<div class="hint">天赋点消耗：<b>' + specTpCost(it) + '</b>　基础 1 × 稀有度 10^' + ri + ' × 位阶 2^' + ki + '</div>';
 }
 function bindSpellDiff(box, it){
   const inp = box.querySelector('#diffVal');
   const out = box.querySelector('#diffCost');
   const refresh = ()=>{
-    if(out) out.textContent = '消耗天赋点：' + spellTpCost(it) + '（' + (Number(it.ring)||0) + ' 环 × 难度 ' + (Number(it.diff)||0) + '）';
+    if(out) out.textContent = '消耗天赋点：' + spellTpCost(it) + '　' + (Number(it.ring)||0) + ' 环 × 难度 ' + (Number(it.diff)||0);
   };
   if(inp){
     inp.value = (it.diff === '' || it.diff == null) ? 1 : it.diff;
@@ -1952,7 +1957,7 @@ function preTypeName(t){
   PRE_TYPES.forEach(function(p){ if(p[0] === t) s = p[1]; });
   return s;
 }
-/* 旧档只有天赋 id（字符串），统一成 {t,id,name} */
+/* 旧档只有天赋 id，统一成 {t,id,name} */
 function preNorm(obj){
   const pre = Array.isArray(obj.pre) ? obj.pre : [];
   obj.pre = pre.map(function(x){
@@ -1965,7 +1970,7 @@ function preNorm(obj){
   }).filter(function(x){ return x.id || x.name; });
   return obj.pre;
 }
-/* 每一类前置的可选条目（来自当前天赋树 / 种族 / 地图地点 / 地图势力） */
+/* 每一类前置的可选条目 */
 function preCandidates(t){
   if(t === 'talent'){
     return talentNodes().map(function(n){
@@ -1997,7 +2002,7 @@ function preFindName(x){
   const hit = (list || []).filter(function(n){
     return x.id ? n.id === x.id : (x.name && n.name === x.name);
   })[0];
-  return hit ? hit.name : (x.name || '（已删除）');
+ return hit ? hit.name : (x.name || '已删除');
 }
 function preHtml(obj, tag, noLabel){
   const pre = preNorm(obj);
@@ -2048,7 +2053,7 @@ function mapData(){
 }
 function esc(s){ return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function fld(label, html){ return '<div class="fld"><label>'+label+'</label>'+html+'</div>'; }
-/* 全局提示：脚本 1 也能用（地图/天赋模块各自的 toast 只作用于自己的 IIFE） */
+/* 全局提示：脚本 1 也能用 */
 let __appToastTimer;
 function toast(msg){
   let t = document.getElementById('app-toast');
@@ -2092,7 +2097,7 @@ function confirmBox(msg, onYes, opt){
   document.addEventListener('keydown', onKey);
   setTimeout(function(){ try{ yes.focus(); }catch(e){ __caught(e); } }, 20);
 }
-/* 供脚本 2（地图）与脚本 3（天赋）复用，避免各写一份 $ / esc / toast */
+/* 供脚本 2与脚本 3复用，避免各写一份 $ / esc / toast */
 window.__ui = { $, esc, toast, confirmBox };
 /* 三块脚本共用的存档读写：统一 try/catch 与上一版备份，键名由调用方给 */
 window.__store = {
@@ -2220,7 +2225,7 @@ function renderRoster(){
         '<span class="stab '+(LIST_SORT.char.dir!==-1?'on':'')+'" data-chdir="1">从低到高</span>'+
         '<span class="stab '+(LIST_SORT.char.dir===-1?'on':'')+'" data-chdir="-1">从高到低</span>'+
       '</div>'+
-      '<div class="lrow"><span class="ltag">结果</span><span class="hint">共 '+list.length+' 个角色'+(q?'（全部 '+all.length+' 个）':'')+'</span></div>'+
+      '<div class="lrow"><span class="ltag">结果</span><span class="hint">共 '+list.length+' 个角色'+(q?'，全部 '+all.length+' 个':'')+'</span></div>'+
     '</div></div>';
   if(list.length===0){
     html += '<div class="hint" style="padding:24px">'+(q?'没有名字包含「'+esc(charQ)+'」的角色。':'还没有角色，点右上角「＋ 新建角色」开始。')+'</div>';
@@ -2349,7 +2354,7 @@ function setTab(t){
   renderTools();
 }
 function renderTools(){
-  /* 搜索框、＋新建 / 复制 / 删除 都搬进了图鉴列表栏头行（renderListBar） */
+ /* 搜索框、＋新建 / 复制 / 删除 都搬进了图鉴列表栏头行 */
   const box = $('#tools');
   if(box){ box.hidden = true; box.innerHTML = ''; }
 }function applyListFilter(kind){
@@ -2368,7 +2373,7 @@ function toggleFav(kind, id){
   else c[key].push(id);
   save(); renderList(kind); renderDetail(kind);
 }
-/* 势力收藏（地图模块用，收藏同样记在当前角色身上） */
+/* 势力收藏 */
 window.__favFacs = function(){
   const c = cur();
   return (c && Array.isArray(c.favFacs)) ? c.favFacs.slice() : [];
@@ -2389,7 +2394,7 @@ function delCodex(kind){
     const rid = arr[i] ? arr[i].id : '';
     const used = [];
     (S.spells||[]).forEach(function(sp){ (sp.fx||[]).forEach(function(f){ if(f.k==='eff' && f.eid===rid) used.push(sp.name||'未命名魔法'); }); });
-    if(used.length) warn = '有 ' + used.length + ' 个魔法引用这个状态（' + used.slice(0,3).join('、') + '），删除后这些魔法的该状态会失效。\n';
+    if(used.length) warn = '有 ' + used.length + ' 个魔法引用这个状态：' + used.slice(0,3).join('、') + '，删除后这些魔法的该状态会失效。\n';
   }
   const id = arr[i].id;
   confirmBox(warn + '删除「'+(arr[i].name||'未命名')+'」？', function(){
@@ -2405,7 +2410,7 @@ function delCodex(kind){
 function bindDup(kind){
   const b = $('#dupItem'); if(!b) return;
   b.disabled = !(sel[kind]>=0 && S[kind][sel[kind]]);
-  b.title = '复制选中的条目（完全复制所有信息）';
+ b.title = '复制选中的条目';
   b.onclick = ()=>dupItem(kind);
 }
 function dupItem(kind){
@@ -2420,13 +2425,13 @@ function dupItem(kind){
 }
 
 /* ---------- 角色详情 ---------- */
-/* 体型评级直接用角色卡上的「体型」（0–8，默认 2 = 1~2m 人形） */
+/* 体型评级直接用角色卡上的「体型」 */
 function sizeRankOf(o){
   var r = Number(o && o.size);
   if(!isFinite(r) || r <= 0) r = 2;
   return Math.max(0, Math.min(8, Math.round(r)));
 }
-/* 武器长度（米）＝已装备武器的「体积」；没装备武器视为天武（体积＝体型-1） */
+/* 武器长度＝已装备武器的「体积」；没装备武器视为天武 */
 function weaponLenOf(c){
   var eq = (c && c.equip) || {}, its = (c && c.items) || [];
   if(!its.length) return Math.max(0, sizeRankOf(c) - 1) * Math.max(0, sizeRankOf(c) - 1) * 0.3;
@@ -2444,7 +2449,7 @@ function weaponLenOf(c){
   var r = Math.max(0, sizeRankOf(c) - 1);
   return r * r * 0.3;
 }
-/* 近战基础攻击距离 = 体型²×0.3m + 武器长度（规则书 6.9 距离规则） */
+/* 近战基础攻击距离 = 体型²×0.3m + 武器长度 */
 function meleeReach(c){
   var r = sizeRankOf(c);
   return Math.round((r * r * 0.3 + weaponLenOf(c)) * 10) / 10;
@@ -2463,7 +2468,7 @@ function derived(c){
   else if(ratio < 2){ stName='过载'; stMult=0.5; }
   else { stName='脱力'; stMult=0; }
   const pct = Math.round((stMult-1)*100);
-  const stateText = stName + '（移速 ' + (pct===0 ? '不变' : ((pct>0?'+':'')+pct+'%')) + '）';
+  const stateText = stName + ' · 移速 ' + (pct===0 ? '不变' : ((pct>0?'+':'')+pct+'%')) + '';
   const moveBase = Math.max(0, (bao+xie)/4);
   const clamp0 = v => Math.max(0, v);
   return {hp: clamp0(zhuo*6), mp: clamp0(zhuo*3 + jing*3), ap: clamp0(3 + Math.floor(xie/15)), dmg: clamp0(bao+jing), cap, load,
@@ -2477,13 +2482,13 @@ function locOptions(type, parentId){
   return (mapData().nodes||[]).filter(n=>Number(n.type)===type && (parentId ? n.parentId===parentId : true));
 }
 function locSel(list, curVal){
-  if(!list.length) return '<option value="">（无可选项）</option>';
+ if(!list.length) return '<option value="">暂无</option>';
   return '<option value="">—</option>' + list.map(n=>'<option value="'+n.id+'"'+(n.id===curVal?' selected':'')+'>'+esc(n.name)+'</option>').join('');
 }
 function raceOptions(curVal){
   const names = (S.races||[]).map(r=>r.name).filter(Boolean);
   if(curVal && names.indexOf(curVal)<0) names.unshift(curVal);
-  if(names.length===0) return '<option value="">（先去「种族」页创建）</option>';
+ if(names.length===0) return '<option value="">请先创建种族</option>';
   return names.map(n=>'<option>'+esc(n)+'</option>').join('');
 }
 let charSec = 'main';
@@ -2599,7 +2604,33 @@ function legendText(F){
   const parts = [], lg = legendOf(F);
   let sum = 0;
   PK.forEach(([k,n])=>{ sum += lg[k]; parts.push(n + ' ×' + lg[k]); });
-  return '当前传奇属性：' + parts.join(' · ') + '　合计 ' + sum + ' 点';
+  const z = Math.max(0, Number(F.zhuo) || 0), j = Math.max(0, Number(F.jing) || 0);
+  const b = Math.max(0, Number(F.bao) || 0), x = Math.max(0, Number(F.xie) || 0);
+  const rows = [
+    '传奇壮硕 ' + lg.zhuo + '：每回合恢复 ' + lg.zhuo + 'd' + z + ' 生命',
+    '传奇精神 ' + lg.jing + '：每回合恢复 ' + lg.jing + 'd' + j + ' 魔力',
+    '传奇幸运 ' + lg.xing + '：每天 ' + lg.xing + ' 次，让一次判定多掷取优',
+    '传奇爆发 ' + lg.bao + '：基础伤害 +' + Math.round(lg.bao * b),
+    '传奇反应 ' + lg.fan + '：每小回合 ' + (1 + lg.fan) + ' 次瞬发',
+    '传奇协调 ' + lg.xie + '：AP 上限 +' + lg.xie
+  ];
+  return '<b>当前传奇属性</b>：' + parts.join(' · ') + '　合计 ' + sum + ' 点' +
+    rows.map(t=>'<span class="lgx">'+esc(t)+'</span>').join('');
+}
+/* 幸运骰：每天可用次数 = 传奇幸运点数，按游戏内时钟的自然日重置 */
+function clockDayKey(){ const c = clockObj(); return c.y + '-' + c.m + '-' + c.d; }
+function luckMaxOf(c){ try{ return legendOf(finals(c)).xing; }catch(e){ return 0; } }
+function luckUsedOf(c){
+  const mk = clockDayKey();
+  if(!c.luck || c.luck.day !== mk) c.luck = {day:mk, used:0};
+  return Math.max(0, Number(c.luck.used) || 0);
+}
+function luckLeft(c){ return Math.max(0, luckMaxOf(c) - luckUsedOf(c)); }
+function luckSpend(c, n){
+  const mk = clockDayKey();
+  if(!c.luck || c.luck.day !== mk) c.luck = {day:mk, used:0};
+  c.luck.used = Math.max(0, (Number(c.luck.used) || 0) + (Number(n) || 0));
+  save();
 }
 function slotRows(c, key, title){
   const list = c.slots[key];
@@ -2721,7 +2752,7 @@ function renderMain(c, box){
         const fb = row.querySelector('b:not(.lg)'); if(fb) fb.textContent = F[key];
         const lg = row.querySelector('b.lg'); if(lg) lg.textContent = Math.floor(F[key]/30)||0;
       });
-      const ll = box.querySelector('#legendLine'); if(ll) ll.textContent = legendText(F);
+      const ll = box.querySelector('#legendLine'); if(ll) ll.innerHTML = legendText(F);
     });
     el.addEventListener('change', ()=>{ renderProfile(); });
   });
@@ -2744,7 +2775,7 @@ function renderBackground(c, box){
       fld('年龄','<input data-f="age">'),
       fld('性别','<input data-f="gender">'),
       fld('位阶','<select data-f="rank">'+RANKS.map(r=>'<option>'+r+'</option>').join('')+'</select>'),
-      fld('体型评级（0–8）','<input type="number" min="0" max="8" step="1" data-f="size">'),
+ fld('体型评级','<input type="number" min="0" max="8" step="1" data-f="size">'),
     '</div><div class="hint">体型评级用于近战距离：体型²×0.3m + 武器体积，默认 2 = 1~2m 人形。</div></div>',
     '<div class="card"><h3>当前所处地点</h3>',
       (uni.length ? '<div class="grid5">'+
@@ -2846,14 +2877,14 @@ function renderAbility(c, box){
   box.querySelectorAll('[data-rm-spell]').forEach(b=>b.onclick=()=>{
     const it = S.spells.find(x=>x.id===b.dataset.rmSpell) || {};
     const cost = spellTpCost(it);
-    confirmBox('移除「'+(it.name||'未命名')+'」？\n已花的天赋点不会退回'+(cost?'（这条当初花了 '+cost+' 点）':'')+'。', function(){
+    confirmBox('移除「'+(it.name||'未命名')+'」？\n已花的天赋点不会退回'+(cost?'，这条当初花了 '+cost+' 点':'')+'。', function(){
       c.spellIds=c.spellIds.filter(x=>x!==b.dataset.rmSpell); save(); renderAbility(c, box);
     });
   });
   box.querySelectorAll('[data-rm-spec]').forEach(b=>b.onclick=()=>{
     const it = S.specs.find(x=>x.id===b.dataset.rmSpec) || {};
     const cost = specTpCost(it);
-    confirmBox('移除「'+(it.name||'未命名')+'」？\n已花的天赋点不会退回'+(cost?'（这条当初花了 '+cost+' 点）':'')+'。', function(){
+ confirmBox('移除「'+(it.name||'未命名')+'」？\n已花的天赋点不会退回'+(cost?'，这条当初花了 '+cost+' 点':'')+'。', function(){
       c.specIds = c.specIds.filter(x=>x!==b.dataset.rmSpec);
       c.template.members = (c.template.members||[]).filter(x=>x!==b.dataset.rmSpec);
       save(); renderAbility(c, box);
@@ -2977,7 +3008,7 @@ function openItemPicker(c, after){
     '<div class="chips" id="ipCats" style="margin-bottom:8px">'+
       ['全部'].concat(ITEM_CATS).map(x=>'<span class="chip'+(x===cat?' on':'')+'" data-cat="'+esc(x)+'">'+esc(x)+'</span>').join('')+
     '</div>'+
-    '<input id="ipQ" class="bar-q" placeholder="搜索名字" style="margin-bottom:8px">'+
+    '<input id="ipQ" class="bar-q" placeholder="搜索名称" style="margin-bottom:8px">'+
     '<div id="ipList" style="flex:1;overflow:auto;border:1px solid #3a424f;border-radius:8px;padding:6px;min-height:180px"></div>'+
     '<div style="display:flex;justify-content:flex-end;margin-top:10px"><button id="ipNo">取消</button></div>';
   mask.appendChild(card);
@@ -3230,7 +3261,7 @@ function renderLedger(c, box){
         '<span class="hint">未写明花费的排在最前</span></div>',
       '<div id="ledItems"></div>',
       '<div id="ledItemSum" class="hint" style="margin-top:10px"></div>',
-      '<div class="hint">持有量只由本页收支记录算出（收入 − 支出，初始为 0）；物品花费单独统计，不自动扣减。</div></div>'
+ '<div class="hint">持有量只由本页收支记录算出；物品花费单独统计，不自动扣减。</div></div>'
   ].join('');
 
   const rowsBox = box.querySelector('#ledRows');
@@ -3286,12 +3317,12 @@ function renderLedger(c, box){
       am.style.opacity = '.75';
       am.value = curHold(c, m.name);
       am.title = (m.name===TP_CUR)
-        ? '＝ 总天赋点 − 已投入加点 ＋ 天赋点收支净额（自动，不可改）'
+ ? '＝ 总天赋点 − 已投入加点 ＋ 天赋点收支净额'
         : (m.name===ATTR_CUR)
-        ? '＝ 总属性点 ＋ 属性点收支净额（自动，不可改）'
-        : '＝ 该货币收支收入 − 支出（自动，不可改）';
+ ? '＝ 总属性点 ＋ 属性点收支净额'
+ : '＝ 该货币收支收入 − 支出';
       if(m.name===ATTR_CUR){
-        am.title = '＝「属性点」收支的收入 − 支出（自动，不可直接填）；要加或减，请用下面的「＋ 添加收支」记一条';
+ am.title = '＝「属性点」收支的收入 − 支出；要加或减，请用下面的「＋ 添加收支」记一条';
       }
       row.appendChild(am);
       const tag = document.createElement('span'); tag.className='hint';
@@ -3335,7 +3366,7 @@ function renderLedger(c, box){
       cur.onchange = ()=>{ r.cur = cur.value; save(); drawSum(); drawRows(); };
       const am = document.createElement('input'); am.type='number'; am.min='0'; am.step='1'; am.style.width='120px'; am.value = r.amount||0;
       am.oninput = ()=>{ r.amount = Number(am.value)||0; save(); drawSum(); drawTypes(); };
-      const note = document.createElement('input'); note.placeholder='备注（可选）'; note.style.flex='1'; note.value = r.note||'';
+ const note = document.createElement('input'); note.placeholder='备注'; note.style.flex='1'; note.value = r.note||'';
       note.oninput = ()=>{ r.note = note.value; save(); };
       const del = document.createElement('button'); del.className='dbtn'; del.textContent='删除';
       del.onclick = ()=>{ c.ledger.splice(idx,1); save(); drawRows(); drawSum(); drawTypes(); };
@@ -3429,7 +3460,7 @@ function renderItemDetail(c, box, idx, opts){
   ];
   if(it.cat==='装备'){
     const allSlots = [...(c.slots.eq||[]), ...(c.slots.acc||[])];
-    rows.push('<div class="card"><h3>占用栏位（可多选）</h3>'+
+ rows.push('<div class="card"><h3>占用栏位</h3>'+
       (allSlots.length ? '<div class="chips" id="slotChips">'+allSlots.map(x=>'<span class="chip'+(itemSlots(it).includes(x)?' on':'')+'" data-slot="'+esc(x)+'">'+esc(x)+'</span>').join('')+'</div>'
         : '<div class="hint">角色还没有任何栏位，先到「装备」页添加。</div>')+
       '<div class="hint">选几个栏位就同时占用几个；一件装备可以占多个栏位。</div></div>');
@@ -3582,22 +3613,24 @@ function statRowsHtml(c){
   const n = v => Number(v) || 0;
   const z=F.zhuo, b=F.bao, x=F.xie, fq=F.fan, j=F.jing, k=F.xing, ld=n(c.load), sz=n(c.size);
   const len = Math.pow(2, sz);
+  const lg = legendOf(F);
   /* 战斗部分 */
   const combat = [
     ['生命上限 HP','壮硕×6', z*6],
     ['魔力上限 MP','壮硕×3+精神×3', z*3 + j*3],
-    ['行动力上限 AP','3+⌊基础协调/15⌋+⌊附加协调/25⌋', 3+Math.floor((Number(c.xie)||0)/15)+Math.floor(Math.max(0,x-(Number(c.xie)||0))/25)],
-    ['基础伤害','爆发+精神', b+j],
+    ['行动力上限 AP','3+⌊基础协调/15⌋+⌊附加协调/25⌋+传奇协调', 3+Math.floor((Number(c.xie)||0)/15)+Math.floor(Math.max(0,x-(Number(c.xie)||0))/25)+lg.xie],
+    ['基础伤害','爆发+精神+传奇爆发×爆发', b+j+lg.bao*b],
     ['基础防御','(反应+壮硕+协调)/2', (fq+z+x)/2],
-    ['减伤','0（常驻，只能靠装备/状态等增加）', 0],
-    ['生命恢复','0（每回合，只能靠装备/状态等增加）', 0],
-    ['魔力恢复','0（每回合，只能靠装备/状态等增加）', 0],
+ ['减伤','0，靠装备与状态增加', 0],
+ ['生命恢复', lg.zhuo > 0 ? ('传奇壮硕 '+lg.zhuo+'d'+z) : '0', lg.zhuo > 0 ? (lg.zhuo+'d'+z) : 0],
+ ['魔力恢复', lg.jing > 0 ? ('传奇精神 '+lg.jing+'d'+j) : '0', lg.jing > 0 ? (lg.jing+'d'+j) : 0],
     ['近战距离','体型²×0.3+武器体积', meleeReach(c)],
-    ['全判定加成','⌊幸运/3⌋', Math.floor(k/3)]
+    ['全判定加成','⌊幸运/3⌋', Math.floor(k/3)],
+    ['幸运骰', '传奇幸运，每天可用次数', luckLeft(c)+' / '+luckMaxOf(c)]
   ];
   /* 战外部分 */
   const outer = [
-    ['体型评级','角色体型（0–8）', sizeRankOf(c)],
+ ['体型评级','角色体型', sizeRankOf(c)],
     ['携带体积','10^体型', Math.pow(10, sizeDigits(c.size))],
     ['负重上限','壮硕+爆发', z+b],
     ['当前负重','当前/上限', ld+' / '+(z+b)],
@@ -3636,10 +3669,10 @@ function templateCard(c, specs){
     return '<div class="card"><h3>模板</h3><div class="hint">仅种族为「魔女」的角色可以拥有模板。</div></div>';
   }
   const t = c.template = c.template || {name:'',members:[],bonus:''};
-  return '<div class="card"><h3>模板（自定义名称）</h3>'+
+ return '<div class="card"><h3>模板</h3>'+
     fld('模板名称','<input id="tpl-name" placeholder="为该魔女自定义模板名">')+
     '<div class="fld"><label>套装增幅</label><textarea id="tpl-bonus" style="min-height:80px"></textarea></div>'+
-    '<div class="fld"><label>组成专长（从该角色已有专长中选择）</label><div class="chips" id="tplChips">'+
+ '<div class="fld"><label>组成专长</label><div class="chips" id="tplChips">'+
       (specs.length ? specs.map(s=>'<span class="chip '+((t.members||[]).includes(s.id)?'on':'')+'" data-m="'+s.id+'">'+esc(s.name||'未命名')+'</span>').join('')
                     : '<span class="hint">该角色还没有专长</span>')+
     '</div><div class="hint">每个魔女只能使用一种模板。</div></div></div>';
@@ -3670,7 +3703,7 @@ function renderPane(kind){
   renderDetail(kind);
   saveUI();   // 记住图鉴页签 + 子分类 + 筛选 / 排序
 }
-/* ---------- 图鉴：物品（合并成一页，靠筛选分类） ---------- */
+/* ---------- 图鉴：物品 ---------- */
 function itemLibSub(it){
   const out = [];
   if(it.grade) out.push(it.grade + '阶');
@@ -3713,7 +3746,7 @@ function renderListBar(kind){
   const open = !!UI.foldBar[kind];              /* 默认收起，点一下才展开 */
   box.innerHTML =
     '<div class="lbar-head">'+
-      '<input id="barQ" class="bar-q" type="text" placeholder="搜索名字" value="'+esc(qText[kind]||'')+'">'+
+      '<input id="barQ" class="bar-q" type="text" placeholder="搜索名称" value="'+esc(qText[kind]||'')+'">'+
       toolBtnsHtml(kind)+
       '<button type="button" id="lbarTg" class="lbar-tg">'+
         '<span class="lbar-caret">'+(open ? '▾' : '▸')+'</span><span>筛选与排序</span>'+
@@ -3924,7 +3957,7 @@ function renderList(kind){
   const box = $('#list');
   const c = cur();
   let items = arr.map((it,i)=>({it,i})).filter(x=>currentSubFilter(kind,x.it));
-  // 收藏置顶（sort 稳定，收藏内部再按排序类型排）
+ // 收藏置顶
   if(kind==='spells' || kind==='specs'){
     const favKey = (kind==='spells') ? 'favSpells' : 'favSpecs';
     const favs = (c && Array.isArray(c[favKey])) ? c[favKey] : [];
@@ -3987,7 +4020,7 @@ function addItem(kind){
   if(kind==='spells'){
     const cu = (sub.spells==='全部' || SPELL_USES.indexOf(sub.spells)<0) ? SPELL_USES[0] : sub.spells;
     it = {id:uid(), name:'新魔法', uses:[cu], cats:[], prins:[], ring:0, prof:0,
-      chant:false, chantVal:0, chantUnit:'AP', coolSame:true, coolVal:0, coolUnit:'回合', diff:1,
+      castType:'主动', chant:false, chantVal:0, chantUnit:'AP', coolSame:true, coolVal:0, coolUnit:'回合', diff:1,
       range:0, area:0, fx:[], hit:'roll', hitRate:70, hitA:'xie', hitB:'fan', hitSide:'src',
       costs:[{mode:'normal', k:'魔力 MP', v:'', mat:'', qty:1}], effect:'', look:'', desc:'', pre:[]};
   } else if(kind==='effLib'){
@@ -4027,7 +4060,7 @@ function costRows(rows){
   rows = Array.isArray(rows) ? rows : [];
   return rows.map((r,i)=>'<div class="costrow"><input data-k="'+i+'" value="'+esc(r.k)+'" placeholder="种类"><input data-v="'+i+'" value="'+esc(r.v)+'" placeholder="数量"><button data-del="'+i+'" class="danger">删除</button></div>').join('');
 }
-/* ---------- 魔法消耗：正常消耗（战斗属性）/ 特殊消耗（图鉴素材 + 数量） ---------- */
+/* ---------- 魔法消耗：正常消耗/ 特殊消耗 ---------- */
 const SPELL_COST_NORMAL = ['魔力 MP','生命 HP','行动力 AP'];
 function spellCostRows(rows){
   rows = Array.isArray(rows) ? rows : [];
@@ -4042,7 +4075,7 @@ function spellCostRows(rows){
       body = '<select data-cm="'+i+'" style="width:170px">'+
         (mats.length
           ? mats.map(m=>'<option value="'+esc(m.id)+'"'+(r.mat===m.id?' selected':'')+'>'+esc(m.name)+'</option>').join('')
-          : '<option value="">（图鉴里还没有素材）</option>')+
+ : '<option value="">暂无素材</option>')+
         '</select>';
     }
     const val = (mode==='special') ? (Math.max(1,Math.floor(Number(r.qty)||1))) : (r.v==null?'':r.v);
@@ -4120,6 +4153,9 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
       '<div class="fld"><label>用途</label><div class="chips" id="useChips">'+
         S.purposes.map(n=>'<span class="chip '+(uses.includes(n)?'on':'')+'" data-u="'+esc(n)+'">'+esc(n)+'</span>').join('')+
       '</div></div>',
+      '<div class="fld"><label>释放类型</label><div class="chips" id="castTypeChips">'+
+        CAST_TYPES.map(n=>'<span class="chip '+((it.castType||'主动')===n?'on':'')+'" data-ct="'+esc(n)+'">'+esc(n)+'</span>').join('')+
+      '</div></div>'+
       '<div class="fld"><label>分类</label>'+
         '<div class="chipgroup"><span class="gt">效果分类</span><div class="chips" id="catChips">'+
           SPELL_CATS.map(n=>'<span class="chip '+(cats.includes(n)?'on':'')+'" data-c="'+esc(n)+'">'+esc(n)+'</span>').join('')+
@@ -4139,9 +4175,9 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
       '<div class="spsecs">',
         '<div class="spsec"><div class="spsec-t">时间</div>',
           '<div class="grid">',
-            fld(combatSpell ? '吟唱时间（AP）' : '吟唱时间', '<div class="rowline"><input type="number" id="chantVal" style="width:96px" min="0">'+
+ fld('吟唱时间', '<div class="rowline"><input type="number" id="chantVal" style="width:96px" min="0">'+
               (combatSpell ? '<span class="unitfix">AP</span>' : '<select id="chantUnit" style="width:76px">'+timeOpts(it.chantUnit)+'</select>')+'</div>'),
-            fld(combatSpell ? '冷却时间（回合）' : '冷却时间', '<div class="rowline"><input type="number" id="coolVal" style="width:96px" min="0">'+
+ fld('冷却时间', '<div class="rowline"><input type="number" id="coolVal" style="width:96px" min="0">'+
               (combatSpell ? '<span class="unitfix">回合</span>' : '<select id="coolUnit" style="width:76px">'+timeOpts(it.coolUnit)+'</select>')+'</div>'),
           '</div>',
         '</div>',
@@ -4151,8 +4187,8 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
             fld('范围','<input type="number" id="areaVal" min="0" step="1" style="width:96px">'),
             fld('命中判定','<select id="hitVal">'+
               '<option value="roll">需要命中判定</option>'+
-              '<option value="must">必中（无需判定）</option>'+
-              '<option value="fixed">固定判定（按百分比）</option>'+
+ '<option value="must">必中</option>'+
+ '<option value="fixed">固定判定</option>'+
               '<option value="contest">属性对抗</option>'+
             '</select>'),
           '</div>',
@@ -4187,6 +4223,12 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
       it.uses = [ch.dataset.u];
       migrateSpellTime([it]);
       save(); renderDetailSpells(i); renderList('spells');
+    };
+  });
+  box.querySelectorAll('#castTypeChips .chip').forEach(ch=>{
+    ch.onclick = ()=>{
+      it.castType = ch.dataset.ct;
+      save(); renderDetailSpells(i);
     };
   });
   box.querySelectorAll('#catChips .chip').forEach(ch=>{
@@ -4238,7 +4280,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
       hx.innerHTML = '<div class="grid">'+
         fld('施放者属性','<select id="hitA">'+attrOpts()+'<option value="max">施放者最高属性</option></select>')+
         fld('目标属性','<select id="hitB">'+attrOpts()+'<option value="min">目标最低属性</option></select>')+
-        fld('主动方','<select id="hitSide"><option value="src">释放者判定（目标为被动方）</option><option value="tgt">受击者判定（释放者为被动方）</option></select>')+
+ fld('主动方','<select id="hitSide"><option value="src">释放者判定</option><option value="tgt">受击者判定</option></select>')+
       '</div>'+
       '<div class="hint">对抗公式按《宏观界域规则书》6.9：壮硕＝壮硕+1D壮硕+1D爆发；反应＝反应+1D反应+1D爆发；协调＝协调+2D协调；精神＝精神+2D精神；幸运＝4D幸运；爆发无独立对抗，用 d爆发+爆发/2 兜底。「最高属性」取六项最大者后套用其所属公式。出值相同时被动方胜——释放者主动时目标赢，受击者主动时释放者赢。</div>';
       const sa = hx.querySelector('#hitA'), sb = hx.querySelector('#hitB'), ss = hx.querySelector('#hitSide');
@@ -4263,7 +4305,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
 /* ---------- 专长详情 ---------- */
 function specUseName(it){ return (Array.isArray(it.uses) && it.uses[0]) ? it.uses[0] : '非战斗'; }
 function isCombatSpec(it){ return specUseName(it) === '战斗'; }
-/* ---------- 效果项行：专长（pre='spop'）与状态库（pre='op'）共用同一套 ---------- */
+/* ---------- 效果项行：专长与状态库共用同一套 ---------- */
 var OP_KINDS = [['dmg','造成伤害'],['stat','属性变化'],['res','资源变化'],['shield','给予护盾'],['apply','施加状态']];
 function opRowHtml(pre, bi, oi, o, opt){
   opt = opt || {};
@@ -4277,8 +4319,8 @@ function opRowHtml(pre, bi, oi, o, opt){
   }
   if(o.k === 'apply'){
     var eopts = (S.effLib || []).map(function(e){ return '<option value="' + e.id + '"' + (o.eid === e.id ? ' selected' : '') + '>' + esc(e.name || '未命名') + '</option>'; }).join('');
-    if(o.eid && !(S.effLib || []).some(function(e){ return e.id === o.eid; })) eopts += '<option value="' + esc(o.eid) + '" selected>（已删除的状态）</option>';
-    if(!eopts) eopts = '<option value="">（状态库为空）</option>';
+ if(o.eid && !(S.effLib || []).some(function(e){ return e.id === o.eid; })) eopts += '<option value="' + esc(o.eid) + '" selected>状态已删除</option>';
+ if(!eopts) eopts = '<option value="">暂无状态</option>';
     h += '<select data-' + pre + 'e="' + key + '">' + eopts + '</select>';
     h += '<span class="fxnum"><input type="number" min="1" step="1" data-' + pre + 't="' + key + '" value="' + (Number(o.turns) || 2) + '" title="持续回合"><i>回合</i></span>';
     h += '<span class="fxnum"><input type="number" min="1" step="1" data-' + pre + 's="' + key + '" value="' + (Number(o.stacks) || 1) + '" title="每次施加的层数"><i>层</i></span>';
@@ -4395,9 +4437,12 @@ function specDetailHtml(i){
   return [
     '<div class="card"><h3>专长</h3>',
       fld('名称','<input data-f="name">'),
-      '<div class="fld"><label>类型（可多选）</label><div class="chips" id="typeChips">'+
+ '<div class="fld"><label>类型</label><div class="chips" id="typeChips">'+
         S.specTypes.map(n=>'<span class="chip '+(types.includes(n)?'on':'')+'" data-t="'+esc(n)+'">'+esc(n)+'</span>').join('')+
       '</div><div class="hint">至少保留一个类型；多类型专长会同时出现在多个类型界面里。</div></div>',
+      '<div class="fld"><label>释放类型</label><div class="chips" id="specCastChips">'+
+        CAST_TYPES.map(n=>'<span class="chip '+((it.castType||'主动')===n?'on':'')+'" data-ct="'+esc(n)+'">'+esc(n)+'</span>').join('')+
+      '</div></div>'+
       '<div class="fld"><label>用途</label><div class="chips" id="specUseChips">'+
         (S.purposes||['战斗','非战斗']).map(u=>'<span class="chip '+((specUseName(it)===u)?'on':'')+'" data-u="'+esc(u)+'">'+esc(u)+'</span>').join('')+
       '</div><div class="hint">战斗专长会按「触发时机」在战斗里被动生效；非战斗专长只作为设定描述。</div></div>',
@@ -4426,6 +4471,9 @@ function bindSpecDetail(i){
       save(); renderList('specs'); renderDetail('specs');
     };
   });
+  box.querySelectorAll('#specCastChips .chip').forEach(ch=>{
+    ch.onclick = ()=>{ it.castType = ch.dataset.ct; save(); renderDetail('specs'); };
+  });
   box.querySelectorAll('#specUseChips .chip').forEach(ch=>{
     ch.onclick = ()=>{
       it.uses = [ch.dataset.u];
@@ -4452,7 +4500,7 @@ function bindSpecDetail(i){
   box.querySelector('#addCost').onclick = ()=>{ it.costs.push({k:'',v:''}); save(); renderDetail('specs'); };
 }
 function effectsCard(){
-  return '<div class="card"><h3>特效选项（可增删改）</h3><div id="effectList">'+
+ return '<div class="card"><h3>特效选项</h3><div id="effectList">'+
     S.effects.map((e,i)=>'<div class="rowline" style="margin-bottom:6px"><input data-eff="'+i+'" value="'+esc(e)+'" style="flex:1"><button class="dbtn" data-effdel="'+i+'">删除</button></div>').join('')+
     '</div><button id="addEff">＋ 添加特效</button></div>';
 }
@@ -4504,9 +4552,9 @@ function fxRowsHtml(it){
     if(f.k !== 'eff') row += '<select data-fxs="'+x+'" title="公式里的属性取自谁"><option value="src"'+(f.src==='own'?'':' selected')+'>施放者</option><option value="own"'+(f.src==='own'?' selected':'')+'>目标</option></select>';
     if(f.k === 'eff'){
       let opts = (S.effLib||[]).map(e=>'<option value="'+e.id+'"'+(f.eid===e.id?' selected':'')+'>'+esc(e.name||'未命名')+'</option>').join('');
-      if(f.eid && !(S.effLib||[]).some(e=>e.id===f.eid)) opts += '<option value="'+esc(f.eid)+'" selected>（已删除的状态）</option>';
-      if(!opts) opts = '<option value="">（状态库为空）</option>';
-      row += '<select data-fxe="'+x+'">'+(opts || '<option value="">（状态库为空）</option>')+'</select>';
+ if(f.eid && !(S.effLib||[]).some(e=>e.id===f.eid)) opts += '<option value="'+esc(f.eid)+'" selected></option>';
+ if(!opts) opts = '<option value="">暂无状态</option>';
+ row += '<select data-fxe="'+x+'">'+(opts || '<option value="">暂无状态</option>')+'</select>';
       const effSel = (S.effLib||[]).filter(e=>e.id===f.eid)[0];
       if(effSel && effPermanent(effSel)){
         row += '<span class="fxbadge">常驻 ∞</span>';
@@ -4561,14 +4609,14 @@ function renderDetailEff(i){
   let h = '<div class="card"><h3>状态</h3><div class="grid">'+
     fld('名称','<input data-f="name">')+
     fld('位阶 / 优先级','<select data-f="rank">'+EFF_RANKS.slice().reverse().map(function(r){ return '<option value="'+r+'"'+(it.rank===r?' selected':'')+'>'+r+'</option>'; }).join('')+'</select>')+
-    '</div>'+fld('类别','<select data-f="polar">'+EFF_POLAR.map(function(x){ return '<option value="'+x[0]+'"'+((it.polar||'spec')===x[0]?' selected':'')+'>'+x[1]+'</option>'; }).join('')+'</select>')+fld('说明（可省略）','<textarea data-f="desc" style="min-height:60px"></textarea>') +
-    '<div class="hint">位阶只决定「谁先结算」（S 最先、E 最后），不会让属性修正互相抵消，仍然叠加。</div></div>';
+ '</div>'+fld('类别','<select data-f="polar">'+EFF_POLAR.map(function(x){ return '<option value="'+x[0]+'"'+((it.polar||'spec')===x[0]?' selected':'')+'>'+x[1]+'</option>'; }).join('')+'</select>')+fld('说明','<textarea data-f="desc" style="min-height:60px"></textarea>') +
+ '<div class="hint">位阶只决定「谁先结算」，不会让属性修正互相抵消，仍然叠加。</div></div>';
   h += '<div class="card"><h3>触发时机 / 状态项</h3>';
   it.blocks.forEach(function(b, bi){
     b.ops = Array.isArray(b.ops) ? b.ops : [];
     h += '<div class="blockcard" data-bi="'+bi+'">';
     h += blockHeadHtml('', bi, b, '＋ 状态项', {
-      always: '常驻：这一段的「属性变化」挂着就一直生效；「给予护盾」在挂上时结算一次（护盾跨回合保留）；「造成伤害 / 资源变化」是瞬间结算，常驻下不触发，请改选具体时机。整条状态全为常驻时视为永久，不按回合递减。'
+ always: '常驻：这一段的「属性变化」挂着就一直生效；「给予护盾」在挂上时结算一次；「造成伤害 / 资源变化」是瞬间结算，常驻下不触发，请改选具体时机。整条状态全为常驻时视为永久，不按回合递减。'
     });
     b.ops.forEach(function(o, oi){
       h += opRowHtml('op', bi, oi, o, {src:true});
@@ -4625,7 +4673,7 @@ function renderDetailRaces(i){
       const node = nodesList.find(x=>x.id===d.loc);
       const row = document.createElement('div'); row.className='rowline costrow'; row.style.marginBottom='6px';
       const nm = document.createElement('span'); nm.style.flex='1'; nm.style.fontSize='12px';
-      nm.textContent = node ? pathOfNode(node.id) : '（地点已删除）';
+ nm.textContent = node ? pathOfNode(node.id) : '地点已删除';
       const num = document.createElement('input'); num.type='number'; num.style.width='120px'; num.value = d.num||''; num.placeholder='数量';
       num.oninput = ()=>{ d.num = num.value; save(); };
       const del = document.createElement('button'); del.className='dbtn'; del.textContent='删除';
@@ -4697,7 +4745,7 @@ $('#export').onclick = exportJson;
 $('#import').onclick = importJson;
 
 /* ---------- 同步到别人的改动时：只替换数据，不动我这边正在看的界面 ---------- */
-/* 焦点在输入框里时不要重渲染（别人的更新只落到数据，等你离开输入框再刷新界面） */
+/* 焦点在输入框里时不要重渲染 */
 function typingNow(){
   var a = document.activeElement;
   if(!a || !a.tagName) return false;
@@ -4791,7 +4839,7 @@ let factions = [];      // {id,name,level,align,meta:{...},desc}
 let selFac = null;
 let mode = 'map';       // 'map' | 'fac'
 
-/* ---------- 列表排序（地图树 / 势力列表各自独立） ---------- */
+/* ---------- 列表排序 ---------- */
 let mpSort = {map:{k:'名称', dir:1}, fac:{k:'名称', dir:1}};
 let mpFilt = {map:'全部', fac:'全部'};   // 按层次筛选：全部 / 宇宙 / 世界 / 广域 / 地域 / 地点
 (function(){
@@ -4895,10 +4943,10 @@ const REGION_GROUPS = [
   ]},
 ];
 const GROUPS_BY_TYPE = {1: WORLD_GROUPS, 2: [], 3: REGION_GROUPS, 4: []};
-const PANEL_TITLE = {1:'世界设定（货币 / 政体 / 统治种族）与外交关系', 2:'外交关系', 3:'地域经营（经济 / 政治 / 文化）与外交关系', 4:'外交关系'};
+const PANEL_TITLE = {1:'世界设定与外交关系', 2:'外交关系', 3:'地域经营与外交关系', 4:'外交关系'};
 const RACE_TIERS = ['黄金种','白银种','青铜种','黑铁种'];
 
-/* 地域评级（0~9 级） */
+/* 地域评级 */
 const RATING_FIELDS = [
   ['pop','人口'], ['econ','经济'], ['flow','流通'],
   ['strAvg','平均强度'], ['strMax','最高强度'],
@@ -4970,7 +5018,7 @@ function renderTree(){
   roots.forEach(r=>walk(r.id, 0));
   applyMapQuery();
 }
-/* 名字检索：只留名字命中的行（树的层级缩进不动） */
+/* 名字检索：只留名字命中的行 */
 function applyMapQuery(){
   const el = document.getElementById('mp-q');
   const q = (el && el.value || '').trim().toLowerCase();
@@ -5010,8 +5058,8 @@ function renderDiplo(n, box){
     delBtn.type = 'button'; delBtn.className = 'dbtn'; delBtn.textContent = '删除';
     delBtn.addEventListener('click', ()=>{ n.diplo.splice(idx,1); persist(); renderDiplo(n, box); });
     row.append(
-      mk('对象（势力/国家/组织）','target'),
-      mk('关系（同盟/贸易/敌对/朝贡…）','relation'),
+ mk('对象','target'),
+ mk('关系','relation'),
       mk('备注','note'),
       delBtn
     );
@@ -5031,7 +5079,7 @@ function renderRaces(n, box){
     row.style.gridTemplateColumns = '1fr auto auto';
     const nm = document.createElement('span'); nm.className = 'hint';
     nm.style.cssText = 'min-width:0;font-size:13px;color:var(--ink,#e6e8ec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left';
-    nm.textContent = r.name || '（未选择种族）';
+ nm.textContent = r.name || '未选择';
     if(r.tier){
       const tg = document.createElement('i');
       tg.style.cssText = 'font-style:normal;margin-left:8px;color:#8b93a3;font-size:12px';
@@ -5176,7 +5224,7 @@ function renderDetail(){
   $('#mp-m_type').value = n.type;
   $('#mp-m_name').value = n.name;
   $('#mp-m_desc').value = n.desc || '';
-  // 所属：可选比自身层级更高的节点（排除自己与自己的后代）
+ // 所属：可选比自身层级更高的节点
   const banned = new Set([n.id]);
   (function markDesc(id){
     nodes.filter(x=>x.parentId===id).forEach(x=>{ banned.add(x.id); markDesc(x.id); });
@@ -5184,7 +5232,7 @@ function renderDetail(){
   const cands = nodes.filter(x=>x.id!==n.id && !banned.has(x.id) && Number(x.type) < Number(n.type))
                      .sort((a,b)=>pathOf(a.id).localeCompare(pathOf(b.id)));
   const pSel = $('#mp-m_parent');
-  pSel.innerHTML = '<option value="">（无 · 根节点）</option>' +
+ pSel.innerHTML = '<option value="">无</option>' +
     cands.map(x=>'<option value="'+x.id+'">'+esc(pathOf(x.id))+'</option>').join('');
   pSel.value = n.parentId || '';
   pSel.onchange = ()=>{
@@ -5416,7 +5464,7 @@ function load(){
   if(o == null) return;
   if(Array.isArray(o)){ nodes = o; factions = []; }
   else { nodes = o.nodes||[]; factions = o.factions||[]; }
-  // 仅对没有版本号的旧四层数据做迁移（地域2→3，地点3→4）
+ // 仅对没有版本号的旧四层数据做迁移
   if(!o.v){
     nodes.forEach(n=>{ const t=Number(n.type)||0; if(t===2) n.type=3; else if(t===3) n.type=4; });
     factions.forEach(f=>{ const t=Number(f.level)||0; if(t===2) f.level=3; else if(t===3) f.level=4; });
@@ -5500,7 +5548,7 @@ $('#mp-addFac').classList.add('tg-main');$('#mp-clear').onclick = clearAll;
 /* ---------- 初始 ---------- */
 const MAID_DATA = {
   worlds: [
-    { name:'魔女世界', desc:'对应《地图分层》中的「潘多拉」（9星世界）', wide:{
+ { name:'魔女世界', desc:'对应《地图分层》中的「潘多拉」', wide:{
         '神眠之地':['至高领','魔女学院','虚空旋涡','正义领','黄金圣城','云鲸领','万界铸炉','试炼高塔','双生领','交界地','空之环','时痕圣所'],
         '龙之国度':['万艺阁','黄金乡','乱武领','聚魂池','吞星领','盘龙领','毒龙谷','噬影领','大吞噬者','美食之城','碧海领','世界茧领'],
         '魔王领域':['千舰工厂','色欲封地','夜之城','灵界之门','幽影城','血月领','服务器','收容博物馆','循环回廊','暗纹矿城','魔鬼赌场','影镜领']
@@ -5574,7 +5622,7 @@ function importMaidWorld(){
     confirmBox('把《地图分层》里的全部世界、广域、地域与势力补齐导入当前地图？', function(){ importMaidWorld(); });
   };
   $('#mp-bar').appendChild(ib);
-/* ---------- 地图/势力 分栏拖拽（手机竖排、桌面横排） ---------- */
+/* ---------- 地图/势力 分栏拖拽 ---------- */
 (function(){
   const isMob = () => matchMedia('(max-width:860px)').matches;
   function makeSplit(barId, listId, boxId, keyMob, keyDesk){
@@ -5670,7 +5718,7 @@ function zoomAt(cx, cy, factor){
   applyView();
 }
 function resetView(){ view.k = 1; view.x = 0; view.y = 0; applyView(); }
-/* 把某个节点平移到视口中间（搜索定位用，替代 scrollIntoView） */
+/* 把某个节点平移到视口中间 */
 function centerOnNode(id, el){
   const r = wrapEl.getBoundingClientRect();
   const p = (typeof posCache !== 'undefined' && posCache[id]) ? posCache[id] : null;
@@ -5682,7 +5730,7 @@ function centerOnNode(id, el){
   view.y = r.height / 2 - ny * view.k;
   applyView();
 }
-/* 屏幕坐标 → 画布内坐标（节点拖动要用） */
+/* 屏幕坐标 → 画布内坐标 */
 function toCanvas(clientX, clientY){
   const r = canvas.getBoundingClientRect();
   return { x: (clientX - r.left) / view.k, y: (clientY - r.top) / view.k };
@@ -5759,7 +5807,7 @@ const find = id => nodes.find(n=>n.id===id);
 window.__ttRefresh = function(){ __ttApplyChar(); render(); try{ applyView(); }catch(e){ __caught(e); } };
 window.__ttNodes = function(){ return nodes.map(n=>({id:n.id, name:n.name, collapsed:!!n.collapsed, costs:(n.costs||[]).slice(),
   costMode:n.costMode, fnId:n.fnId, unlimited:!!n.unlimited, maxLv:maxLvOf(n), parents:(n.parents||[]).map(p=>p.id)})); };
-/* 供角色账单等处复用同一套消耗算法（含自定义函数、无上限） */
+/* 供角色账单等处复用同一套消耗算法 */
 window.__ttCostSum = function(id, lv){ const n = find(id); return n ? costSumUpTo(n, Math.max(0, Number(lv)||0)) : 0; };
 window.__ttVisible = function(){ return Array.from(visibleSet()); };
 
@@ -5787,17 +5835,17 @@ function directChildren(id){ return nodes.filter(n=>n.parents.some(p=>p.id===id)
 function descendants(id){ const s=new Set(); const q=[id]; while(q.length){ const x=q.shift(); for(const c of directChildren(x)){ if(!s.has(c.id)){ s.add(c.id); q.push(c.id); } } } return s; }
 
 /* ---------- 消耗 ---------- */
-/* 消耗函数库：{id,name,expr}；expr 里的 lv = 目标等级（从 1 开始） */
+/* 消耗函数库：{id,name,expr}；expr 里的 lv = 目标等级 */
 let fns = [
   {id:'fn_lin', name:'每级 1 点', expr:'1'},
-  {id:'fn_up',  name:'逐级递增（lv）', expr:'lv'}
+ {id:'fn_up', name:'逐级递增', expr:'lv'}
 ];
 const fnCache = new Map();
 function fnById(id){ return fns.find(f=>f.id===id); }
-/* 内置函数缺失时补回来（旧存档 / 导入文件可能没有） */
+/* 内置函数缺失时补回来 */
 function ensureBuiltinFns(){
   if(!fns.some(f=>f.id==='fn_lin')) fns.push({id:'fn_lin', name:'每级 1 点', expr:'1'});
-  if(!fns.some(f=>f.id==='fn_up')) fns.push({id:'fn_up', name:'逐级递增（lv）', expr:'lv'});
+ if(!fns.some(f=>f.id==='fn_up')) fns.push({id:'fn_up', name:'逐级递增', expr:'lv'});
 }
 function evalExpr(expr, lv){
   const key = String(expr);
@@ -5824,7 +5872,7 @@ function maxLvOf(n){
   if(n.costMode==='fn') return Math.max(1, Number(n.maxLv)||10);
   return Math.max(1, (Array.isArray(n.costs) && n.costs.length) ? n.costs.length : 1);
 }
-/* 第 lv 级（1 起）的单级消耗 */
+/* 第 lv 级的单级消耗 */
 function costOfLv(n, lv){
   if(n.costMode==='fn') return fnCost(n.fnId, lv);
   const c = (Array.isArray(n.costs) && n.costs.length) ? n.costs : [1];
@@ -5842,7 +5890,7 @@ function nextCost(n){
 }
 function spent(){ return nodes.reduce((a,n)=> a + costSumUpTo(n, n.alloc), 0); }
 
-/* ---------- 可见集（折叠） ---------- */
+/* ---------- 可见集 ---------- */
 function visibleSet(){
   const vis = new Set();
   const roots = nodes.filter(n=>n.parents.length===0 || n.parents.every(p=>!find(p.id)));
@@ -5857,7 +5905,7 @@ function visibleSet(){
   return vis;
 }
 
-/* ---------- 层数（最长路径）与布局 ---------- */
+/* ---------- 层数与布局 ---------- */
 function layerOf(id, seen){
   if(!(seen instanceof Set)) seen = new Set(seen || []);
   if(seen.has(id)) return -1;              // 环，返回 -1 兜底
@@ -5869,13 +5917,13 @@ function layerOf(id, seen){
   for(const p of ps){ const d = layerOf(p.id, new Set(seen)); if(d>=0) mx = Math.max(mx, d); }
   return mx + 1;
 }
-/* ---------- 布局：整洁树（每棵子树独占一段纵向区间，互不穿插） ---------- */
+/* ---------- 布局：整洁树 ---------- */
 function layout(){
   const vis = visibleSet();
   const order = new Map(nodes.map((n,i)=>[n.id,i]));
   const byOrder = (a,b)=>(order.get(a)??0)-(order.get(b)??0);
 
-  // 1) 每个节点指定“主父节点”（parents 里第一个可见的），把 DAG 拆成森林
+ // 1) 每个节点指定“主父节点”，把 DAG 拆成森林
   const prim = {};
   for(const id of vis){
     const n = find(id); if(!n) continue;
@@ -5915,7 +5963,7 @@ function layout(){
   roots.forEach(place);
   for(const id of vis){ if(!done.has(id)) place(id); }
 
-  // 4) 多前置且没有子节点的节点：靠向父节点均值（不影响任何子树）
+ // 4) 多前置且没有子节点的节点：靠向父节点均值
   for(const id of vis){
     const n = find(id); if(!n) continue;
     const ps = (n.parents||[]).map(p=>find(p.id)).filter(p=>p && vis.has(p.id));
@@ -5967,14 +6015,14 @@ function elbow(x1,y1,x2,y2){
     return `M${x1},${y1} H${mid-r} Q${mid},${y1} ${mid},${y1+dir*r} `+
            `V${y2-dir*r} Q${mid},${y2} ${mid+r},${y2} H${x2}`;
   }
-  // 同一列 / 反向（父在右、子在左）：从两张卡右侧的空白绕过去，避免压到卡片上
+ // 同一列 / 反向：从两张卡右侧的空白绕过去，避免压到卡片上
   const rx = Math.max(x1, x2 + NODE_W) + 30;
   if(Math.abs(y2-y1) < 1) return `M${x1},${y1} H${rx} H${x2+NODE_W}`;
   return `M${x1},${y1} H${rx-r} Q${rx},${y1} ${rx},${y1+dir*r} `+
          `V${y2-dir*r} Q${rx},${y2} ${rx-r},${y2} H${x2+NODE_W}`;
 }
 
-/* ---------- 连线绘制（render 与拖动时共用） ---------- */
+/* ---------- 连线绘制 ---------- */
 let posCache = {}, shownCache = new Set();
 
 function drawLinks(pos, shown){
@@ -6009,7 +6057,7 @@ function drawLinks(pos, shown){
   links.innerHTML = `<path d="${d}" fill="none" stroke="#b9c2d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
 }
 
-/* ---------- 拖动摆放（仅编辑模式，按 20px 网格吸附） ---------- */
+/* ---------- 拖动摆放 ---------- */
 let drag = null, dragMoved = false;
 
 function nodeDragStart(e, el, n){
@@ -6066,7 +6114,7 @@ function render(){
     for(const id of active){
       for(const k of directChildren(id)){ if(vis.has(k.id)) show.add(k.id); }
     }
-    // 点满的节点始终保留（折叠后也不消失）
+ // 点满的节点始终保留
     for(const id of vis){ const n = find(id); if(n && n.alloc >= n.costs.length) show.add(id); }
     // 把可见祖先补回来，避免父节点点满后整条链路消失
     const stack = [...show];
@@ -6229,7 +6277,7 @@ function addPreRow(selId, req){
   const row = document.createElement('div'); row.className='pre-row';
   const sel = document.createElement('select');
   const cands = candidateParents(editingId);
-  let preHtml = '<option value="">（无）</option>' + cands.map(n=>`<option value="${n.id}">${esc(n.name)}</option>`).join('');
+ let preHtml = '<option value="">无</option>' + cands.map(n=>`<option value="${n.id}">${esc(n.name)}</option>`).join('');
   if(selId && !cands.some(n=>n.id===selId)){
     const extra = find(selId);
     if(extra) preHtml += `<option value="${extra.id}">${esc(extra.name)}</option>`;
@@ -6269,7 +6317,7 @@ function updateFnPreview(){
   if(!f){ el.textContent = '还没有函数，先点「＋ 新建」'; return; }
   const seq = [];
   for(let i=1;i<=6;i++) seq.push(fnCost(f.id, i));
-  el.textContent = '表达式：' + f.expr + '　前 6 级：' + seq.join(' → ') + ($('#tt-f_unlimited').checked ? '　（无上限，等级不封顶）' : '');
+ el.textContent = '表达式：' + f.expr + '　前 6 级：' + seq.join(' → ') + ($('#tt-f_unlimited').checked ? '　' : '');
 }
 function updateFnEditorPreview(){
   const el = $('#tt-fn_preview'); if(!el) return;
@@ -6429,7 +6477,7 @@ function freeSpotNearRoot(parentId){
   if(!base) return null;
   return pickSpotNear(base);
 }
-/* 旧数据：5 级全 1 点的天赋，统一换成 y=x（1,2,3,4,5） */
+/* 旧数据：5 级全 1 点的天赋，统一换成 y=x */
 function migrateLinearCosts(){
   nodes.forEach(n=>{
     const c = n.costs || [];
@@ -6868,7 +6916,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var blob = new Blob([JSON.stringify({ ts: b.ts, reason: b.reason, data: b.data }, null, 2)], { type: 'application/json' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
   }
-  /* 从本地上一份 / 上上份存档里，把当前缺失的魔法、专长、种族补回来（不覆盖已有条目） */
+ /* 从本地上一份 / 上上份存档里，把当前缺失的魔法、专长、种族补回来 */
   function bakMergeCodex(){
     var cur = null;
     try{ cur = JSON.parse(LS.get(LSK.char) || 'null'); }catch(e){ __caught(e); }
@@ -6894,7 +6942,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         });
       });
     });
-    if(!added.length){ toast('本地备份（上一份 / 上上份存档）里没有当前缺失的魔法、专长或种族。'); return; }
+ if(!added.length){ toast('本地备份里没有当前缺失的魔法、专长或种族。'); return; }
     try{
       LS.set(LSK.char, JSON.stringify(cur));
       LS.set(LSK.snapTag, '');
@@ -6940,7 +6988,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }
     draw();
   }
-  /* ---------- 跨设备数据快照（分享链接 / data.json） ---------- */
+ /* ---------- 跨设备数据快照 ---------- */
   function bytesFromB64url(str){
     var s = String(str).replace(/-/g,'+').replace(/_/g,'/');
     while(s.length % 4) s += '=';
@@ -7218,14 +7266,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       tag += ' · 点我连云存档';
       chip.style.cursor = 'pointer';
       chip.onclick = function(){
-        var t = prompt('粘贴 GitHub 令牌（ghp_ 或 github_pat_ 开头，只会存在这台设备的浏览器里）');
+ var t = prompt('粘贴 GitHub 令牌');
         if(t && t.trim().length > 20){ try{ LS.set(CLOUD_KEY, t.trim()); }catch(e){ __caught(e); } cloudPushSoon(); }
       };
     }
     chip.textContent = tag;
     chip.title = cloud.msg || '';
   }
-  /* 本机数据的指纹：角色（去掉界面状态）+ 地图 + 天赋树，用来判断「有没有真的改过」 */
+ /* 本机数据的指纹：角色+ 地图 + 天赋树，用来判断「有没有真的改过」 */
   function localRaw(){
     var c = '';
     try{
@@ -7253,7 +7301,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return {tok: ok, msg: cloud.msg || '', lastPush: cloud.lastPush || 0, lastOk: cloud.lastOk || 0,
       pushing: !!cloud.pushing, timer: !!cloud.timer, hash: cloud.lastHash || ''};
   };
-  /* 把本机四份数据打成一个快照（云端存档用；界面状态不写上云） */
+ /* 把本机四份数据打成一个快照 */
   function snapFromLocal(){
     var o = {v:1, t:Date.now(), ts:Date.now(), char:null, map:null, talent:null};
     try{ o.char = JSON.parse(LS.get(LSK.char) || 'null'); }catch(e){ __caught(e); }
@@ -7265,7 +7313,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function stampOfLocal(){
     return parseInt(hashStr(localRaw()), 16);
   }
-  /* 数据一有改动就自动写回云端存档（最快 5 秒一次） */
+ /* 数据一有改动就自动写回云端存档 */
   function bootSync(){
     lastSig = hashStr(localRaw());
     paintCloud();
@@ -7450,28 +7498,31 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .fb-card{background:#242a34;border:1px solid #3a424f;border-radius:10px;padding:10px;margin-bottom:10px}
 #paneFight .fb-ct{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:13px;font-weight:700;color:#c3cad6;margin-bottom:8px}
 #paneFight .fb-empty{font-size:11px;color:#8b95a5;line-height:1.7}
-#paneFight .fb-irow{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:5px 6px;border:1px solid transparent;border-radius:8px;cursor:pointer;font-size:12px}
+#paneFight .fb-irow{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:9px 9px 6px;border:1px solid transparent;border-radius:10px;cursor:pointer;font-size:13.5px}
 #paneFight .fb-irow:hover{background:#2c3340}
 #paneFight .fb-irow.sel{border-color:#5b8def;background:#28313f}
 #paneFight .fb-irow.on{background:#22303f;box-shadow:inset 3px 0 0 #5b8def}
-#paneFight .fb-rank{width:16px;color:#8b95a5;flex:none}
+#paneFight .fb-rank{width:18px;color:#8b95a5;flex:none;font-size:12px;text-align:center}
 #paneFight .fb-dot{width:8px;height:8px;border-radius:50%;flex:none}
-#paneFight .fb-nm{flex:1;min-width:56px;display:flex;align-items:center;gap:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#paneFight .fb-nm{flex:1;min-width:56px;display:flex;align-items:center;gap:5px;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #paneFight .fb-nm em{font-style:normal;font-size:10px;color:#9fd0ff;border:1px solid #34506b;border-radius:5px;padding:0 4px}
 #paneFight .fb-nm em.mid{color:#f0c674;border-color:#6b5630}
-#paneFight .fb-init{font-weight:700;color:#9fd0ff}
+#paneFight .fb-init{font-weight:700;color:#9fd0ff;font-size:12px}
 #paneFight .fb-hpl,#paneFight .fb-apl{font-size:11px;color:#aab4c3}
 #paneFight .fb-now{font-size:10px;color:#0d1b12;background:#4ade80;border-radius:5px;padding:0 5px;font-weight:700}
-#paneFight .fb-vitals{display:flex;flex-wrap:wrap;gap:8px;font-size:10.5px;padding:0 0 3px 29px}
+#paneFight .fb-vitals{display:flex;flex-wrap:wrap;gap:9px;font-size:11.5px;padding:2px 0 4px 33px}
 #paneFight .fb-vitals .v-hp{color:#4ade80}
 #paneFight .fb-vitals .v-mp{color:#6fa8ff}
 #paneFight .fb-vitals .v-ap{color:#f0c674}
-#paneFight .fb-hp{height:3px;background:#1b1f27;border-radius:2px;margin:0 0 5px 29px;overflow:hidden}
-#paneFight .fb-hp i{display:block;height:100%;background:#4ade80}
-#paneFight .fb-shield{height:3px;background:#1b1f27;border-radius:2px;margin:0 0 5px 29px;overflow:hidden}
-#paneFight .fb-shield i{display:block;height:100%;background:#5b8def}
-#paneFight .fb-shield2{height:3px;background:#1b1f27;border-radius:2px;margin:0 0 5px 29px;overflow:hidden}
-#paneFight .fb-shield2 i{display:block;height:100%;width:100%;background:#22d3ee}
+#paneFight .fb-vbars{display:flex;flex-direction:column;gap:3px;margin:0 0 6px 33px}
+#paneFight .fb-vbar{height:6px;background:#1b1f27;border-radius:3px;overflow:hidden}
+#paneFight .fb-vbar i{display:block;height:100%;border-radius:3px}
+#paneFight .fb-vbar.hp i{background:#4ade80}
+#paneFight .fb-vbar.mp i{background:#6fa8ff}
+#paneFight .fb-apgrid{display:flex;gap:2px;height:8px}
+#paneFight .fb-apgrid i{flex:1;background:#2a303c;border-radius:2px}
+#paneFight .fb-apgrid i.on{background:#f0c674}
+#paneFight .fb-vbar.ap i{background:#f0c674}
 #paneFight .fb-crow{display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0}
 #paneFight .fb-crow .fb-cn{flex:1}
 #paneFight .fb-log{font-size:11px;line-height:1.75;color:#aab4c3;max-height:320px;overflow:auto}
@@ -7479,6 +7530,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .fb-logrow:hover{background:#2b333f;color:#dce8f8}
 #paneFight .fb-logrow.nosnap{cursor:default}
 #paneFight .fb-logrow.nosnap:hover{background:transparent;color:#aab4c3}
+#paneFight .fb-logrow.cur{background:rgba(91,141,239,.18);color:#e6eefa;border-left:2px solid #5b8def;padding-left:6px}
 #paneFight .fb-loghint{font-size:10px;color:#7d8797;margin-top:4px}
 #paneFight .fb-vex{position:relative;width:100%;max-width:820px;background-color:#1c222b;border-right:1px dashed #3a424f;border-bottom:1px dashed #3a424f;border-radius:4px;touch-action:manipulation}
 #paneFight .fb-lines{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0}
@@ -7489,14 +7541,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .vnode.aim:hover::after{background:#cfe3ff;width:6px;height:6px}
 #paneFight .vnode.inarea::after{background:rgba(240,138,138,.9);width:7px;height:7px;box-shadow:0 0 6px rgba(240,138,138,.55)}
 #paneFight #fbRing{position:absolute;transform:translate(-50%,-50%);border:1px dashed #5b8def;border-radius:50%;background:rgba(91,141,239,.10);pointer-events:none;z-index:1}
-#paneFight .fb-tok{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700;border:2px solid transparent;z-index:3;cursor:pointer}
+#paneFight .fb-tok{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700;border:2px solid transparent;z-index:3;cursor:pointer}
 #paneFight .fb-note{font-size:10px;color:#8b95a5;margin-top:2px;line-height:1.4}
 #paneFight .fb-aimrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 6px;font-size:11px;color:#9aa4b2}
 #paneFight .fb-btn.on{background:#2f4a72;border-color:#5b8def;color:#dbe9ff}
 #paneFight .fb-tb .v-melee{color:#f0a674}
 #paneFight .fb-tok.sel{border-color:#fff}
 #paneFight .fb-tok.act{box-shadow:0 0 0 3px rgba(74,222,128,.55)}
-#paneFight .fb-rule{font-size:11px;color:#8b95a5;line-height:1.7;margin-top:6px}
+#paneFight .fb-pred{margin:6px 0 0;font-size:12px;color:#9fb0c6;line-height:1.6}
+.fb-pred b{color:#cdd6e2}
+.fb-rule{font-size:11px;color:#8b95a5;line-height:1.7;margin-top:6px}
 #paneFight .fb-chain{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:2px 0 8px;font-size:10px}
 #paneFight .fb-chlab{color:#8b95a5}
 #paneFight .fb-chnode{display:inline-flex;align-items:baseline;gap:4px;background:#1e242e;border:1px solid #333b47;border-radius:8px;padding:2px 6px;color:#8b95a5}
@@ -7547,7 +7601,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   #paneFight .fb-col{width:100%}
   #paneFight .fb-vex{max-width:100%}
   #paneFight .vnode{width:26px;height:26px}
-  #paneFight .fb-tok{width:26px;height:26px;font-size:10px}
+  #paneFight .fb-tok{width:32px;height:32px;font-size:12px}
   #paneFight .fb-aimrow .fb-btn{font-size:11px;padding:5px 8px}
   #paneFight .fb-att{grid-template-columns:1fr 1fr}
   #paneFight .fb-acts{grid-template-columns:1fr}
@@ -7612,6 +7666,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         mp:Number(u.mp) || 0, mpMax:Number(u.mpMax) || 1,
         ap:Number(u.ap) || 0, apMax:Number(u.apMax) || 3,
         init:Number(u.init) || 0, mid:!!u.mid, joined:Number(u.joined) || 0,
+        instUsed:Number(u.instUsed) || 0, instTgt:Array.isArray(u.instTgt) ? u.instTgt.slice() : [],
         cds:(u.cds && typeof u.cds === 'object') ? u.cds : {},
         st:Array.isArray(u.st) ? u.st.filter(function(s){ return s && s.name; }) : [],
         px:Number(u.px) || 0, py:Number(u.py) || 0, block:Number(u.block) || 0, shield:Number(u.shield) || 0, specShield:Number(u.specShield) || 0,
@@ -7630,7 +7685,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         mods:(u.mods && typeof u.mods === 'object' && !Array.isArray(u.mods)) ? u.mods : {}
       };
     });
-    /* 属性修正以「状态实例」为唯一事实来源：重算一遍，历史漂移（重复记账/删除残值）自动归零 */
+ /* 属性修正以「状态实例」为唯一事实来源：重算一遍，历史漂移自动归零 */
     r.units.forEach(function(u){
       var m = {};
       (u.effs || []).forEach(function(x){
@@ -7751,7 +7806,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     add = Math.round(add * Math.max(1, Number(stk) || 1));
     if(add <= 0) return 0;
     u.shield = Math.max(0, Math.round((Number(u.shield) || 0) + add));
-    log(u.name + ' 获得护盾 ' + add + '（当前 ' + u.shield + '）');
+    log(u.name + ' 获得护盾 ' + add + ' · 当前 ' + u.shield);
     return add;
   }
   function attachEff(u, eff, turns, srcU, stacks){
@@ -7797,7 +7852,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     u.effs.push({eid:eff.id, name:eff.name || '状态', turns:t, deltas:deltas, srcId:(srcU && srcU.id) || '', perm:perm, stacks:stk});
     if(deltas && deltas.blk) u.block = Math.max(Number(u.block) || 0, shieldCap(u));
     grantShield(u, eff, stk);
-    log(u.name + ' 获得状态「' + (eff.name || '状态') + '」' + (perm ? '（常驻，直到被移除）' : ' ' + t + ' 回合') + (stk > 1 ? '，' + stk + ' 层' : ''));
+ log(u.name + ' 获得状态「' + (eff.name || '状态') + '」' + (perm ? '' : '，' + t + ' 回合') + (stk > 1 ? '，' + stk + ' 层' : ''));
   }
   function combatSpecsOf(u){
     var src = srcOf(u); if(!src || src.kind !== 'char') return [];
@@ -7846,7 +7901,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(shSum !== prevSh){
       u.shield = Math.max(0, Math.round((Number(u.shield) || 0) + shSum - prevSh));
       u.specShield = shSum;
-      if(!quiet && shSum > prevSh) log(u.name + ' 的战斗专长常驻护盾 +' + (shSum - prevSh) + '（当前 ' + u.shield + '）');
+      if(!quiet && shSum > prevSh) log(u.name + ' 的战斗专长常驻护盾 +' + (shSum - prevSh) + ' · 当前 ' + u.shield);
     }
     if(!quiet && names.length) log(u.name + ' 的战斗专长常驻生效：' + names.join('、'));
   }
@@ -7868,7 +7923,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             if(!ce2) return;
             if(u.effs.some(function(x){ return x.eid === ce2.id; })){ return; }
             attachEff(u, ce2, Math.max(1, Number(o.turns) || 2), null, Math.max(1, Number(o.stacks) || 1));
-            log(u.name + ' 的专长「' + (it.name || '专长') + '」触发（' + effTriggerName(at) + '）：施加状态「' + (ce2.name || '状态') + '」');
+            log(u.name + ' 的专长「' + (it.name || '专长') + '」触发 ' + effTriggerName(at) + '：施加状态「' + (ce2.name || '状态') + '」');
             return;
           }
           if(o.k === 'res'){
@@ -7877,27 +7932,27 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             if(o.res === 'mp'){ u.mp = Math.max(0, Math.min(u.mpMax || u.mp, u.mp + dv)); }
             else if(o.res === 'ap'){ u.ap = Math.max(0, Math.min(u.apMax || u.ap, u.ap + dv)); }
             else { u.hp = Math.max(0, Math.min(u.hpMax || u.hp, u.hp + dv)); }
-            log(u.name + ' 的专长「' + (it.name || '专长') + '」触发（' + effTriggerName(at) + '）：' + EFF_RES_NAME(o.res) + (dv > 0 ? ' +' : ' ') + dv + '，当前 ' + (o.res === 'mp' ? 'MP ' + u.mp : o.res === 'ap' ? 'AP ' + u.ap : 'HP ' + u.hp));
+            log(u.name + ' 的专长「' + (it.name || '专长') + '」触发 ' + effTriggerName(at) + '：' + EFF_RES_NAME(o.res) + (dv > 0 ? ' +' : ' ') + dv + '，当前 ' + (o.res === 'mp' ? 'MP ' + u.mp : o.res === 'ap' ? 'AP ' + u.ap : 'HP ' + u.hp));
             return;
           }
           if(o.k === 'shield'){
             var svP = Math.round(Number(o.v) || 0);
             if(!svP) return;
             u.shield = Math.max(0, Math.round((Number(u.shield) || 0) + svP));
-            log(u.name + ' 的专长「' + (it.name || '专长') + '」触发（' + effTriggerName(at) + '）：获得护盾 ' + svP + '，当前 ' + u.shield);
+            log(u.name + ' 的专长「' + (it.name || '专长') + '」触发 ' + effTriggerName(at) + '：获得护盾 ' + svP + '，当前 ' + u.shield);
             return;
           }
           if(o.k !== 'dmg') return;
           var r = rollDiceExprTotal(o.v, statsOfU(u).F);
           var dmg = Math.max(0, Math.round(r.total));
           var mP = applyStrike(u, dmg);
-          log(u.name + ' 的专长「' + (it.name || '专长') + '」触发（' + effTriggerName(at) + '）：伤害 ' + dmg + '（' + (o.v || '0') + ' → ' + r.detail + '）' + hitText(mP) + '，实扣 ' + mP.fin + '，剩余 HP ' + u.hp);
+          log(u.name + ' 的专长「' + (it.name || '专长') + '」触发 ' + effTriggerName(at) + '：伤害 ' + dmg + ' ' + (o.v || '0') + ' → ' + r.detail + '' + hitText(mP) + '，实扣 ' + mP.fin + '，剩余 HP ' + u.hp);
           if(u.hp <= 0) log(u.name + ' 倒下了');
         });
       });
     });
   }
-  /* 主动专长：点「使用」时结算它「使用动作时」下的效果项（不参与时机自动触发） */
+ /* 主动专长：点「使用」时结算它「使用动作时」下的效果项 */
   function runSpecAct(u, spec, tgt){
     var ops = [];
     (spec.blocks || []).forEach(function(b){ if(b.at === 'act') (b.ops || []).forEach(function(o){ ops.push(o); }); });
@@ -7935,7 +7990,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var r = rollDiceExprTotal(o.v, statsOfU(u).F);
       var dmg = Math.max(0, Math.round(r.total));
       var mS = applyStrike(target, dmg);
-      log(u.name + ' 使用专长「' + (spec.name || '专长') + '」对 ' + target.name + ' 造成 ' + mS.fin + ' 伤害（' + (o.v || '0') + hitText(mS) + '），剩余 HP ' + target.hp);
+      log(u.name + ' 使用专长「' + (spec.name || '专长') + '」对 ' + target.name + ' 造成 ' + mS.fin + ' 伤害 ' + (o.v || '0') + hitText(mS) + '，剩余 HP ' + target.hp);
       if(target.hp <= 0) log(target.name + ' 倒下了');
     });
     return true;
@@ -7953,7 +8008,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         var stkD = Math.max(1, Number(d.stacks) || 1);
         var dd = Math.max(0, Math.round(dr.total)) * stkD;
         var mDot = applyStrike(u, dd);
-        log(u.name + ' 受「' + (d.name || '持续伤害') + '」侵蚀：伤害 ' + dd + (stkD > 1 ? '（' + stkD + ' 层）' : '') + hitText(mDot) + '，实扣 ' + mDot.fin + '，剩余 HP ' + u.hp);
+        log(u.name + ' 受「' + (d.name || '持续伤害') + '」侵蚀：伤害 ' + dd + (stkD > 1 ? '，' + stkD + ' 层' : '') + hitText(mDot) + '，实扣 ' + mDot.fin + '，剩余 HP ' + u.hp);
         d.turns = (Number(d.turns) || 0) - 1;
         if(d.turns > 0) keepDots.push(d);
         else log(u.name + ' 的「' + (d.name || '持续伤害') + '」结束');
@@ -7975,7 +8030,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             if(!ce) return;
             if(u.effs.some(function(x){ return x.eid === ce.id; })){ return; }
             attachEff(u, ce, Math.max(1, Number(o.turns) || 2), null, Math.max(1, Number(o.stacks) || 1));
-            log(u.name + ' 的「' + (eff.name || '状态') + '」触发（' + effTriggerName(at) + '）：施加状态「' + (ce.name || '状态') + '」');
+            log(u.name + ' 的「' + (eff.name || '状态') + '」触发 ' + effTriggerName(at) + '：施加状态「' + (ce.name || '状态') + '」');
             return;
           }
           if(o.k === 'res'){
@@ -7984,14 +8039,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             if(o.res === 'mp'){ u.mp = Math.max(0, Math.min(u.mpMax || u.mp, u.mp + dv)); }
             else if(o.res === 'ap'){ u.ap = Math.max(0, Math.min(u.apMax || u.ap, u.ap + dv)); }
             else { u.hp = Math.max(0, Math.min(u.hpMax || u.hp, u.hp + dv)); }
-            log(u.name + ' 的「' + (eff.name || '状态') + '」触发（' + effTriggerName(at) + '）：' + EFF_RES_NAME(o.res) + (dv > 0 ? ' +' : ' ') + dv + '，当前 ' + (o.res === 'mp' ? 'MP ' + u.mp : o.res === 'ap' ? 'AP ' + u.ap : 'HP ' + u.hp));
+            log(u.name + ' 的「' + (eff.name || '状态') + '」触发 ' + effTriggerName(at) + '：' + EFF_RES_NAME(o.res) + (dv > 0 ? ' +' : ' ') + dv + '，当前 ' + (o.res === 'mp' ? 'MP ' + u.mp : o.res === 'ap' ? 'AP ' + u.ap : 'HP ' + u.hp));
             return;
           }
           if(o.k === 'shield'){
             var svE = Math.round((Number(o.v) || 0) * Math.max(1, Number(inst.stacks) || 1));
             if(!svE) return;
             u.shield = Math.max(0, Math.round((Number(u.shield) || 0) + svE));
-            log(u.name + ' 的「' + (eff.name || '状态') + '」触发（' + effTriggerName(at) + '）：获得护盾 ' + svE + '，当前 ' + u.shield);
+            log(u.name + ' 的「' + (eff.name || '状态') + '」触发 ' + effTriggerName(at) + '：获得护盾 ' + svE + '，当前 ' + u.shield);
             return;
           }
           if(o.k !== 'dmg') return;
@@ -8002,7 +8057,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           var stkN = Math.max(1, Number(inst.stacks) || 1);
           var dmg = Math.max(0, Math.round(r.total)) * stkN;
           var mE = applyStrike(u, dmg);
-          log(u.name + ' 的「' + (eff.name || '状态') + '」触发（' + effTriggerName(at) + '）：伤害 ' + dmg + (useOwn ? '（按持有者属性）' : '') + hitText(mE) + '，实扣 ' + mE.fin + '，剩余 HP ' + u.hp);
+ log(u.name + ' 的「' + (eff.name || '状态') + '」触发 ' + effTriggerName(at) + '：伤害 ' + dmg + hitText(mE) + '，实扣 ' + mE.fin + '，剩余 HP ' + u.hp);
           if(u.hp <= 0){ log(u.name + ' 倒下了'); return; }
         });
       });
@@ -8073,12 +8128,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     out.spd = d ? Math.max(0, Number(d.move) || 0) : 0;      /* 米 / 回合 */
     out.jump = d ? Math.max(0, Number(d.jumpD) || 0) : 0;    /* 米 */
     out.judge = Number(st.judge) || 0;
-    out.melee = Number(st.melee) || 0;                       /* 近战距离（米） */
+ out.melee = Number(st.melee) || 0; /* 近战距离 */
     out.dmg = Number(st.dmg) || 0;
     out.def = Number(st.def) || 0;
     out.dr = Number(st.dr) || 0;
     out.blk = Number(st.blk) || 0;
-    out.inst = (typeof legendOf === 'function') ? legendOf(st.F).fan : 0;   /* 传奇反应：每小回合可用的瞬发次数 */
+    out.inst = (typeof legendOf === 'function') ? legendOf(st.F).fan : 0;
+    out.luckMax = (typeof legendOf === 'function') ? legendOf(st.F).xing : 0;
     out.perAp = out.spd > 0 ? out.spd : 0;                   /* 1 AP 可移动米数 = 移速 */
     return out;
   }
@@ -8090,7 +8146,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   function dside(side){ return 1 + Math.floor(Math.random() * Math.max(1, Number(side) || 1)); }
   function fmtNum(v){ return Math.round((Number(v) || 0) * 100) / 100; }
-  /* 一次受伤：基础防御 → 减伤 → 格挡（每回合开始清零）→ 护盾（跨回合保留）→ HP */
+ /* 一次受伤：基础防御 → 减伤 → 格挡→ 护盾→ HP */
   function shieldCap(o){
     var st = statsOfU(o);
     return Math.max(0, Math.round(Number(st.blk) || 0));
@@ -8126,31 +8182,31 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(m.armor > 0) parts.push('防御 ' + fmtNum(m.armor));
     if(m.dr > 0) parts.push('减伤 ' + fmtNum(m.dr));
     var s = parts.length ? (' − ' + parts.join(' − ')) : '';
-    if(m.absorb > 0) s += '，格挡抵挡 ' + fmtNum(m.absorb) + (m.block > 0 ? '（格挡余 ' + fmtNum(m.block) + '）' : '（格挡破）');
-    if(m.sAbsorb > 0) s += '，护盾抵挡 ' + fmtNum(m.sAbsorb) + (m.shield > 0 ? '（护盾余 ' + fmtNum(m.shield) + '）' : '（护盾破）');
+ if(m.absorb > 0) s += '，格挡抵挡 ' + fmtNum(m.absorb) + (m.block > 0 ? '，格挡余 ' + fmtNum(m.block) : '，格挡破');
+ if(m.sAbsorb > 0) s += '，护盾抵挡 ' + fmtNum(m.sAbsorb) + (m.shield > 0 ? '，护盾余 ' + fmtNum(m.shield) : '，护盾破');
     return s;
   }
   /* 命中判定：近战→壮硕+1D壮硕+1D爆发；远程→协调+2D协调；应对→2D反应+1D爆发 */
-  function hitCheck(att, def, mode){
+  function hitCheck(att, def, mode, luckN){
     var a = statsOfU(att), d = statsOfU(def);
-    var atk, dtxt;
-    if(mode === 'melee'){
-      var r1 = dside(a.F.zhuo), r2 = dside(a.F.bao);
-      atk = a.F.zhuo + r1 + r2;
-      dtxt = '壮硕 ' + a.F.zhuo + '+1D' + r1 + '+1D' + r2;
-    } else {
-      var q1 = dside(a.F.xie), q2 = dside(a.F.xie);
-      atk = a.F.xie + q1 + q2;
-      dtxt = '协调 ' + a.F.xie + '+2D(' + q1 + '+' + q2 + ')';
+    var n = Math.max(0, Math.floor(Number(luckN) || 0));
+    var atk = -1, dtxt = '';
+    for(var i = 0; i <= n; i++){
+      var v, t;
+      if(mode === 'melee'){
+        var r1 = dside(a.F.zhuo), r2 = dside(a.F.bao);
+        v = a.F.zhuo + r1 + r2; t = '壮硕 ' + a.F.zhuo + '+1D' + r1 + '+1D' + r2;
+      } else {
+        var q1 = dside(a.F.xie), q2 = dside(a.F.xie);
+        v = a.F.xie + q1 + q2; t = '协调 ' + a.F.xie + '+2D' + q1 + '+' + q2;
+      }
+      if(v > atk){ atk = v; dtxt = t; }
     }
     var e1 = dside(d.F.fan), e2 = dside(d.F.fan), e3 = dside(d.F.bao);
     var dfn = e1 + e2 + e3;
-    /* 传奇幸运：每点 +10% 全判定 */
-    var la = legendOf(a.F).xing, ld = legendOf(d.F).xing, ltxt = '';
-    if(la > 0){ atk = Math.round(atk * (1 + 0.1 * la)); ltxt += '，幸运 +' + (la * 10) + '%'; }
-    if(ld > 0){ dfn = Math.round(dfn * (1 + 0.1 * ld)); }
+    var ltxt = n > 0 ? '，幸运骰 ×' + n + ' 取优' : '';
     return {ok: atk >= dfn, atk: atk, dfn: dfn,
-      txt: (mode === 'melee' ? '近战' : '远程') + '判定 ' + dtxt + ' = ' + atk + ' vs 闪避 ' + dfn + '（2D反 ' + e1 + '+' + e2 + ' + 1D爆 ' + e3 + '）' + ltxt};
+      txt: (mode === 'melee' ? '近战' : '远程') + '判定 ' + dtxt + ' = ' + atk + ' vs 闪避 ' + dfn + ' · 2D反 ' + e1 + '+' + e2 + ' + 1D爆 ' + e3 + ltxt};
   }
   function r1(n){ return Math.round((Number(n) || 0) * 10) / 10; }
   /* 命中判定的期望出值：近战 壮硕+1D壮硕+1D爆发；远程 协调+2D协调 */
@@ -8172,7 +8228,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   /* 属性对抗：按《宏观界域规则书》6.9「判定/对抗规则」取值——
      壮硕＝壮硕+1D壮硕+1D爆发｜反应＝反应+1D反应+1D爆发｜协调＝协调+2D协调
-     精神＝精神+2D精神｜幸运＝4D幸运（无固定值基数）
+ 精神＝精神+2D精神｜幸运＝4D幸运
      爆发没有独立的对抗公式，只在副属性位出现，沿用 d爆发+爆发/2 兜底 */
   function attrPick(u, key){
     var F = (u && statsOfU(u).F) || {};
@@ -8189,7 +8245,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return {k:k, v:Math.max(0, Number(F[k]) || 0)};
   }
   /* 单侧对抗出值：按该属性在规则书里的对抗公式掷骰 */
-  function attrContest(u, key){
+  function attrRoll(u, key){
     var A = attrPick(u, key);
     var F = (u && statsOfU(u).F) || {};
     var v = A.v, b = Math.max(0, Number(F.bao) || 0), k = A.k;
@@ -8220,14 +8276,22 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       total = v + b1 + v / 2;
       f = '爆发 ' + v + ' + d爆发(' + b1 + ') + 爆发/2(' + r1(v / 2) + ')';
     }
-    /* 传奇幸运：每点 +10% 全判定 */
-    var lx = legendOf(F).xing;
-    if(lx > 0){ total = total * (1 + 0.1 * lx); f += '，幸运 +' + (lx * 10) + '%'; }
-    var tag = key === 'max' ? '（最高）' : (key === 'min' ? '（最低）' : '');
+ var tag = key === 'max' ? '最高' : (key === 'min' ? '最低' : '');
     return {k:k, v:v, total:r1(total), f:f, tag:tag};
   }
-  function contestCheck(att, def, sp){
-    var A = attrContest(att, sp.hitA || 'xie'), B = attrContest(def, sp.hitB || 'fan');
+  /* 幸运骰：额外掷 luckN 次取最优 */
+  function attrContest(u, key, luckN){
+    var n = Math.max(0, Math.floor(Number(luckN) || 0));
+    var best = null;
+    for(var i = 0; i <= n; i++){
+      var r = attrRoll(u, key);
+      if(!best || r.total > best.total) best = r;
+    }
+    if(n > 0) best = {k:best.k, v:best.v, total:best.total, f:best.f + '，幸运骰 ×' + n + ' 取优', tag:best.tag};
+    return best;
+  }
+  function contestCheck(att, def, sp, luckN){
+    var A = attrContest(att, sp.hitA || 'xie', luckN), B = attrContest(def, sp.hitB || 'fan');
     var casterActive = (sp.hitSide !== 'tgt');
     var ok = casterActive ? (A.total > B.total + 1e-9) : (A.total >= B.total - 1e-9);
     var tie = Math.abs(A.total - B.total) < 1e-9;
@@ -8246,14 +8310,36 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return r === null ? '不限' : (r === 0 ? '同格' : r + ' 格');
   }
   function areaText(sp){ var a = spellArea(sp); return a ? a + ' 格' : '单体'; }
-  /* 真正结算一次施法：扣 MP/AP、写 CD、写日志（cell 为 null 表示不开战时的自由施放） */
+ /* 真正结算一次施法：扣 MP/AP、写 CD、写日志 */
   function castSpell(u, sp, cell){
     var cost = 0, hpCost = 0, apCost = 0, matTxt = [];
+    var castType = sp.castType || '主动';
+    var typeAp = castType === '强制瞬发' ? 3 : (castType === '瞬发' ? 1 : 2);
+    var instMax = 1 + Math.max(0, legendOf(statsOfU(u).F).fan);
+    if(C && C.started){
+      if(castType !== '强制瞬发' && C.activeId && C.activeId !== u.id){
+        toast('「' + (sp.name || '魔法') + '」是' + castType + '，只能在自己的回合使用');
+        return false;
+      }
+      if(castType === '瞬发' && (Number(u.instUsed) || 0) >= instMax){
+        toast('本小回合的瞬发次数已用完');
+        return false;
+      }
+    }
+    if(cell && castType === '瞬发'){
+      var arPre = spellArea(sp), dupT = null;
+      C.units.forEach(function(o){
+        var dd = Math.sqrt(Math.pow((Number(o.px) || 0) - (Number(cell.x) || 0), 2) + Math.pow((Number(o.py) || 0) - (Number(cell.y) || 0), 2));
+        var inAr = arPre > 0 ? dd <= arPre + 1e-9 : dd < 1e-9;
+        if(inAr && (Number(o.hp) || 0) > 0 && (u.instTgt || []).indexOf(o.id) >= 0 && !dupT) dupT = o;
+      });
+      if(dupT){ toast('本小回合已经对 ' + dupT.name + ' 瞬发过一次'); return false; }
+    }
     (sp.costs || []).forEach(function(x){
       if(x.mode === 'special'){
         var q = Math.max(1, Math.floor(Number(x.qty) || 1));
         var m = (S.itemLib || []).filter(function(it){ return it.id === x.mat; })[0];
-        matTxt.push((m ? m.name : '（素材已删）') + ' ×' + q);
+ matTxt.push((m ? m.name : '素材已删除') + ' ×' + q);
         return;
       }
       var n = Number(x.v) || 0;
@@ -8262,9 +8348,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       else cost += n;
     });
     var castAp = sp.chant ? (Number(sp.chantVal) || 0) : 0;
+    var hitIds = [];
     var matLog = matTxt.length ? ('，素材 −' + matTxt.join('、')) : '';
-    if(hpCost > 0 && hpCost >= u.hp){ toast('生命不足：需要 ' + hpCost + ' HP，当前 ' + u.hp + '（施法不能把自己耗到 0）'); return false; }
-    if(castAp + apCost > u.ap){ toast('AP 不足：需要 ' + (castAp + apCost) + ' AP，当前 ' + u.ap); return false; }
+ if(hpCost > 0 && hpCost >= u.hp){ toast('生命不足：需要 ' + hpCost + ' HP，当前 ' + u.hp); return false; }
+    if(castAp + apCost + typeAp > u.ap){ toast('AP 不足：需要 ' + (castAp + apCost + typeAp) + ' AP，当前 ' + u.ap); return false; }
     if(cost > u.mp){ toast('魔力不足：需要 ' + cost + '，当前 ' + u.mp); return false; }
     var rgChk = spellRange(sp);
     if(cell && rgChk !== null){
@@ -8279,6 +8366,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(hpCost > 0){ u.hp = Math.max(1, u.hp - hpCost); fireEff(u, 'costHP'); }
     if(apCost > 0){ u.ap = Math.max(0, u.ap - apCost); fireEff(u, 'costAP'); }
     if(castAp > 0){ u.ap = Math.max(0, u.ap - castAp); fireEff(u, 'costAP'); }
+    if(typeAp > 0){ u.ap = Math.max(0, u.ap - typeAp); fireEff(u, 'costAP'); }
     fireEff(u, 'act');
     var v = Number(sp.coolVal) || 0;
     var turns = !v ? 0 : (/回合|轮/.test(sp.coolUnit || '') ? v : Math.ceil(v / 6));
@@ -8286,15 +8374,19 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var extra = '';
     if(cell){
       extra = '，落点 (' + cell.x + ',' + cell.y + ')'
-        + (spellRange(sp) === 0 ? '（同格）' : '')
+ 
         + '，范围 ' + areaText(sp);
       var ar = spellArea(sp);
       var hit = C.units.filter(function(o){
         var dd = Math.sqrt(Math.pow((Number(o.px) || 0) - cell.x, 2) + Math.pow((Number(o.py) || 0) - cell.y, 2));
         return ar > 0 ? (dd <= ar + 1e-9) : dd < 1e-9;
       });
-      extra += hit.length ? ('，影响 ' + hit.map(function(o){ return o.name; }).join('、')) : '，格内无人（空放）';
+ extra += hit.length ? ('，影响 ' + hit.map(function(o){ return o.name; }).join('、')) : '，格内无人';
       hit = hit.filter(function(o){ return (Number(o.hp) || 0) > 0; });
+      hitIds = hit.map(function(o){ return o.id; });
+      var lkEl0 = document.getElementById('fbLuck');
+      var lkN0 = lkEl0 ? Math.max(0, Math.min(luckNow(u), Math.floor(Number(lkEl0.value) || 0))) : 0;
+      var spellLuck = (hit.length === 1) ? lkN0 : 0;
       /* 命中判定：只有需判定的魔法才掷骰；近战距离内可选，超出强制远程 */
       if(sp.hit === 'roll'){
         var aimMode = (aim && (aim.mode === 'melee' || aim.mode === 'ranged')) ? aim.mode : '';
@@ -8304,10 +8396,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           var dm = distMeters(u, o);
           var md2 = aimMode || (dm <= mlDist + 1e-9 ? 'melee' : 'ranged');
           if(md2 === 'melee' && dm > mlDist + 1e-9) md2 = 'ranged';
-          var hc = hitCheck(u, o, md2);
+          var hc = hitCheck(u, o, md2, spellLuck);
           extra += '；' + o.name + ' ' + hc.txt + ' → ' + (hc.ok ? '命中' : '未命中');
           if(hc.ok) kept.push(o);
         });
+        if(spellLuck > 0 && hit.length) spendLuck(u, spellLuck);
         hit = kept;
       } else if(sp.hit === 'fixed'){
         var pct = Math.max(0, Math.min(100, Math.floor(Number(sp.hitRate) || 0)));
@@ -8322,10 +8415,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       } else if(sp.hit === 'contest'){
         var keptC = [];
         hit.forEach(function(o){
-          var cc = contestCheck(u, o, sp);
+          var cc = contestCheck(u, o, sp, spellLuck);
           extra += '；' + o.name + ' ' + cc.txt + ' → ' + (cc.ok ? '命中' : '未命中');
           if(cc.ok) keptC.push(o);
         });
+        if(spellLuck > 0 && keptC.length) spendLuck(u, spellLuck);
         hit = keptC;
       } else {
         extra += '；必中，无需判定';
@@ -8349,7 +8443,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
                 o.dots.push({id:'d' + Date.now() + Math.floor(Math.random() * 999), name:dotName, v:dotV, src:(f.src === 'own' ? 'own' : 'src'), srcId:u.id, turns:durT, stacks:stk});
               }
             });
-            extra += '；对 ' + (hit.length ? hit.map(function(o){ return o.name; }).join('、') : '无人') + ' 施加持续伤害 ' + dotV + '，' + durT + ' 回合' + (stk > 1 ? '，' + stk + ' 层' : '') + '（同名叠加）';
+ extra += '；对 ' + (hit.length ? hit.map(function(o){ return o.name; }).join('、') : '无人') + ' 施加持续伤害 ' + dotV + '，' + durT + ' 回合' + (stk > 1 ? '，' + stk + ' 层' : '') + '';
           } else {
             var dmgRoll = function(o){
               var useOwn = f.src === 'own';
@@ -8360,7 +8454,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             hit.forEach(function(o){
               var d1 = dmgRoll(o);
               var m = applyStrike(o, d1.raw);
-              extra += '；对 ' + o.name + (o.name === u.name ? '（自身）' : '') + ' 造成 ' + m.fin + ' 伤害（' + d1.txt + hitText(m) + '），剩余 HP ' + o.hp;
+ extra += '；对 ' + o.name + ' 造成 ' + m.fin + ' 伤害，' + d1.txt + hitText(m) + '，剩余 HP ' + o.hp;
             });
           }
         } else if(f.k === 'eff'){
@@ -8368,12 +8462,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           if(!eff){ extra += '；状态已不存在'; return; }
           var stkE = Math.max(1, Number(f.stacks) || 1);
           hit.forEach(function(o){ attachEff(o, eff, f.turns, u, stkE); });
-          extra += '；施加「' + (eff.name || '状态') + '」给 ' + (hit.length ? hit.map(function(o){ return o.name; }).join('、') : '无人') + (stkE > 1 ? '（' + stkE + ' 层）' : '');
+          extra += '；施加「' + (eff.name || '状态') + '」给 ' + (hit.length ? hit.map(function(o){ return o.name; }).join('、') : '无人') + (stkE > 1 ? '，' + stkE + ' 层' : '');
         }
       });
     }
-    log(u.name + ' 使用魔法「' + (sp.name || '未命名') + '」' + (cost ? '，魔力 −' + cost : '') +
-      (hpCost ? '，生命 −' + hpCost : '') + (apCost ? '，行动力 −' + apCost : '') + matLog + (castAp ? '，吟唱 −' + castAp + ' AP' : '') + (turns ? '，CD ' + turns + ' 回合' : '') + extra);
+    if(castType === '瞬发'){
+      u.instUsed = (Number(u.instUsed) || 0) + 1;
+      u.instTgt = (u.instTgt || []).concat(hitIds);
+    }
+    log(u.name + ' 使用' + castType + '魔法「' + (sp.name || '未命名') + '」' + (cost ? '，魔力 −' + cost : '') +
+      (hpCost ? '，生命 −' + hpCost : '') + (apCost + typeAp ? '，行动力 −' + (apCost + typeAp) : '') + matLog + (castAp ? '，吟唱 −' + castAp + ' AP' : '') + (turns ? '，CD ' + turns + ' 回合' : '') + extra);
     return true;
   }
   function fightBusy(){
@@ -8435,7 +8533,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       block:0, shield:0};
     C.units.push(u);
     applySpecMods(u, true);
-    log((C.started ? '中途加入：' : '加入战斗：') + u.name + (C.started ? '（当回合 AP 为 0）' : ''));
+ log((C.started ? '中途加入：' : '加入战斗：') + u.name);
     return u;
   }
   function snapshotState(){
@@ -8445,9 +8543,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }catch(e){ return null; }
   }
   function log(txt){
-    C.log.unshift({t:Date.now(), txt:txt, pre:!C.started, snap:snapshotState()});
+    var e = {t:Date.now(), txt:txt, pre:!C.started, snap:snapshotState()};
+    C.log.unshift(e);
+    C.logAt = e.t;
   }
-  /* 点战斗记录：回到这条记录刚发生完的状态，之后的记录一并丢弃 */
+  /* 点战斗记录：回到这条记录刚发生完的状态。记录不删除，可以来回跳 */
   function rewindLog(i){
     var e = C.log[i];
     if(!e) return;
@@ -8457,7 +8557,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     C.activeId = s.activeId || '';
     C.started = !!s.started;
     C.units = JSON.parse(JSON.stringify(s.units || []));
-    C.log = C.log.slice(0, i + 1);
+    C.logAt = e.t;
     aim = null;
     if(C.activeId) selId = C.activeId;
     toast('已回溯到：' + e.txt);
@@ -8465,7 +8565,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
 
   /* ---------- 战斗流程 ---------- */
-  /* 每回合恢复：来源是「生命恢复 / 魔力恢复」二级属性（基础 0，靠装备/状态加） */
+ /* 每回合恢复：来源是「生命恢复 / 魔力恢复」二级属性 */
   function regenRound(){
     var out = [];
     C.units.forEach(function(u){
@@ -8505,7 +8605,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     C.activeId = o.length ? o[0].id : '';
     if(o.length){
       selId = o[0].id;
-      o[0].mv = 0; o[0].mvAp = 0;
+      o[0].mv = 0; o[0].mvAp = 0; o[0].instUsed = 0; o[0].instTgt = [];
       fireEff(o[0], 'turnStart');
     }
     log('战斗开始：第 1 回合，先攻第一 ' + (o.length ? o[0].name : '—'));
@@ -8528,6 +8628,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           if(n > 0) u.cds[k] = n; else delete u.cds[k];
         });
       });
+      C.units.forEach(function(x){ x.instUsed = 0; x.instTgt = []; });
       C.units.forEach(function(x){ fireEff(x, 'roundStart'); });
       regenRound();
       log('第 ' + C.round + ' 回合开始，全体 AP 重置，格挡清零，CD −1');
@@ -8536,12 +8637,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var u = o[i];
     if(!C.started) C.started = true;
     selId = u.id;
-    u.mv = 0; u.mvAp = 0;
+    u.mv = 0; u.mvAp = 0; u.instUsed = 0; u.instTgt = [];
     log('轮到 ' + u.name + ' 行动');
     fireEff(u, 'turnStart');
     commit();
   }
-  /* 清空战斗：先把 HP / MP 写回角色数据，再把战场（单位、记录、阵营、回合）整个清掉 */
+ /* 清空战斗：先把 HP / MP 写回角色数据，再把战场整个清掉 */
   function writeBackHpMp(){
     var n = 0;
     (C.units || []).forEach(function(u){
@@ -8583,20 +8684,57 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     });
     return out;
   }
-  function rollAttack(att, def, mode, counter, weapon, extra, guardId){
+  /* 主动方成功率预测：与 rollAttack 同一套公式，蒙特卡洛取频率 */
+  function predictAttack(att, def, mode, counter, luckN){
+    var A = statsOfU(att), B = statsOfU(def);
+    var ja = battleAttrs(att).judge, jd = battleAttrs(def).judge;
+    var n = Math.max(0, Math.floor(Number(luckN) || 0));
+    var N = 2400, win = 0;
+    for(var i = 0; i < N; i++){
+      var atk = -1;
+      for(var r = 0; r <= n; r++){
+        var v = (mode === 'ranged') ? (A.x + D(A.x) + D(A.x) + ja) : (A.z + D(A.z) + D(A.b) + ja);
+        if(v > atk) atk = v;
+      }
+      var dfn = 0;
+      if(counter === 'dodge') dfn = D(B.f) + D(B.f) + D(B.b) + jd;
+      else if(counter === 'block') dfn = (mode === 'ranged') ? (B.x + D(B.x) + D(B.x) + jd) : (B.z + D(B.z) + D(B.b) + jd);
+      else if(counter === 'counter') dfn = B.x + D(B.x) + D(B.x) + jd;
+      else { win++; continue; }
+      if(atk > dfn) win++;
+    }
+    return win / N;
+  }
+  function luckNow(u){
+    var src = srcOf(u);
+    if(!src || !src.obj) return 0;
+    try{ return (typeof luckLeft === 'function') ? luckLeft(src.obj) : 0; }catch(e){ return 0; }
+  }
+  function spendLuck(u, n){
+    if(!n) return;
+    var src = srcOf(u); if(!src || !src.obj) return;
+    try{ luckSpend(src.obj, n); }catch(e){ __caught(e); }
+  }
+  function rollAttack(att, def, mode, counter, weapon, extra, guardId, luckN){
     var a = srcOf(att), d = srcOf(def);
     if(!a || !d) return;
     var A = statsOfU(att);
-    var atk, atkTxt;
+    var atk = -1, atkTxt = '';
     var ja = battleAttrs(att).judge;
-    if(mode === 'ranged'){ atk = A.x + D(A.x) + D(A.x) + ja; atkTxt = '协调对抗 ' + A.x + '+2D' + A.x + (ja ? '+' + ja + '判定' : '') + ' = ' + atk; }
-    else { atk = A.z + D(A.z) + D(A.b) + ja; atkTxt = '力量对抗 ' + A.z + '+1D' + A.z + '+1D' + A.b + (ja ? '+' + ja + '判定' : '') + ' = ' + atk; }
+    var lkN = Math.max(0, Math.min(luckNow(att), Math.floor(Number(luckN) || 0)));
+    for(var li = 0; li <= lkN; li++){
+      var lv, lt;
+      if(mode === 'ranged'){ lv = A.x + D(A.x) + D(A.x) + ja; lt = '协调对抗 ' + A.x + '+2D' + A.x + (ja ? '+' + ja + '判定' : '') + ' = ' + lv; }
+      else { lv = A.z + D(A.z) + D(A.b) + ja; lt = '力量对抗 ' + A.z + '+1D' + A.z + '+1D' + A.b + (ja ? '+' + ja + '判定' : '') + ' = ' + lv; }
+      if(lv > atk){ atk = lv; atkTxt = lt; }
+    }
+    if(lkN > 0){ atkTxt += '，幸运骰 ×' + lkN + ' 取优'; spendLuck(att, lkN); }
     var pre = '';
     /* 援护：先由符合条件的友方决定是否挡在前面 */
     if(guardId){
       var g = unitById(guardId);
       var gs = guardCandidates(att, def).filter(function(x){ return g && x.u.id === g.id; })[0];
-      if(!g || !gs){ pre = '援护失败（不在可援护范围）；'; }
+ if(!g || !gs){ pre = '援护失败；'; }
       else {
         var G = statsOfU(g), gv = 0;
         if(gs.tier === 0) gv = null;
@@ -8624,12 +8762,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       dfn = B.x + D(B.x) + D(B.x) + jd;
       dfnTxt = '对攻 协调对抗 ' + B.x + '+2D' + B.x + ' = ' + dfn;
     } else if(counter === 'active'){
-      dfnTxt = '主动承受（结算后获得一次主动动作）';
+ dfnTxt = '主动承受';
     }
     var base = Math.max(0, Math.round(A.dmg));
     var dmg = Math.round((base + (Number(weapon) || 0) + (Number(extra) || 0)));
     var note = '';
-    var dodgeOk = (counter === 'dodge' && dfn >= atk);     /* 同值被动方（被攻击者）胜 */
+ var dodgeOk = (counter === 'dodge' && dfn >= atk); /* 同值被动方胜 */
     var blockOk = (counter === 'block' && dfn >= atk);
     var counterOk = (counter === 'counter' && dfn >= atk);
     var cgUsed = false;
@@ -8649,8 +8787,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       }
       var m = applyStrike(def, dmg);
       note += '伤害 ' + dmg + hitText(m) + ' → 实扣 ' + m.fin + '，剩余 HP ' + def.hp;
-      if(counter === 'block' && !blockOk) note += '（防御对抗失败，没有获得格挡）';
-      if(counter === 'counter') note += cgUsed ? '（对攻本小回合已用过，按命中结算）' : '（对攻失败）';
+ if(counter === 'block' && !blockOk) note += '，防御对抗失败，没有获得格挡';
+ if(counter === 'counter') note += cgUsed ? '，对攻本小回合已用过，按命中结算' : '，对攻失败';
       if(counter === 'active'){ def.ap = Math.min(def.apMax || 99, (Number(def.ap) || 0) + 1); note += '，返还 1 AP 用于结算后的主动动作'; }
     }
     log(pre + att.name + ' → ' + def.name + '：攻击 ' + atkTxt + '；对方 ' + dfnTxt + '；' + note);
@@ -8661,14 +8799,17 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 
   /* ---------- 渲染 ---------- */
   function bar(u){
-    var pct = Math.max(0, Math.min(100, u.hpMax ? u.hp / u.hpMax * 100 : 0));
-    var sh = Math.max(0, Number(u.block) || 0);
-    var cap = shieldCap(u);
-    var spct = cap > 0 ? Math.max(0, Math.min(100, sh / cap * 100)) : 0;
-    var sd = Math.max(0, Number(u.shield) || 0);
-    return '<div class="fb-hp"><i style="width:' + pct + '%"></i></div>' +
-      (sh > 0 ? '<div class="fb-shield" title="格挡 ' + sh + ' / ' + cap + '（每回合清零）"><i style="width:' + spct + '%"></i></div>' : '') +
-      (sd > 0 ? '<div class="fb-shield2" title="护盾 ' + sd + '（跨回合保留，格挡之后结算）"><i></i></div>' : '');
+    var hpMax = Math.max(1, Number(u.hpMax) || 1), mpMax = Math.max(1, Number(u.mpMax) || 1);
+    var apMax = Math.max(1, Math.round(Number(u.apMax) || 1)), ap = Math.max(0, Math.round(Number(u.ap) || 0));
+    var hpPct = Math.max(0, Math.min(100, (Number(u.hp) || 0) / hpMax * 100));
+    var mpPct = Math.max(0, Math.min(100, (Number(u.mp) || 0) / mpMax * 100));
+    var apHtml = apMax > 10
+      ? '<div class="fb-vbar ap"><i style="width:' + Math.max(0, Math.min(100, ap / apMax * 100)) + '%"></i></div>'
+      : '<div class="fb-apgrid">' + Array.from({length:apMax}, function(x, i){ return '<i class="' + (i < ap ? 'on' : '') + '"></i>'; }).join('') + '</div>';
+    return '<div class="fb-vbars">' +
+      '<div class="fb-vbar hp"><i style="width:' + hpPct + '%"></i></div>' +
+      '<div class="fb-vbar mp"><i style="width:' + mpPct + '%"></i></div>' +
+      apHtml + '</div>';
   }
   function initList(){
     var o = order(), me = myUnit();
@@ -8707,7 +8848,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
               ' <b style="color:#e0b34d">' + (e.perm ? '∞' : (tt + ' 回合')) + '</b>' +
               (Number(e.stacks) > 1 ? ' <b style="color:#9fd0ff">×' + e.stacks + ' 层</b>' : '') +
               (sumShort ? '<em class="fb-chipsum">' + esc(sumShort) + '</em>' : '') +
-              (ed ? '<i data-delleff="' + i + '" data-uid="' + u.id + '" title="移除这个状态（属性修正同时撤销）">×</i>' : '') + '</span>';
+ (ed ? '<i data-delleff="' + i + '" data-uid="' + u.id + '" title="移除这个状态">×</i>' : '') + '</span>';
           }).join('');
           chips += dots.map(function(d){
             var dt = Math.max(0, Number(d.turns) || 0);
@@ -8731,13 +8872,18 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return h;
   }
   function logHtml(){
-    var rows = C.log.length ? C.log.map(function(l, i){
-      return '<div class="fb-logrow' + (l.snap ? '' : ' nosnap') + '" data-logi="' + i + '" title="' +
-        (l.snap ? '点击回溯到这条记录时的状态' : '这条记录没有可回溯的状态') + '">' + esc(l.txt) + '</div>';
-    }).join('') : '<div class="fb-empty">暂无</div>';
+    var curI = -1;
+    (C.log || []).forEach(function(l, i){ if(curI < 0 && l && C.logAt && l.t === C.logAt) curI = i; });
+    var rows = C.log.length ? C.log.map(function(l, i){ return {l:l, i:i}; })
+      .sort(function(a, b){ return (Number(b.l.t) || 0) - (Number(a.l.t) || 0); })
+      .map(function(x){
+        var l = x.l;
+        return '<div class="fb-logrow' + (l.snap ? '' : ' nosnap') + (x.i === curI ? ' cur' : '') + '" data-logi="' + x.i + '" title="' +
+          (l.snap ? '点击回溯到这条记录时的状态' : '这条记录没有可回溯的状态') + '">' + esc(l.txt) + '</div>';
+      }).join('') : '<div class="fb-empty">暂无</div>';
     var any = C.log.some(function(l){ return l.snap; });
     return '<div class="fb-card"><div class="fb-ct">战斗记录<span class="fb-sub">' + C.log.length + ' 条 · 最新在上</span></div><div class="fb-log">' + rows + '</div>' +
-      (any ? '<div class="fb-loghint">点任意一条可回溯到当时的状态（之后的记录会被丢弃）</div>' : '') + '</div>';
+      (any ? '<div class="fb-loghint">点任意一条回到当时状态，记录不会消失</div>' : '') + '</div>';
   }
   function gridHtml(){
     var aimU = aim ? unitById(aim.uid) : null;
@@ -8745,7 +8891,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(aimU){ (S.spells || []).forEach(function(sp){ if(sp.id === aim.spellId) aimSp = sp; }); }
     var aimR = aimSp ? spellRange(aimSp) : -2;
     var gw = C.gw, gh = C.gh;
-    var h = '<div class="fb-card fb-gridcard"><div class="fb-ct">战场<span class="fb-sub">交点移动 · 1 格 = ' + C.cellMeters + ' 米 · ' + gw + '×' + gh + (aimSp ? ' · 施法中：' + esc(aimSp.name || '魔法') + '（' + rangeText(aimSp) + '、' + areaText(aimSp) + '）' : '') + '</span></div>';
+    var h = '<div class="fb-card fb-gridcard"><div class="fb-ct">战场<span class="fb-sub">交点移动 · 1 格 = ' + C.cellMeters + ' 米 · ' + gw + '×' + gh + (aimSp ? ' · 施法中：' + esc(aimSp.name || '魔法') + ' · ' + rangeText(aimSp) + '、' + areaText(aimSp) : '') + '</span></div>';
 
     if(aimSp && aimSp.hit === 'roll' && aimU){
       var mlSel = battleAttrs(aimU).melee;
@@ -8754,8 +8900,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       });
       var curMode = (aim && (aim.mode === 'melee' || aim.mode === 'ranged')) ? aim.mode : defaultHitMode(aimU);
       h += '<div class="fb-row fb-aimrow">命中判定：' +
-        '<button class="fb-btn' + (curMode === 'melee' ? ' on' : '') + '" data-aimmode="melee"' + (canMeleeNow ? '' : ' disabled') + '>近战（壮硕+1D壮硕+1D爆发）</button>' +
-        '<button class="fb-btn' + (curMode === 'ranged' ? ' on' : '') + '" data-aimmode="ranged">远程（协调+2D协调）</button>' +
+ '<button class="fb-btn' + (curMode === 'melee' ? ' on' : '') + '" data-aimmode="melee"' + (canMeleeNow ? '' : ' disabled') + '>近战</button>' +
+ '<button class="fb-btn' + (curMode === 'ranged' ? ' on' : '') + '" data-aimmode="ranged">远程</button>' +
         '<span class="fb-note">近战距离 ' + metersText(mlSel) + '，仅在范围内可选近战，超出自动按远程判定</span></div>';
     }
     h += '<div class="fb-vex" id="fbVex" data-gw="' + gw + '" data-gh="' + gh + '" style="aspect-ratio:' + gw + '/' + gh + '">';
@@ -8791,10 +8937,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   /* 战斗公式与文案的唯一出处：改公式只改这里，属性表和规则说明都从这取 */
   var RULES = {
     hp:'壮硕×6', mp:'壮硕×3+精神×3', ap:'3+⌊基础协调/15⌋+⌊附加协调/25⌋+传奇协调',
-    dmg:'爆发+精神+传奇爆发×爆发', def:'(反应+壮硕+协调)/2', dr:'0（常驻，只能靠装备/状态增加）',
+ dmg:'爆发+精神+传奇爆发×爆发', def:'(反应+壮硕+协调)/2', dr:'0',
     blk:'壮硕×3', judge:'⌊幸运/3⌋', move:'(爆发+协调)/4×负重', melee:'体型²×0.3+武器体积',
-    hpRec:'0（每回合，只能靠装备/状态增加；战外 10% 上限 / 时）',
-    mpRec:'0（每回合，只能靠装备/状态增加；战外 10% 上限 / 时）',
+ hpRec:'0',
+ mpRec:'0',
     chain:['基础防御','减伤','格挡','护盾','HP']
   };
   function defenseChainHtml(u){
@@ -8820,22 +8966,18 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       h += '<tr><td>' + p[1] + '</td><td>' + (Number(src[p[0]]) || 0) + '</td><td><b>' + s.F[p[0]] + '</b></td></tr>';
     });
     h += '</tbody></table>';
-    h += defenseChainHtml(u);
-    h += '<table class="fb-tb"><thead><tr><th>战斗属性</th><th>当前 / 上限</th><th>公式</th></tr></thead><tbody>' +
-      '<tr><td>生命 HP</td><td><b class="v-hp">' + u.hp + ' / ' + u.hpMax + '</b></td><td class="fx">' + RULES.hp + '</td></tr>' +
-      '<tr><td>魔力 MP</td><td><b class="v-mp">' + u.mp + ' / ' + u.mpMax + '</b></td><td class="fx">' + RULES.mp + '</td></tr>' +
-      '<tr><td>行动力 AP</td><td><b class="v-ap">' + u.ap + ' / ' + u.apMax + '</b></td><td class="fx">' + RULES.ap + '</td></tr>' +
-      '<tr><td>瞬发（传奇反应）</td><td><b class="v-inst">' + ((typeof legendOf === 'function') ? legendOf(s.F).fan : 0) + ' / 小回合</b></td><td class="fx">每点传奇反应 +1 次瞬发</td></tr>' +
-      '<tr><td>基础伤害</td><td>' + s.dmg + '</td><td class="fx">' + RULES.dmg + '</td></tr>' +
-      '<tr><td>基础防御</td><td>' + s.def + '</td><td class="fx">' + RULES.def + '</td></tr>' +
-      '<tr><td>减伤</td><td><b class="v-dr">' + (s.dr || 0) + '</b></td><td class="fx">' + RULES.dr + '</td></tr>' +
-      '<tr><td>格挡</td><td><b class="v-blk">' + (u.block || 0) + ' / ' + (s.blk || 0) + '</b></td><td class="fx">' + RULES.blk + '（防御成功补满；每回合开始清零）</td></tr>' +
-      '<tr><td>护盾</td><td><b class="v-shd">' + (u.shield || 0) + '</b></td><td class="fx">状态/专长给予（跨回合保留，格挡扣完后结算）</td></tr>' +
-      '<tr><td>生命恢复</td><td><b class="v-hpr">' + (s.hpRec || 0) + '</b></td><td class="fx">' + RULES.hpRec + '</td></tr>' +
-      '<tr><td>魔力恢复</td><td><b class="v-mpr">' + (s.mpRec || 0) + '</b></td><td class="fx">' + RULES.mpRec + '</td></tr>' +
-      '<tr><td>全判定加成</td><td>' + s.judge + '</td><td class="fx">' + RULES.judge + '</td></tr>' +
-      '<tr><td>移速</td><td>' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.spd) + ' / AP' : '—'; })() + '</td><td class="fx">' + RULES.move + '</td></tr>' +
-      '<tr><td>近战距离</td><td><b class="v-melee">' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.melee) : '—'; })() + '</b></td><td class="fx">' + RULES.melee + '</td></tr>' +
+    h += '<table class="fb-tb"><thead><tr><th>战斗属性</th><th>当前</th></tr></thead><tbody>' +
+      '<tr><td>基础伤害</td><td>' + s.dmg + '</td></tr>' +
+      '<tr><td>基础防御</td><td>' + s.def + '</td></tr>' +
+      '<tr><td>减伤</td><td><b class="v-dr">' + (s.dr || 0) + '</b></td></tr>' +
+      '<tr><td>格挡</td><td><b class="v-blk">' + (u.block || 0) + ' / ' + (s.blk || 0) + '</b></td></tr>' +
+      '<tr><td>护盾</td><td><b class="v-shd">' + (u.shield || 0) + '</b></td></tr>' +
+      '<tr><td>生命恢复</td><td><b class="v-hpr">' + (s.hpRec || 0) + '</b></td></tr>' +
+      '<tr><td>魔力恢复</td><td><b class="v-mpr">' + (s.mpRec || 0) + '</b></td></tr>' +
+      '<tr><td>全判定加成</td><td>' + s.judge + '</td></tr>' +
+      '<tr><td>幸运骰</td><td><b class="v-luck">' + (function(){ var lg2 = legendOf(s.F); return luckNow(u) + ' / ' + lg2.xing; })() + '</b></td></tr>' +
+      '<tr><td>移速</td><td>' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.spd) + ' / AP' : '—'; })() + '</td></tr>' +
+      '<tr><td>近战距离</td><td><b class="v-melee">' + (function(){ var b = battleAttrs(u); return b.ok ? metersText(b.melee) : '—'; })() + '</b></td></tr>' +
       '</tbody></table>';
     return h;
   }
@@ -8867,16 +9009,22 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         else cost += n;
       });
       var enough = (cost <= 0) || (u.mp >= cost);
+      var castType = s.castType || '主动';
+      var typeAp = castType === '强制瞬发' ? 3 : (castType === '瞬发' ? 1 : 2);
+      var instMax = 1 + Math.max(0, legendOf(statsOfU(u).F).fan);
+      var instLeft = Math.max(0, instMax - (Number(u.instUsed) || 0));
       var castAp = s.chant ? (Number(s.chantVal) || 0) : 0;
-      var apOk = u.ap >= castAp + apCostB;
-      var ok = cd <= 0 && enough && apOk;
+      var apOk = u.ap >= castAp + apCostB + typeAp;
+      var ok = cd <= 0 && enough && apOk && !(castType === '瞬发' && instLeft <= 0);
       var btn = editable ? '<button class="fb-use" data-use-spell="' + s.id + '"' + (ok ? '' : ' disabled') + '>使用</button>' : '';
       var costTxt = [];
       if(cost) costTxt.push('魔力 ' + cost);
       if(hpCostB) costTxt.push('生命 ' + hpCostB);
       if(apCostB) costTxt.push('行动力 ' + apCostB);
       if(matsB.length) costTxt.push('素材 ' + matsB.join('、'));
-      var meta = (costTxt.length ? costTxt.join(' · ') : '无消耗') + ' · ' + (castAp > 0 ? '吟唱 ' + castAp + ' AP' : '瞬发') +
+      var meta = (costTxt.length ? costTxt.join(' · ') : '无消耗') + ' · ' + castType + ' ' + typeAp + ' AP' +
+        (castAp > 0 ? ' · 吟唱 ' + castAp + ' AP' : '') +
+        (castType === '瞬发' ? ' · 剩 ' + instLeft + '/' + instMax : '') +
         ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪') + '<br>射程 ' + rangeText(s) + ' · 范围 ' + areaText(s) + (s.hit === 'roll' ? ' · 需命中判定' : (s.hit === 'fixed' ? ' · 固定判定 ' + (Number(s.hitRate) || 0) + '%' : (s.hit === 'contest' ? ' · 属性对抗' : ' · 必中')));
       h += row(esc(s.name || '未命名') + '<em>' + (Number(s.ring) || 0) + '环 · ' + esc((s.cats || []).join('/') || '无系') + '</em>', meta, btn, !ok);
     });
@@ -8887,9 +9035,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!act.length) h += '<div class="fb-empty">没有主动专长。</div>';
     act.forEach(function(s){
       var cd = Number(u.cds[s.id]) || 0;
-      var btn = editable ? '<button class="fb-use" data-use-spec="' + s.id + '"' + (cd <= 0 ? '' : ' disabled') + '>使用</button>' : '';
+      var st2 = s.castType || '主动';
+      var tAp = st2 === '强制瞬发' ? 3 : (st2 === '瞬发' ? 1 : 2);
+      var iMax = 1 + Math.max(0, legendOf(statsOfU(u).F).fan);
+      var iLeft = Math.max(0, iMax - (Number(u.instUsed) || 0));
+      var usable = cd <= 0 && u.ap >= tAp && !(st2 === '瞬发' && iLeft <= 0);
+      var btn = editable ? '<button class="fb-use" data-use-spec="' + s.id + '"' + (usable ? '' : ' disabled') + '>使用</button>' : '';
       h += row(esc(s.name || '未命名') + '<em>' + esc(s.rank || '') + (s.rarity ? ' · ' + esc(s.rarity) : '') + '</em>',
-        esc(s.effect || '无描述') + ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪'), btn, cd > 0);
+        esc(s.effect || '无描述') + ' · ' + st2 + ' ' + tAp + ' AP' + (st2 === '瞬发' ? ' · 剩 ' + iLeft + '/' + iMax : '') + ' · CD ' + (cd > 0 ? cd + ' 回合' : '就绪'), btn, !usable);
     });
     h += '</div>';
     h += '<div class="fb-ct">被动专长</div><div class="fb-ablist">';
@@ -8906,18 +9059,20 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!canControl(u) && !isAdmin()) return '';
     if(turnLocked(u)) return '';
     var rows = C.units.filter(function(x){ return (Number(x.hp) || 0) > 0; }).map(function(x){
-      return '<option value="' + x.id + '">' + esc(x.name) + '（' + esc(campName(x.camp)) + '）</option>';
+ return '<option value="' + x.id + '">' + esc(x.name) + ' · ' + esc(campName(x.camp)) + '</option>';
     }).join('');
     return '<div class="fb-ct">攻击 / 判定</div>' +
       '<div class="fb-att">' +
       '<label>目标<select id="fbTgt">' + rows + '</select></label>' +
-      '<label>判定方式<select id="fbMode"><option value="melee">近战（力量对抗）</option><option value="ranged">远程（协调对抗）</option></select><span class="fb-note" id="fbModeTip"></span></label>' +
+ '<label>判定方式<select id="fbMode"><option value="melee">近战</option><option value="ranged">远程</option></select><span class="fb-note" id="fbModeTip"></span></label>' +
       '<label>对方应对<select id="fbCounter"><option value="dodge">闪避</option><option value="block">防御</option><option value="counter">对攻</option><option value="active">主动承受</option><option value="none">不应对</option></select></label>' +
       '<label>援护<select id="fbGuard"><option value="">无人援护</option></select></label>' +
       '<label>武器伤害<input id="fbWeapon" type="number" step="1" value="0"></label>' +
       '<label>附加伤害<input id="fbExtra" type="number" step="1" value="0"></label>' +
-      '<button id="fbRoll" class="primary">掷骰结算（消耗 2 AP）</button></div>' +
-      '<div class="fb-rule">命中：近战→力量对抗（壮硕+1D壮硕+1D爆发），远程→协调对抗（协调+2D协调）；出值相同被动方（被攻击者）胜。<br>应对：闪避 2D反应+1D爆发（成功不受伤）；防御 近战力量/远程协调（成功补满格挡）；对攻 协调对抗（成功抵消，每小回合一次）；主动承受（吃满伤害，结算后返还 1 AP 做主动动作）。<br>援护：同阵营、1×移速内可拦，0.3×移速内必成、0.6×移速内需敏捷对抗≥对方 50%、更远需胜出；援护者只能防御或主动。<br>受伤顺序：' + RULES.chain.join(' → ') + '（格挡每回合开始清零，护盾跨回合保留）。<br>伤害=基础伤害+武器伤害+附加。</div>';
+      '<label>幸运骰<input id="fbLuck" type="number" step="1" min="0" value="0"><span class="fb-note" id="fbLuckTip"></span></label>' +
+ '<button id="fbRoll" class="primary">掷骰结算 · 2 AP</button></div>' +
+      '<div class="fb-pred" id="fbPred"></div>' +
+ '<div class="fb-rule">命中：近战按力量对抗，远程按协调对抗，出值相同被动方胜。<br>应对：闪避为 2D反应+1D爆发，成功不受伤；防御按近战力量或远程协调，成功补满格挡；对攻按协调对抗，成功抵消，每小回合一次；主动承受吃满伤害，结算后返还 1 AP 做主动动作。<br>援护：同阵营、1×移速内可拦，0.3×移速内必成、0.6×移速内需敏捷对抗不低于对方 50%、更远需胜出；援护者只能防御或主动。<br>伤害 = 基础伤害 + 武器伤害 + 附加。</div>';
   }
   function sideHtml(){
     var u = unitById(selId) || myUnit() || C.units[0];
@@ -9026,7 +9181,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(occ){ toast('这一格站着 ' + occ.name + '，换一格'); return; }
         var dx = x - u.px, dy = y - u.py;
         var steps = Math.max(Math.abs(dx), Math.abs(dy));        /* 路径格子数：挡人 / 跳跃判定用 */
-        var lineCells = Math.sqrt(dx * dx + dy * dy);            /* 直线距离（格）：移动计费 */
+ var lineCells = Math.sqrt(dx * dx + dy * dy); /* 直线距离：移动计费 */
         var meters = lineCells * C.cellMeters;
         var ba = battleAttrs(u);
         /* 直线路径上有单位挡着：要靠跳跃距离越过去 */
@@ -9049,14 +9204,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         }
         var need = 0;
         if(C.started){
-          if(ba.ok && ba.kind === 'char' && ba.spd <= 0 && !isAdmin()){ toast('移速为 0（负重脱力），走不动'); return; }
-          var perAp = ba.perAp > 0 ? ba.perAp : C.cellMeters;     /* 1 AP = 移速（米） */
+ if(ba.ok && ba.kind === 'char' && ba.spd <= 0 && !isAdmin()){ toast('移速为 0，走不动'); return; }
+ var perAp = ba.perAp > 0 ? ba.perAp : C.cellMeters; /* 1 AP = 移速 */
           var mv0 = Number(u.mv) || 0, spent0 = Number(u.mvAp) || 0;
           var totalNeed = Math.ceil((mv0 + meters) / perAp - 1e-9);
           need = Math.max(0, totalNeed - spent0);
           if(need > u.ap){
             var leftM = Math.max(0, (spent0 + u.ap) * perAp - mv0);
-            toast('直线 ' + r1(lineCells) + ' 格（' + metersText(meters) + '）要 ' + need + ' AP，现在只剩 ' + u.ap + ' AP；本回合还能走 ' + metersText(leftM) + '（1 AP = 移速 ' + metersText(perAp) + '）');
+            toast('直线 ' + r1(lineCells) + ' 格 · ' + metersText(meters) + '，要 ' + need + ' AP，现在只剩 ' + u.ap + ' AP；本回合还能走 ' + metersText(leftM) + '，1 AP = 移速 ' + metersText(perAp));
             return;
           }
           u.ap -= need;
@@ -9067,7 +9222,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         u.px = x; u.py = y;
         fireEff(u, 'move');
         log(u.name + (crossed ? ' 跃过 ' + crossed.name + ' 移动到 ' : ' 移动到 ') + '(' + x + ',' + y + ')' +
-          (C.started ? '，直线 ' + r1(lineCells) + ' 格 / ' + metersText(meters) + '，AP −' + need + '（本回合累计 ' + metersText(u.mv) + '）' : ''));
+          (C.started ? '，直线 ' + r1(lineCells) + ' 格 / ' + metersText(meters) + '，AP −' + need + '，本回合累计 ' + metersText(u.mv) : ''));
         commit();
       };
     });
@@ -9149,7 +9304,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var canMelee = d <= m + 1e-9;
       if(ml) ml.disabled = !canMelee;
       if(!canMelee && modeSel.value === 'melee') modeSel.value = 'ranged';
-      if(modeTip) modeTip.textContent = '距离 ' + metersText(d) + ' / 近战 ' + metersText(m) + (canMelee ? '（近战可选）' : '（只能远程）');
+ if(modeTip) modeTip.textContent = '距离 ' + metersText(d) + ' / 近战 ' + metersText(m) + (canMelee ? '，近战可选' : '，只能远程');
     }
     function fillGuard(){
       var gs = q('#fbGuard'); if(!gs) return;
@@ -9159,9 +9314,30 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         return '<option value="' + x.u.id + '">' + esc(x.u.name) + '（' + metersText(x.d) + ' · ' + (x.tier === 0 ? '必成' : (x.tier === 1 ? '需≥对方50%' : '需胜出')) + '）</option>';
       }).join('');
     }
-    if(tgtSel) tgtSel.onchange = function(){ refreshModeLimit(); fillGuard(); };
+    var predEl = q('#fbPred'), luckEl = q('#fbLuck');
+    function updPred(){
+      if(!predEl) return;
+      var att = actingUnit();
+      var def = tgtSel ? unitById(tgtSel.value) : null;
+      var cap = att ? luckNow(att) : 0;
+      if(luckEl) luckEl.max = String(cap);
+      var n = Math.max(0, Math.min(cap, Math.floor(Number(luckEl && luckEl.value) || 0)));
+      var tip = q('#fbLuckTip'); if(tip) tip.textContent = '今日剩 ' + cap;
+      if(!att || !def || att.id === def.id){ predEl.textContent = ''; return; }
+      var md0 = modeSel ? modeSel.value : 'melee';
+      var cn0 = q('#fbCounter') ? q('#fbCounter').value : 'dodge';
+      var p0 = predictAttack(att, def, md0, cn0, 0);
+      var p1 = predictAttack(att, def, md0, cn0, n);
+      predEl.innerHTML = '主动方命中率 <b>' + Math.round(p0 * 100) + '%</b>' +
+        (n > 0 ? '　投 ' + n + ' 颗幸运骰后 <b>' + Math.round(p1 * 100) + '%</b>' : '　投幸运骰可提升');
+    }
+    if(tgtSel) tgtSel.onchange = function(){ refreshModeLimit(); fillGuard(); updPred(); };
+    var mcSel = q('#fbCounter'); if(mcSel) mcSel.onchange = updPred;
+    if(modeSel) modeSel.onchange = updPred;
+    if(luckEl) luckEl.oninput = updPred;
     refreshModeLimit();
     fillGuard();
+    updPred();
     var rol = q('#fbRoll');
     if(rol) rol.onclick = function(){
       var att = actingUnit();
@@ -9170,10 +9346,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(!canControl(att) && !isAdmin()){ toast('只能操作自己的单位'); return; }
       if(turnLocked(att)){ toast(lockTip(att)); return; }
       if(att.id === def.id){ toast('不能攻击自己'); return; }
-      if(C.started && att.ap < 2){ toast('AP 不足（攻击需 2 AP）'); return; }
+ if(C.started && att.ap < 2){ toast('AP 不足，攻击需 2 AP'); return; }
       var md = q('#fbMode').value, ml = battleAttrs(att).melee;
       if(md === 'melee' && distMeters(att, def) > ml + 1e-9){ toast('目标距离 ' + metersText(distMeters(att, def)) + '，超出近战距离 ' + metersText(ml) + '，只能远程判定'); return; }
-      rollAttack(att, def, md, q('#fbCounter').value, q('#fbWeapon').value, q('#fbExtra').value, q('#fbGuard') ? q('#fbGuard').value : '');
+      rollAttack(att, def, md, q('#fbCounter').value, q('#fbWeapon').value, q('#fbExtra').value, q('#fbGuard') ? q('#fbGuard').value : '', q('#fbLuck') ? q('#fbLuck').value : 0);
     };
     var mc = q('#fbMvCampGo');
     if(mc) mc.onclick = function(){
@@ -9247,7 +9423,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(turnLocked(u)){ toast(lockTip(u)); return; }
         var sp = null; (S.spells || []).forEach(function(s){ if(s.id === b.dataset.useSpell) sp = s; });
         if(!sp) return;
-        /* 未开战 / 不能操作这个单位：保持原来的直接施放（不校验地形） */
+ /* 未开战 / 不能操作这个单位：保持原来的直接施放 */
         if(!C.started || !canControl(u)){
           if(castSpell(u, sp, null)){ aim = null; commit(); }
           return;
@@ -9255,7 +9431,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         var cd = Number(u.cds[sp.id]) || 0;
         if(cd > 0){ toast('「' + (sp.name || '魔法') + '」还在冷却，剩 ' + cd + ' 回合'); return; }
         aim = {spellId: sp.id, uid: u.id, mode: defaultHitMode(u)};
-        toast('选一个交点作为「' + (sp.name || '魔法') + '」的落点（射程 ' + rangeText(sp) + '、范围 ' + areaText(sp) + '）');
+        toast('选一个交点作为「' + (sp.name || '魔法') + '」的落点，射程 ' + rangeText(sp) + '、范围 ' + areaText(sp));
         render();
       };
     });
@@ -9267,11 +9443,22 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(!sp) return;
         var spCd = Number(u.cds[sp.id]) || 0;
         if(spCd > 0){ toast('「' + (sp.name || '专长') + '」还在冷却，剩 ' + spCd + ' 回合'); return; }
+        var st2 = sp.castType || '主动';
+        var tAp = st2 === '强制瞬发' ? 3 : (st2 === '瞬发' ? 1 : 2);
+        var iMax = 1 + Math.max(0, legendOf(statsOfU(u).F).fan);
+        if(C.started){
+          if(st2 !== '强制瞬发' && C.activeId && C.activeId !== u.id){ toast('「' + (sp.name || '专长') + '」是' + st2 + '，只能在自己的回合使用'); return; }
+          if(st2 === '瞬发' && (Number(u.instUsed) || 0) >= iMax){ toast('本小回合的瞬发次数已用完'); return; }
+        }
+        var tgtSel = document.getElementById('fbTgt');
+        var tgtU = tgtSel ? unitById(tgtSel.value) : null;
+        if(st2 === '瞬发' && tgtU && (u.instTgt || []).indexOf(tgtU.id) >= 0){ toast('本小回合已经对 ' + tgtU.name + ' 瞬发过一次'); return; }
+        if(u.ap < tAp){ toast('AP 不足：需要 ' + tAp + '，当前 ' + u.ap); return; }
         var spCost = 0; (sp.costs || []).forEach(function(x){ if(/魔力|MP/i.test(x.k || '')) spCost += Number(x.v) || 0; });
         if(spCost > u.mp){ toast('魔力不足：需要 ' + spCost + '，当前 ' + u.mp); return; }
         if(spCost > 0) u.mp -= spCost;
-        var tgtSel = document.getElementById('fbTgt');
-        var tgtU = tgtSel ? unitById(tgtSel.value) : null;
+        u.ap = Math.max(0, u.ap - tAp);
+        if(st2 === '瞬发'){ u.instUsed = (Number(u.instUsed) || 0) + 1; if(tgtU) u.instTgt = (u.instTgt || []).concat([tgtU.id]); }
         if(!runSpecAct(u, sp, tgtU)) return;
         fireEff(u, 'act');
         fireEff(u, 'costAP');
@@ -9303,7 +9490,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   window.__cbtActive = function(){ return !!(C && C.started); };
   window.__cbtWriteBack = writeBackHpMp;
 
-  /* 开局只读本地；若启动时就停在战斗页（脚本在 setTab 之后加载），补一次渲染 */
+ /* 开局只读本地；若启动时就停在战斗页，补一次渲染 */
   C = loadCbt();
   (function(){
     var pane = document.getElementById('paneFight');

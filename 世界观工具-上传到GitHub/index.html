@@ -7511,13 +7511,19 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .fb-hpl,#paneFight .fb-apl{font-size:11px;color:#aab4c3}
 #paneFight .fb-now{font-size:10px;color:#0d1b12;background:#4ade80;border-radius:5px;padding:0 5px;font-weight:700}
 #paneFight .fb-vitals{display:flex;flex-wrap:wrap;gap:9px;font-size:11.5px;padding:2px 0 4px 33px}
-#paneFight .fb-vitals .v-hp{color:#4ade80}
+#paneFight .fb-vitals .v-hp{color:#ff9aa2}
 #paneFight .fb-vitals .v-mp{color:#6fa8ff}
 #paneFight .fb-vitals .v-ap{color:#f0c674}
 #paneFight .fb-vbars{display:flex;flex-direction:column;gap:3px;margin:0 0 6px 33px}
 #paneFight .fb-vbar{height:6px;background:#1b1f27;border-radius:3px;overflow:hidden}
+#paneFight .fb-hprow{position:relative;display:flex;align-items:center;height:15px}
+#paneFight .fb-hprow .fb-vbar{flex:1}
+#paneFight .fb-vbar.hp.hasblk{box-shadow:0 0 0 1px rgba(127,178,240,.55) inset,0 0 5px rgba(127,178,240,.28)}
+#paneFight .fb-blk,#paneFight .fb-shd{position:absolute;top:50%;transform:translateY(-50%);pointer-events:none}
+#paneFight .fb-blk{left:-4px}
+#paneFight .fb-shd{right:-4px}
 #paneFight .fb-vbar i{display:block;height:100%;border-radius:3px}
-#paneFight .fb-vbar.hp i{background:#4ade80}
+#paneFight .fb-vbar.hp i{background:#e8555f}
 #paneFight .fb-vbar.mp i{background:#6fa8ff}
 #paneFight .fb-apgrid{display:flex;gap:2px;height:8px}
 #paneFight .fb-apgrid i{flex:1;background:#2a303c;border-radius:2px}
@@ -8151,11 +8157,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var st = statsOfU(o);
     return Math.max(0, Math.round(Number(st.blk) || 0));
   }
-  function clampBlock(u){
-    if(!u) return;
-    var cap = shieldCap(u);
-    if((Number(u.block) || 0) > cap) u.block = Math.max(0, cap);
-  }
+  /* 格挡不再设上限：属性值只作为「防御成功补满到多少」的基准 */
+  function clampBlock(u){ void u; }
   function applyStrike(o, raw){
     var st = statsOfU(o);
     var armor = Math.max(0, Math.round(Number(st.def) || 0));
@@ -8163,9 +8166,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var left = Math.max(0, Number(raw) || 0);
     var a1 = Math.min(left, armor); left -= a1;
     var d1 = Math.min(left, dr); left -= d1;
-    var cap = Math.max(0, Math.round(Number(st.blk) || 0));
     var cur = Math.max(0, Number(o.block) || 0);
-    if(cur > cap) cur = cap;
     var b1 = Math.min(left, cur);
     o.block = fmtNum(cur - b1);
     left -= b1;
@@ -8798,16 +8799,33 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
 
   /* ---------- 渲染 ---------- */
+  /* 盾牌徽记：格挡为淡蓝，护盾为白色，盾内写数值 */
+  function shieldBadge(val, kind){
+    var t = String(Math.max(0, Math.round(Number(val) || 0)));
+    var fsz = t.length >= 4 ? 5.4 : (t.length === 3 ? 6.4 : 7.6);
+    var fill = kind === 'blk' ? 'rgba(127,178,240,.22)' : 'rgba(255,255,255,.16)';
+    var stroke = kind === 'blk' ? 'rgba(127,178,240,.9)' : 'rgba(255,255,255,.85)';
+    var color = kind === 'blk' ? '#d7e8ff' : '#ffffff';
+    return '<svg class="fb-' + kind + '" width="19" height="17" viewBox="0 0 20 18" aria-hidden="true">' +
+      '<path d="M10 1 L18 3.4 V9.2 C18 12.9 14.4 16.1 10 17 C5.6 16.1 2 12.9 2 9.2 V3.4 Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.1"/>' +
+      '<text x="10" y="11.6" text-anchor="middle" font-size="' + fsz + '" font-weight="700" fill="' + color + '">' + esc(t) + '</text></svg>';
+  }
   function bar(u){
     var hpMax = Math.max(1, Number(u.hpMax) || 1), mpMax = Math.max(1, Number(u.mpMax) || 1);
     var apMax = Math.max(1, Math.round(Number(u.apMax) || 1)), ap = Math.max(0, Math.round(Number(u.ap) || 0));
     var hpPct = Math.max(0, Math.min(100, (Number(u.hp) || 0) / hpMax * 100));
     var mpPct = Math.max(0, Math.min(100, (Number(u.mp) || 0) / mpMax * 100));
+    var blkCap = 0;
+    try{ blkCap = Math.max(0, Math.round(Number(statsOfU(u).blk) || 0)); }catch(e){ blkCap = 0; }
     var apHtml = apMax > 10
       ? '<div class="fb-vbar ap"><i style="width:' + Math.max(0, Math.min(100, ap / apMax * 100)) + '%"></i></div>'
       : '<div class="fb-apgrid">' + Array.from({length:apMax}, function(x, i){ return '<i class="' + (i < ap ? 'on' : '') + '"></i>'; }).join('') + '</div>';
     return '<div class="fb-vbars">' +
-      '<div class="fb-vbar hp"><i style="width:' + hpPct + '%"></i></div>' +
+      '<div class="fb-hprow">' +
+        '<div class="fb-vbar hp' + (blkCap > 0 ? ' hasblk' : '') + '"><i style="width:' + hpPct + '%"></i></div>' +
+        (blkCap > 0 ? shieldBadge(u.block, 'blk') : '') +
+        ((Number(u.shield) || 0) > 0 ? shieldBadge(u.shield, 'shd') : '') +
+      '</div>' +
       '<div class="fb-vbar mp"><i style="width:' + mpPct + '%"></i></div>' +
       apHtml + '</div>';
   }
@@ -8970,7 +8988,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       '<tr><td>基础伤害</td><td>' + s.dmg + '</td></tr>' +
       '<tr><td>基础防御</td><td>' + s.def + '</td></tr>' +
       '<tr><td>减伤</td><td><b class="v-dr">' + (s.dr || 0) + '</b></td></tr>' +
-      '<tr><td>格挡</td><td><b class="v-blk">' + (u.block || 0) + ' / ' + (s.blk || 0) + '</b></td></tr>' +
+      '<tr><td>格挡</td><td><b class="v-blk">' + (u.block || 0) + '</b></td></tr>' +
       '<tr><td>护盾</td><td><b class="v-shd">' + (u.shield || 0) + '</b></td></tr>' +
       '<tr><td>生命恢复</td><td><b class="v-hpr">' + (s.hpRec || 0) + '</b></td></tr>' +
       '<tr><td>魔力恢复</td><td><b class="v-mpr">' + (s.mpRec || 0) + '</b></td></tr>' +

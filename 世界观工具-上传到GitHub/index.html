@@ -117,6 +117,17 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .pnavbtn.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .pcontent{flex:1;min-width:0}
 .attrrow{display:grid;grid-template-columns:minmax(0,1fr) 96px 96px 96px;gap:10px;align-items:center;padding:6px 10px;background:#2c3340;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+/* 一级属性专用五行：最后多一列「传奇」 */
+.pqrow{display:grid;grid-template-columns:minmax(0,1fr) 92px 84px 84px 56px;gap:9px;align-items:center;padding:6px 10px;background:#2c3340;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+.pqrow.head{background:none;border-color:transparent;padding:0 10px;margin-bottom:4px;font-size:11px;color:var(--mut)}
+.pqrow.head>span:nth-child(n+2){text-align:right}
+.pqrow>span:nth-child(2){text-align:right;font-size:13px}
+.pqrow .ex{text-align:right;color:#aab4c3;font-size:12px}
+.pqrow b{text-align:right;font-size:13px;white-space:nowrap}
+.pqrow b.lg{color:var(--gold);font-weight:700}
+.pqrow input{width:100%;padding:4px 6px;font-size:12px}
+.legendline{margin-top:8px;padding:6px 8px;border-radius:8px;background:var(--soft);font-size:12px;color:#cfd6e2;line-height:1.6}
+@media (max-width:900px){ .pqrow{grid-template-columns:minmax(64px,1fr) 60px 46px 50px 34px;gap:5px;padding:5px 7px} .pqrow b{font-size:12px} }
 .attrrow.head{background:none;border:1px solid transparent;padding:0 10px;margin-bottom:4px;font-size:11px;color:var(--mut)}
 .attrrow.head>span:nth-child(n+2){text-align:right}
 .attrrow>span:nth-child(2){text-align:right}
@@ -887,14 +898,57 @@ function parseDiceExpr(expr, attrs){
   }
   return terms;
 }
-function diceSideNum(term, attrs){
-  if(Number.isFinite(term.side)) return term.side;
+/* 通用属性公式：编号、中文属性名、传奇属性名、乘除与括号都能算
+   例：传奇精神*2d协调+壮硕+1.5 */
+const ATTR_CN = {zhuo:'壮硕', bao:'爆发', xie:'协调', fan:'反应', jing:'精神', xing:'幸运'};
+function attrVarMap(F){
+  const map = [];
+  ['zhuo','bao','xie','fan','jing','xing'].forEach(function(k){
+    const v = Math.max(0, Number(F && F[k]) || 0);
+    map.push(['传奇' + ATTR_CN[k], Math.floor(v / 30)]);
+    map.push([ATTR_CN[k], v]);
+  });
+  return map;
+}
+function evalAttrFormula(expr, F){
+  let src = String(expr == null ? '' : expr)
+    .replace(/\s+/g,'').replace(/[×xX]/g,'*').replace(/＋/g,'+').replace(/－/g,'-')
+    .replace(/（/g,'(').replace(/）/g,')');
+  if(!src) return null;
+  const vars = attrVarMap(F);
+  const detail = [];
+  /* 骰子：Nd属性 / Nd传奇属性 / Nd6 */
+  src = src.replace(/(\d*)d((?:传奇)?[\u4e00-\u9fa5]{1,4}|\d+)/gi, function(m, n, side){
+    const count = n === '' ? 1 : Math.max(1, Math.min(200, Number(n) || 1));
+    let sideVal = 6;
+    if(/^\d+$/.test(side)) sideVal = Math.max(1, Number(side));
+    else { for(let i = 0; i < vars.length; i++){ if(vars[i][0] === side){ sideVal = Math.max(1, vars[i][1]); break; } } }
+    let sum = 0;
+    for(let i = 0; i < count; i++) sum += 1 + Math.floor(Math.random() * sideVal);
+    detail.push('+' + count + 'd' + sideVal + '(' + sum + ')');
+    return String(sum);
+  });
+  vars.sort(function(a,b){ return b[0].length - a[0].length; })
+      .forEach(function(p){ src = src.split(p[0]).join('(' + p[1] + ')'); });
+  if(!/^[0-9+\-*/(). ]+$/.test(src)) return null;
+  let total;
+  try{ total = Function('"use strict";return (' + src + ');')(); }
+  catch(e){ return null; }
+  if(typeof total !== 'number' || !isFinite(total)) return null;
+  return {total: total, detail: detail.join(' ')};
+}
+function diceSideNum(term, attrs){  if(Number.isFinite(term.side)) return term.side;
   if(typeof term.side === 'string' && /^\d+$/.test(term.side)) return Math.max(1, Number(term.side));
   const key = term.side;
   const v = attrs ? Number(attrs[key]) || 0 : 0;
   return Math.max(1, v);
 }
 function rollDiceExprTotal(expr, attrs){
+  /* 带乘号或「传奇X」的公式走通用表达式求值：传奇精神*2d协调+壮硕+1.5 */
+  if(/传奇|[*\/]/.test(String(expr||''))){
+    const fx = evalAttrFormula(expr, attrs);
+    if(fx) return {total: Math.round(fx.total * 10) / 10, detail: fx.detail || ('=' + (Math.round(fx.total*10)/10))};
+  }
   const terms = parseDiceExpr(expr, attrs);
   let total = 0, detail = [];
   terms.forEach(function(t){
@@ -908,6 +962,8 @@ function rollDiceExprTotal(expr, attrs){
   return {total:total, detail:detail.join(' ')};
 }
 function diceExprText(expr, attrs){
+  const raw = String(expr||'');
+  if(/传奇|[*\/]/.test(raw)) return raw.replace(/\s+/g,'') || '（空）';
   const terms = parseDiceExpr(expr, attrs);
   if(!terms.length) return '（空）';
   return terms.map(function(t){
@@ -2375,12 +2431,13 @@ function derived(c){
   else { stName='脱力'; stMult=0; }
   const pct = Math.round((stMult-1)*100);
   const stateText = stName + '（移速 ' + (pct===0 ? '不变' : ((pct>0?'+':'')+pct+'%')) + '）';
-  const moveBase = (bao+xie)/4;
-  return {hp: zhuo*6, mp: zhuo*3 + jing*3, ap: 3 + Math.floor(xie/15), dmg: bao+jing, cap, load,
-    moveBase, moveMult: stMult, move: moveBase*stMult,
-    jumpH: (bao+zhuo-load)*0.2, jumpD: (bao+zhuo-load)*0.5,
-    fly: (zhuo+xie)*30, sight: xie*10*Math.pow(2,size),
-    lift3: (zhuo+bao+xie+jing)/2, luck: Math.floor(xing/3),
+  const moveBase = Math.max(0, (bao+xie)/4);
+  const clamp0 = v => Math.max(0, v);
+  return {hp: clamp0(zhuo*6), mp: clamp0(zhuo*3 + jing*3), ap: clamp0(3 + Math.floor(xie/15)), dmg: clamp0(bao+jing), cap, load,
+    moveBase, moveMult: stMult, move: clamp0(moveBase*stMult),
+    jumpH: clamp0((bao+zhuo-load)*0.2), jumpD: clamp0((bao+zhuo-load)*0.5),
+    fly: clamp0((zhuo+xie)*30), sight: clamp0(xie*10*Math.pow(2,size)),
+    lift3: clamp0((zhuo+bao+xie+jing)/2), luck: Math.floor(clamp0(xing)/3),
     state: stateText, stateName: stName, stateRatio: ratio};
 }
 function locOptions(type, parentId){
@@ -2494,8 +2551,21 @@ function equipBonuses(c){
 function finals(c){
   const ex = equipBonuses(c);
   const f = {};
-  PK.forEach(([k,n])=>{ f[k] = (Number(c[k])||0) + (ex[n]||0); });
+  /* 全属性最低为 0：装备/状态的负向修正不能把一级属性压到负数 */
+  PK.forEach(([k,n])=>{ f[k] = Math.max(0, (Number(c[k])||0) + (ex[n]||0)); });
   return f;
+}
+/* 传奇属性：每 30 点一级属性给 1 点对应传奇属性 */
+function legendOf(F){
+  const out = {};
+  PK.forEach(([k])=>{ out[k] = Math.floor(Math.max(0, Number(F && F[k]) || 0) / 30); });
+  return out;
+}
+function legendText(F){
+  const parts = [], lg = legendOf(F);
+  let sum = 0;
+  PK.forEach(([k,n])=>{ sum += lg[k]; parts.push(n + ' ×' + lg[k]); });
+  return '当前传奇属性：' + parts.join(' · ') + '　合计 ' + sum + ' 点';
 }
 function slotRows(c, key, title){
   const list = c.slots[key];
@@ -2562,10 +2632,12 @@ function renderMain(c, box){
         '<span class="ap-k">总属性点</span>'+
         '<span class="ap-val" title="＝ 账单里「属性点」的收入 − 支出；只能去账单页用收支增减">'+pool+'</span>'+
         '<span class="ap-meta">已分配 <b>'+used+'</b> ／ 剩余 <b>'+left+'</b></span></div>',
-      '<div class="attrrow head"><span>属性</span><span>基础</span><span>额外</span><span>最终</span></div>',
-      PK.map(([k,n])=>'<div class="attrrow"><span>'+n+'</span>'+
-        '<input type="number" data-f="'+k+'">'+
-        '<span class="ex">'+(f[k]-(Number(c[k])||0))+'</span><b>'+f[k]+'</b></div>').join(''),
+      '<div class="pqrow head"><span>属性</span><span>基础</span><span>额外</span><span>最终</span><span>传奇</span></div>',
+      PK.map(([k,n])=>'<div class="pqrow"><span>'+n+'</span>'+
+        '<input type="number" min="0" step="1" data-f="'+k+'">'+
+        '<span class="ex">'+(f[k]-(Number(c[k])||0))+'</span><b>'+f[k]+'</b>'+
+        '<b class="lg">'+(Math.floor(f[k]/30)||0)+'</b></div>').join(''),
+      '<div class="legendline" id="legendLine">'+legendText(f)+'</div>',
     '</div>',
     '<div class="card"><h3>二级属性</h3><div class="hint" id="hpNowLine" style="margin-bottom:6px">'+hpNowText(c)+'</div><div id="statGrid"></div></div>'
   ].join('');
@@ -2605,8 +2677,17 @@ function renderMain(c, box){
         el.value = v; c[k] = v; save();
         toast('超出可用属性点，已压到 '+v);
       }
+      if((Number(el.value)||0) < 0){ el.value = 0; c[k] = 0; save(); }
       renderStatsInto(c);
       syncBar();
+      /* 一级属性的「最终 / 传奇」列跟着实时变，不用等失焦 */
+      const F = finals(c), rows = box.querySelectorAll('.pqrow');
+      PK.forEach(([key], idx)=>{
+        const row = rows[idx]; if(!row) return;
+        const fb = row.querySelector('b:not(.lg)'); if(fb) fb.textContent = F[key];
+        const lg = row.querySelector('b.lg'); if(lg) lg.textContent = Math.floor(F[key]/30)||0;
+      });
+      const ll = box.querySelector('#legendLine'); if(ll) ll.textContent = legendText(F);
     });
     el.addEventListener('change', ()=>{ renderProfile(); });
   });
@@ -4109,16 +4190,20 @@ function opRowHtml(pre, bi, oi, o, opt){
     h += '<span class="fxnum"><input type="number" min="1" step="1" data-' + pre + 't="' + key + '" value="' + (Number(o.turns) || 2) + '" title="持续回合"><i>回合</i></span>';
     h += '<span class="fxnum"><input type="number" min="1" step="1" data-' + pre + 's="' + key + '" value="' + (Number(o.stacks) || 1) + '" title="每次施加的层数"><i>层</i></span>';
   }
+  var sgn = function(v){
+    var neg = (Number(v) || 0) < 0;
+    return '<button class="sgnbtn" data-' + pre + 'sgn="' + key + '" title="切换正负">' + (neg ? '−' : '+') + '</button>';
+  };
   if(o.k === 'stat'){
     h += '<select data-' + pre + 'stat="' + key + '">' + EFF_STAT_OPTS.map(function(a){ return '<option value="' + a[0] + '"' + (o.stat === a[0] ? ' selected' : '') + '>' + a[1] + '</option>'; }).join('') + '</select>';
-    h += '<input type="number" step="1" data-' + pre + 'v="' + key + '" value="' + esc(o.v == null ? '0' : o.v) + '" style="width:80px">';
+    h += sgn(o.v) + '<input type="number" step="1" data-' + pre + 'v="' + key + '" value="' + esc(Math.abs(Number(o.v) || 0)) + '" style="width:80px">';
   } else if(o.k === 'res'){
     h += '<select data-' + pre + 'res="' + key + '">' + EFF_RES.map(function(r){ return '<option value="' + r[0] + '"' + ((o.res || 'hp') === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select>';
-    h += '<input type="number" step="1" data-' + pre + 'v="' + key + '" value="' + esc(o.v == null ? '0' : o.v) + '" style="width:80px">';
+    h += sgn(o.v) + '<input type="number" step="1" data-' + pre + 'v="' + key + '" value="' + esc(Math.abs(Number(o.v) || 0)) + '" style="width:80px">';
   } else if(o.k === 'shield'){
-    h += '<span class="fxnum"><input type="number" step="1" min="0" data-' + pre + 'v="' + key + '" value="' + esc(o.v == null ? 0 : o.v) + '" style="width:80px" title="给予的护盾值"><i>护盾</i></span>';
+    h += '<span class="fxnum">' + sgn(o.v) + '<input type="number" step="1" min="0" data-' + pre + 'v="' + key + '" value="' + esc(Math.abs(Number(o.v) || 0)) + '" style="width:80px" title="给予的护盾值"><i>护盾</i></span>';
   } else if(o.k !== 'apply'){
-    h += '<div class="fxwrap"><input data-' + pre + 'v="' + key + '" value="' + esc(o.v == null ? '1d6' : o.v) + '" placeholder="5d精神 / 2d6+3"><span class="fxpv" data-' + pre + 'prev="' + key + '">' + esc(diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10})) + '</span></div>';
+    h += '<div class="fxwrap"><input data-' + pre + 'v="' + key + '" value="' + esc(o.v == null ? '1d6' : o.v) + '" placeholder="5d精神 / 传奇精神*2d协调+1.5"><span class="fxpv" data-' + pre + 'prev="' + key + '">' + esc(diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10})) + '</span></div>';
   }
   return h + '<button class="dbtn" data-' + pre + 'delop="' + key + '">×</button></div>';
 }
@@ -4139,18 +4224,27 @@ function bindOpRows(box, it, pre, onChange){
     onChange();
   }; });
   pick('e').forEach(function(el){ el.onchange = function(){ opOf(el, 'e').eid = el.value; onChange(); }; });
-  pick('t').forEach(function(el){ el.oninput = function(){ opOf(el, 't').turns = Math.max(1, Number(el.value) || 1); onChange(); }; });
-  pick('s').forEach(function(el){ el.oninput = function(){ opOf(el, 's').stacks = Math.max(1, Number(el.value) || 1); onChange(); }; });
+  pick('t').forEach(function(el){ el.oninput = function(){ opOf(el, 't').turns = Math.max(1, Number(el.value) || 1); }; el.onchange = function(){ onChange(); }; });
+  pick('s').forEach(function(el){ el.oninput = function(){ opOf(el, 's').stacks = Math.max(1, Number(el.value) || 1); }; el.onchange = function(){ onChange(); }; });
   pick('src').forEach(function(el){ el.onchange = function(){ opOf(el, 'src').src = (el.value === 'own' ? 'own' : 'src'); onChange(); }; });
   pick('stat').forEach(function(el){ el.onchange = function(){ opOf(el, 'stat').stat = el.value; onChange(); }; });
   pick('res').forEach(function(el){ el.onchange = function(){ opOf(el, 'res').res = el.value; onChange(); }; });
-  pick('v').forEach(function(el){ el.oninput = function(){
-    var o = opOf(el, 'v');
-    o.v = (o.k === 'stat' || o.k === 'res' || o.k === 'shield') ? (Number(el.value) || 0) : el.value;
-    var pv = box.querySelector('[data-' + pre + 'prev="' + el.dataset[pre + 'v'] + '"]');
-    if(pv) pv.textContent = diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10});
+  pick('sgn').forEach(function(el){ el.onclick = function(){
+    var o = opOf(el, 'sgn');
+    o.v = -(Number(o.v) || 0);
     onChange();
   }; });
+  pick('v').forEach(function(el){
+    el.oninput = function(){
+      var o = opOf(el, 'v');
+      var abs = Math.abs(Number(el.value) || 0);
+      if(o.k === 'stat' || o.k === 'res' || o.k === 'shield') o.v = (Number(o.v) || 0) < 0 ? -abs : abs;
+      else o.v = el.value;
+      var pv = box.querySelector('[data-' + pre + 'prev="' + el.dataset[pre + 'v'] + '"]');
+      if(pv) pv.textContent = diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10});
+    };
+    el.onchange = function(){ onChange(); };
+  });
 }
 /* 时机块头：专长用 pre='sp'（data-spat / data-spaddop / data-spdelblock），状态库用 pre='' */
 function blockHeadHtml(pre, bi, b, addLabel, hints){
@@ -7312,6 +7406,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 }
 .oprow .fxwrap{max-width:260px}
 .fxnum{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto}
+.sgnbtn{flex:0 0 auto;width:26px;height:26px;line-height:1;padding:0;border-radius:7px;border:1px solid #3a424f;background:#2b323d;color:#cfd6e2;font-size:14px;cursor:pointer}
+.sgnbtn:hover{border-color:#5b6b82;color:#fff}
 .fxnum input{width:52px!important;flex:0 0 auto!important}
 .fxnum i{font-style:normal;font-size:10px;color:#8b95a5}
 .duocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;align-items:start}
@@ -7453,6 +7549,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   /* ---------- 数值 ---------- */
   function statsOf(src){
     var F = (typeof finals === 'function') ? finals(src) : {zhuo:+src.zhuo||0, bao:+src.bao||0, xie:+src.xie||0, fan:+src.fan||0, jing:+src.jing||0, xing:+src.xing||0};
+    EFF_ATTRS.forEach(function(a){ F[a[0]] = Math.max(0, Number(F[a[0]]) || 0); });
     var z = F.zhuo, b = F.bao, x = F.xie, f = F.fan, j = F.jing, k = F.xing;
     var xb = Number(src.xie) || 0;
     var xExtra = Math.max(0, x - xb);
@@ -7476,7 +7573,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!src) return {F:{zhuo:0,bao:0,xie:0,fan:0,jing:0,xing:0}, dmg:0, def:0, dr:0, blk:0, judge:0, melee:0, hpMax:0, mpMax:0, apMax:0, hpRec:0, mpRec:0};
     var s = statsOf(src.obj), m = (u && u.mods) || {};
     var F = {};
-    EFF_ATTRS.forEach(function(a){ F[a[0]] = (Number(s.F[a[0]]) || 0) + (Number(m[a[0]]) || 0); });
+    EFF_ATTRS.forEach(function(a){ F[a[0]] = Math.max(0, (Number(s.F[a[0]]) || 0) + (Number(m[a[0]]) || 0)); });
     return {
       F:F, z:F.zhuo, b:F.bao, x:F.xie, f:F.fan, j:F.jing, k:F.xing,
       hpMax:s.hpMax, mpMax:s.mpMax, apMax:s.apMax,

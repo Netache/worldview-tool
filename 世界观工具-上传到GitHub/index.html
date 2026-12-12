@@ -47,7 +47,14 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .lmode button.on{background:var(--pri);color:#fff}
 .lbody{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
 .lrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}
-.lbar-head{width:100%}
+.lbar-head{width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.bar-q{flex:1 1 120px;min-width:100px;max-width:220px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:#1b2029;color:#dfe6ef;font:inherit;font-size:12px}
+.bar-q:focus{outline:none;border-color:var(--pri)}
+.lbar-tools{display:inline-flex;flex-wrap:wrap;gap:4px;flex:none}
+.lbar-tools .tg-main,.lbar-tools .tg-btn{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:#1f242c;color:#cdd6e2;cursor:pointer}
+.lbar-tools .tg-main{background:var(--pri);border-color:var(--pri);color:#fff}
+.lbar-tools .tg-danger{color:#ff9a9a}
+.lbar-tools button:disabled{opacity:.4;cursor:not-allowed}
 .lbar-tg{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;background:#1f242c;color:#cdd6e2;font:inherit;font-size:12px;padding:4px 12px;cursor:pointer;max-width:100%}
 .lbar-tg:hover{background:#2f3744}
 .lbar-caret{font-size:10px;opacity:.8;width:10px;text-align:center}
@@ -1362,10 +1369,11 @@ migrateSpellTime(S.spells);   // 战斗魔法→AP/回合；非战斗魔法→�
 let tab = 'char';
 let sub = {spells:'全部', specs:'全部', effLib:'全部'};
 if(sub.spells !== '全部' && SPELL_USES.indexOf(sub.spells) < 0) sub.spells = '全部';
-let filters = {ring:'全部', prof:'全部', rar:'全部', rank:'全部', learn:'全部'};
+let filters = {ring:'全部', prof:'全部', rar:'全部', rank:'全部', learn:'全部', polar:'全部'};
+let itemF = {cat:'全部', sub:'全部'};
 let raceFilter = {tier:'全部'};
-let sel = {spells:-1, specs:-1, effLib:-1};
-let qText = {spells:'', specs:'', races:'', effLib:''};
+let sel = {spells:-1, specs:-1, effLib:-1, items:-1};
+let qText = {spells:'', specs:'', races:'', effLib:'', items:''};
 
 /* ---------- 列表排序 ----------
    每张列表一套：排序类型（与该模块的筛选字段一致）+ 排序方式（从低到高 / 从高到低）。
@@ -1376,6 +1384,7 @@ let LIST_SORT = {
   specs:{k:'名称', dir:1},
   races:{k:'名称', dir:1},
   effLib:{k:'名称', dir:1},
+  items:{k:'名称', dir:1},
   char:{k:'地图', dir:1}
 };
 let effPolarSel = '全部';
@@ -1384,6 +1393,7 @@ const SORT_FIELDS = {
   specs:['名称','稀有度','位阶','类型','学习状态'],
   races:['名称','品阶'],
   effLib:['名称','位阶','类别','时机数'],
+  items:['名称','位阶','稀有度'],
   char:['名称','地图','势力','种族']
 };
 const SORT_KEYS = {
@@ -1406,6 +1416,11 @@ const SORT_KEYS = {
     '位阶':it=>effRankVal(it),
     '类别':it=>{ var i = ['pos','neg','spec'].indexOf(effPolarKey(it)); return i<0?999:i; },
     '时机数':it=>((it.blocks||[]).length)
+  },
+  items:{
+    '名称':it=>String(it.name||''),
+    '位阶':it=>{ const i=SPEC_RANKS.indexOf(it.grade||'E'); return i<0?999:i; },
+    '稀有度':it=>{ const i=RARITY.indexOf(it.rarity||'N'); return i<0?999:i; }
   },
   races:{
     '名称':it=>String(it.name||''),
@@ -1453,18 +1468,17 @@ function insertSorted(kind, it){
 function sortPaneHtml(kind){
   const cfg = LIST_SORT[kind] || {k:'名称', dir:1};
   const keys = SORT_FIELDS[kind] || ['名称'];
-  return '<span class="lbl">类型</span>'+
-    '<div class="chips sortchips" id="sortKeyChips">'+keys.map(k=>'<span class="chip'+(cfg.k===k?' on':'')+'" data-sortkey="'+esc(k)+'">'+esc(k)+'</span>').join('')+'</div>'+
-    '<span class="sortdir" id="sortDirChips">'+
-      '<i>|</i><b data-sortdir="1" class="'+(cfg.dir!==-1?'on':'')+'">从低到高</b><b data-sortdir="-1" class="'+(cfg.dir===-1?'on':'')+'">从高到低</b>'+
-    '</span>';
+  return keys.map(k=>'<span class="stab '+(cfg.k===k?'on':'')+'" data-sortkey="'+esc(k)+'">'+esc(k)+'</span>').join('')+
+    '<span class="sep" style="margin:0 4px"></span>'+
+    '<span class="stab '+(cfg.dir!==-1?'on':'')+'" data-sortdir="1">从低到高</span>'+
+    '<span class="stab '+(cfg.dir===-1?'on':'')+'" data-sortdir="-1">从高到低</span>';
 }
 function bindSortPane(kind, box){
   box.querySelectorAll('[data-sortkey]').forEach(el=>{
-    el.onclick = ()=>{ const old = LIST_SORT[kind] || {k:'名称', dir:1}; LIST_SORT[kind] = {k:el.dataset.sortkey, dir:old.dir||1}; saveUI(); renderList(kind); };
+    el.onclick = ()=>{ const old = LIST_SORT[kind] || {k:'名称', dir:1}; LIST_SORT[kind] = {k:el.dataset.sortkey, dir:old.dir||1}; saveUI(); renderList(kind); renderListBar(kind); };
   });
   box.querySelectorAll('[data-sortdir]').forEach(el=>{
-    el.onclick = ()=>{ const old = LIST_SORT[kind] || {k:'名称', dir:1}; LIST_SORT[kind] = {k:old.k, dir: Number(el.dataset.sortdir)||1}; saveUI(); renderList(kind); };
+    el.onclick = ()=>{ const old = LIST_SORT[kind] || {k:'名称', dir:1}; LIST_SORT[kind] = {k:old.k, dir: Number(el.dataset.sortdir)||1}; saveUI(); renderList(kind); renderListBar(kind); };
   });
 }
 
@@ -1474,9 +1488,11 @@ function bindSortPane(kind, box){
 const UI_KEY = LSK.charUI;
 let UI = (function(){
   const def = {tab:'char', charSec:'main', charId:'', bagSel:-1, sub:{spells:'全部', specs:'全部', effLib:'全部'},
-               filters:{ring:'全部', prof:'全部', rar:'全部', rank:'全部', learn:'全部'}, sel:{spells:-1, specs:-1, effLib:-1},
-               listSort:{spells:{k:'名称',dir:1}, specs:{k:'名称',dir:1}, races:{k:'名称',dir:1}, effLib:{k:'名称',dir:1}, char:{k:'地图',dir:1}},
-               raceFilter:{tier:'全部'}};
+               filters:{ring:'全部', prof:'全部', rar:'全部', rank:'全部', learn:'全部', polar:'全部'},
+               itemF:{cat:'全部', sub:'全部'},
+               sel:{spells:-1, specs:-1, effLib:-1, items:-1},
+               listSort:{spells:{k:'名称',dir:1}, specs:{k:'名称',dir:1}, races:{k:'名称',dir:1}, effLib:{k:'名称',dir:1}, items:{k:'名称',dir:1}, char:{k:'地图',dir:1}},
+               raceFilter:{tier:'全部'}, byChar:{}};
   try{
     const o = JSON.parse(LS.get(UI_KEY) || 'null');
     if(!o || typeof o !== 'object') return def;
@@ -1488,7 +1504,10 @@ let UI = (function(){
                     specs:Object.assign({}, def.listSort.specs, (o.listSort||{}).specs||{}),
                     races:Object.assign({}, def.listSort.races, (o.listSort||{}).races||{}),
     effLib:Object.assign({}, def.listSort.effLib, (o.listSort||{}).effLib||{}),
+                    items:Object.assign({}, def.listSort.items, (o.listSort||{}).items||{}),
                     char:Object.assign({}, def.listSort.char, (o.listSort||{}).char||{})};
+    out.itemF = Object.assign({}, def.itemF, o.itemF || {});
+    out.byChar = (o.byChar && typeof o.byChar === 'object') ? o.byChar : {};
     out.raceFilter = Object.assign({}, def.raceFilter, o.raceFilter || {});
     if(typeof out.bagSel !== 'number') out.bagSel = -1;
     return out;
@@ -1500,20 +1519,64 @@ LIST_SORT = {
   specs:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.specs) || {}),
   races:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.races) || {}),
   effLib:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.effLib) || {}),
+  items:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.items) || {}),
   char:Object.assign({k:'地图',dir:1}, (UI && UI.listSort && UI.listSort.char) || {})
 };
 raceFilter = Object.assign({tier:'全部'}, (UI && UI.raceFilter) || {});
+itemF = Object.assign({cat:'全部', sub:'全部'}, (UI && UI.itemF) || {});
+/* 每个角色各存一份筛选 / 排序 / 选中状态，换角色时自动切回他自己上次的样子 */
+function uiSnapshot(){
+  return {sub:JSON.parse(JSON.stringify(sub)), filters:JSON.parse(JSON.stringify(filters)),
+          itemF:JSON.parse(JSON.stringify(itemF)), raceFilter:JSON.parse(JSON.stringify(raceFilter)),
+          listSort:JSON.parse(JSON.stringify(LIST_SORT)), sel:JSON.parse(JSON.stringify(sel)), bagSel:bagSel};
+}
+function loadCharUI(id){
+  const b = (UI && UI.byChar) ? UI.byChar[id] : null;
+  if(!b){   // 这个角色还没有自己的界面记忆：回到默认视图，避免沿用上一个角色的筛选
+    try{
+      sub.spells = sub.specs = sub.effLib = '全部';
+      filters.ring = filters.prof = filters.rar = filters.rank = filters.learn = filters.polar = '全部';
+      itemF.cat = '全部'; itemF.sub = '全部';
+      raceFilter.tier = '全部';
+      sel.spells = sel.specs = sel.effLib = sel.items = -1;
+      ['spells','specs','races','effLib','items'].forEach(function(k){ LIST_SORT[k] = {k:'名称', dir:1}; });
+      qText = {spells:'', specs:'', races:'', effLib:'', items:''};
+    }catch(e){ __caught(e); }
+    return;
+  }
+  try{
+    if(b.sub) Object.assign(sub, b.sub);
+    if(b.filters) Object.assign(filters, b.filters);
+    if(b.itemF) Object.assign(itemF, b.itemF);
+    if(b.raceFilter) Object.assign(raceFilter, b.raceFilter);
+    if(b.listSort) for(const k in b.listSort){
+      if(LIST_SORT[k]) Object.assign(LIST_SORT[k], b.listSort[k] || {});
+      else LIST_SORT[k] = Object.assign({k:'名称', dir:1}, b.listSort[k] || {});
+    }
+    if(b.sel) Object.assign(sel, b.sel);
+    if(typeof b.bagSel === 'number') bagSel = b.bagSel;
+  }catch(e){ __caught(e); }
+  /* 正在看图鉴页时立刻按这个角色的记忆重画筛选栏与列表 */
+  try{
+    if(tab && ['spells','specs','races','effLib','items'].indexOf(tab) >= 0 && !$('#subtabs').hidden){
+      renderListBar(tab); renderList(tab); renderDetail(tab);
+    }
+  }catch(e){ __caught(e); }
+}
 function saveUI(){
   try{
     UI.tab = tab;
     UI.charSec = (typeof charSec === 'string') ? charSec : UI.charSec;
     UI.charId = S && S.currentId ? S.currentId : '';
     UI.sub = {spells:sub.spells, specs:sub.specs, effLib:sub.effLib};
-    UI.filters = {ring:filters.ring, prof:filters.prof, rar:filters.rar, rank:filters.rank, learn:filters.learn};
+    UI.filters = {ring:filters.ring, prof:filters.prof, rar:filters.rar, rank:filters.rank, learn:filters.learn, polar:filters.polar||'全部'};
+    UI.itemF = {cat:itemF.cat, sub:itemF.sub};
     UI.raceFilter = {tier:raceFilter.tier};
     UI.listSort = JSON.parse(JSON.stringify(LIST_SORT));
-    UI.sel = {spells:sel.spells, specs:sel.specs, effLib:sel.effLib};
+    UI.sel = {spells:sel.spells, specs:sel.specs, effLib:sel.effLib, items:sel.items};
     if(typeof bagSel === 'number') UI.bagSel = bagSel;
+    UI.byChar = UI.byChar || {};
+    if(UI.charId) UI.byChar[UI.charId] = uiSnapshot();   // 筛选排序状态绑定角色
     LS.set(UI_KEY, JSON.stringify(UI));
   }catch(e){ __caught(e); }
 }
@@ -2174,7 +2237,7 @@ function enterChar(id){
     if(window.__ui) window.__ui.toast('这个角色属于 '+t.owner+'，只有管理员能查看别人的角色');
     return;
   }
-  S.currentId=id; bagSel = -1; save(); setTab('char');
+  S.currentId=id; bagSel = -1; loadCharUI(id); save(); setTab('char');
 }
 function copyChar(id){
   if(!canMakeChar()){ toast('每个账号只能创建一个角色，复制也占用名额'); return; }
@@ -2208,13 +2271,12 @@ function delChar(id){
 }
 
 /* ---------- 标签 ---------- */
-const ITEM_LIB_CAT = {itemEq:'装备', itemMat:'素材', itemCon:'消耗品', itemMis:'道具'};
 const SUB_GROUPS = {
-  codex:  [['map','地图'],['fac','势力'],['races','种族'],['effLib','状态'],['itemEq','装备'],['itemMat','素材'],['itemCon','消耗品'],['itemMis','道具']],
+  codex:  [['map','地图'],['fac','势力'],['races','种族'],['effLib','状态'],['items','物品']],
   ability:[['spells','魔法'],['specs','专长']]
 };
 function groupOf(t){
-  if(t==='codex' || t==='map' || t==='fac' || t==='races' || t==='effLib' || ITEM_LIB_CAT[t]) return 'codex';
+  if(t==='codex' || t==='map' || t==='fac' || t==='races' || t==='effLib' || t==='items') return 'codex';
   if(t==='ability' || t==='spells' || t==='specs') return 'ability';
   return t;
 }
@@ -2232,7 +2294,7 @@ function renderSubTabs(){
   });
 }
 function setTab(t){
-  if(t === 'codex') t = (tab==='map'||tab==='fac'||tab==='races'||tab==='effLib'||ITEM_LIB_CAT[tab]) ? tab : 'map';
+  if(t === 'codex') t = (tab==='map'||tab==='fac'||tab==='races'||tab==='effLib'||tab==='items') ? tab : 'map';
   if(t === 'ability') t = (tab==='spells'||tab==='specs') ? tab : 'spells';
   tab = t;
   document.body.dataset.tab = t;
@@ -2261,65 +2323,10 @@ function setTab(t){
   renderTools();
 }
 function renderTools(){
-  const box = $('#tools'); box.innerHTML = '';
-  const searchHtml = (k)=>'<input id="qInput" placeholder="搜索名字" value="'+esc(qText[k]||'')+'" style="width:150px;margin-left:18px">';
-  if(tab==='spells' || tab==='specs'){
-    box.innerHTML = '<div class="toolgroup">'+
-      '<button id="addItem" class="tg-main">＋ 新建</button>'+
-      '<button id="dupItem" class="tg-btn">复制</button>'+
-      '<button id="delItemBtn" class="tg-btn tg-danger">删除</button></div>'+searchHtml(tab);
-    $('#addItem').onclick = ()=>addItem(tab);
-    bindDup(tab);
-    const db = $('#delItemBtn');
-    db.disabled = !(sel[tab]>=0 && S[tab][sel[tab]]);
-    db.onclick = ()=>delCodex(tab);
-  }
-  if(tab==='races'){
-    box.innerHTML = '<button id="addItem" class="primary">＋ 种族</button>'+searchHtml('races');
-    $('#addItem').onclick = ()=>addItem('races');
-  }
-  if(tab==='effLib'){
-    box.innerHTML = '<div class="toolgroup">'+
-      '<button id="addItem" class="tg-main">＋ 新建</button>'+
-      '<button id="dupItem" class="tg-btn">复制</button>'+
-      '<button id="delItemBtn" class="tg-btn tg-danger">删除</button></div>'+searchHtml('effLib');
-    $('#addItem').onclick = ()=>addItem('effLib');
-    const b = $('#dupItem');
-    if(b) b.onclick = ()=>{ const i=sel.effLib; if(i<0||!S.effLib[i]){ toast('先选一条状态'); return; } const o=JSON.parse(JSON.stringify(S.effLib[i])); o.id=uid(); o.name=(S.effLib[i].name||'状态')+'（副本）'; S.effLib.push(o); sel.effLib=S.effLib.length-1; save(); renderPane('effLib'); };
-    const db = $('#delItemBtn');
-    db.disabled = !(sel.effLib>=0 && S.effLib[sel.effLib]);
-    db.onclick = ()=>delCodex('effLib');
-  }
-  if(ITEM_LIB_CAT[tab]){
-    box.innerHTML = '<div class="toolgroup">'+
-      '<button id="addItem" class="tg-main">＋ 新建</button>'+
-      '<button id="delItemBtn" class="tg-btn tg-danger">删除</button></div>'+searchHtml(tab);
-    $('#addItem').onclick = ()=>{
-      const cat = ITEM_LIB_CAT[tab];
-      const it = newItem(); it.cat = cat; it.name = '新' + cat;
-      S.itemLib = S.itemLib || []; S.itemLib.push(it);
-      sel[tab] = itemLibArr(tab).length - 1;
-      save(); renderItemLib(tab);
-    };
-    const db = $('#delItemBtn');
-    db.disabled = !(sel[tab] >= 0 && itemLibArr(tab)[sel[tab]]);
-    db.onclick = ()=>{
-      const arr = itemLibArr(tab), i = sel[tab];
-      if(!(i >= 0 && arr[i])) return;
-      const it = arr[i];
-      confirmBox('删除图鉴里的「' + (it.name || '未命名物品') + '」？已经复制到背包里的那一份不受影响。', ()=>{
-        S.itemLib = (S.itemLib || []).filter(x => x !== it);
-        sel[tab] = -1; save(); renderItemLib(tab);
-      });
-    };
-  }
-  const qi = box.querySelector('#qInput');
-  if(qi){
-    qi.oninput = ()=>{ qText[tab] = qi.value; applyListFilter(tab); };
-    if(qText[tab]) applyListFilter(tab);
-  }
-}
-function applyListFilter(kind){
+  /* 搜索框、＋新建 / 复制 / 删除 都搬进了图鉴列表栏头行（renderListBar） */
+  const box = $('#tools');
+  if(box){ box.hidden = true; box.innerHTML = ''; }
+}function applyListFilter(kind){
   const box = $('#list'); if(!box) return;
   const q = String(qText[kind]||'').trim().toLowerCase();
   box.querySelectorAll('.item').forEach(el=>{
@@ -2349,7 +2356,7 @@ window.__favToggleFac = function(id){
   save(); return true;
 };
 function delCodex(kind){
-  const arr = S[kind], i = sel[kind];
+  const arr = (kind==='items') ? (S.itemLib||[]) : S[kind], i = sel[kind];
   if(i<0 || !arr[i]) return;
   var warn = '';
   if(kind==='effLib'){
@@ -2376,7 +2383,7 @@ function bindDup(kind){
   b.onclick = ()=>dupItem(kind);
 }
 function dupItem(kind){
-  const arr = S[kind]; const i = sel[kind];
+  const arr = (kind==='items') ? (S.itemLib||[]) : S[kind]; const i = sel[kind];
   if(i<0 || !arr[i]){ toast('先在左侧选中一条。'); return; }
   const copy = JSON.parse(JSON.stringify(arr[i]));
   copy.id = uid();
@@ -3598,26 +3605,15 @@ function bindTemplate(c, specs){
 
 /* ---------- 图鉴：魔法 / 专长 / 种族 / 物品 ---------- */
 function renderPane(kind){
-  if(ITEM_LIB_CAT[kind]){
-    $('#subtabs').hidden = true;
-    $('#subtabs').innerHTML = '';
-    renderItemLib(kind);
-    saveUI();
-    return;
-  }
-  const isSub = (kind==='spells' || kind==='specs' || kind==='effLib');
-  const hasBar = isSub || kind==='races';
+  const isSub = (kind==='spells' || kind==='specs');
+  const hasBar = isSub || kind==='races' || kind==='effLib' || kind==='items';
   $('#subtabs').hidden = !hasBar;
   if(hasBar) renderListBar(kind);
   renderList(kind);
   renderDetail(kind);
   saveUI();   // 记住图鉴页签 + 子分类 + 筛选 / 排序
 }
-/* ---------- 图鉴：物品（装备 / 素材 / 消耗品 / 道具 各一页） ---------- */
-function itemLibArr(kind){
-  const cat = ITEM_LIB_CAT[kind];
-  return (S.itemLib || []).filter(x => x && x.cat === cat);
-}
+/* ---------- 图鉴：物品（合并成一页，靠筛选分类） ---------- */
 function itemLibSub(it){
   const out = [];
   if(it.grade) out.push(it.grade + '阶');
@@ -3627,50 +3623,32 @@ function itemLibSub(it){
   if(it.mclass) out.push(it.mclass);
   return out.join(' · ') || '—';
 }
-function renderItemLib(kind){
-  const cat = ITEM_LIB_CAT[kind];
-  const arr = itemLibArr(kind);
-  const listBox = $('#list'), d = $('#detail');
-  let idx = sel[kind];
-  if(!(idx >= 0 && idx < arr.length)) idx = -1;
-  if(arr.length === 0){
-    listBox.innerHTML = '<div class="hint" style="padding:10px">「' + cat + '」还没有条目，点上方「＋ 新建」。</div>';
-    d.innerHTML = '<div class="hint" style="padding:10px">图鉴物品是所有角色共用的模板；背包里的「获取物品」就是从这里复制一份进去。</div>';
+function renderItemEditor(i){
+  const box = $('#detail');
+  const arr = S.itemLib || [];
+  if(!(i >= 0) || !arr[i]){
+    box.innerHTML = '<div class="hint" style="padding:20px">在左侧选一件物品，或点上方「＋物品」新建。</div>';
     return;
   }
-  listBox.innerHTML = '';
-  arr.forEach((it, i) => {
-    const row = document.createElement('div');
-    row.className = 'item' + (idx === i ? ' sel' : '');
-    row.innerHTML = '<div class="nm">' + esc(it.name || '未命名物品') + '</div><div class="sub">' + esc(itemLibSub(it)) + '</div>';
-    row.onclick = () => { sel[kind] = i; renderItemLib(kind); };
-    listBox.appendChild(row);
-  });
-  applyListFilter(kind);
-  if(idx < 0){
-    d.innerHTML = '<div class="hint" style="padding:10px">在左侧选一件物品，或点上方「＋ 新建」。</div>';
-    return;
-  }
-  d.innerHTML = '<div id="itemDetail"></div>';
+  const it = arr[i];
+  box.innerHTML = '<div id="itemDetail"></div>';
   const holder = {items: arr, slots: blankChar().slots, equip: {}};
-  renderItemDetail(holder, d, idx, {
+  renderItemDetail(holder, box, i, {
     onDelete(){
-      const it = arr[idx];
-      if(!it) return;
       confirmBox('删除图鉴里的「' + (it.name || '未命名物品') + '」？已经复制到背包里的那一份不受影响。', () => {
-        S.itemLib = (S.itemLib || []).filter(x => x !== it);
-        sel[kind] = -1; save(); renderItemLib(kind);
+        const idx = (S.itemLib || []).indexOf(it);
+        if(idx >= 0) S.itemLib.splice(idx, 1);
+        sel.items = -1; save(); renderList('items'); renderDetail('items'); renderTools();
       });
     },
-    onChange(){ renderItemLib(kind); },
+    onChange(){ renderList('items'); },
     onRename(v){
-      const row = listBox.children[idx];
+      const row = [...document.querySelectorAll('#list .item')].find(r => r.dataset.iid === it.id);
       const nm = row && row.querySelector('.nm');
       if(nm) nm.textContent = v || '未命名物品';
     }
   });
-}
-/* 列表栏：筛选与排序各自独立、同时可用 */
+}/* 列表栏：筛选与排序各自独立、同时可用 */
 function barSummary(kind){
   const out = [];
   const cu = (kind==='races') ? (raceFilter.tier || '全部') : sub[kind];
@@ -3681,6 +3659,11 @@ function barSummary(kind){
   } else if(kind==='specs'){
     if(filters.rar && filters.rar !== '全部') out.push(filters.rar);
     if(filters.rank && filters.rank !== '全部') out.push(filters.rank);
+  }
+  if(kind==='effLib' && filters.polar && filters.polar!=='全部') out.push({pos:'正面',neg:'负面',spec:'特殊'}[filters.polar]||filters.polar);
+  if(kind==='items'){
+    if(itemF.cat!=='全部') out.push(itemF.cat);
+    if(itemF.sub!=='全部') out.push(itemF.sub);
   }
   if(isSubKind(kind) && filters.learn && filters.learn !== '全部') out.push(filters.learn);
   const sd = LIST_SORT[kind] || {k:'名称', dir:1};
@@ -3698,10 +3681,14 @@ function renderListBar(kind){
   const open = !!UI.foldBar[kind];              /* 默认收起，点一下才展开 */
   const sum = barSummary(kind);
   box.innerHTML =
-    '<div class="lbar-head"><button type="button" id="lbarTg" class="lbar-tg">'+
-      '<span class="lbar-caret">'+(open ? '▾' : '▸')+'</span><span>筛选与排序</span>'+
-      '<span class="lbar-sum">'+esc(sum || '全部')+'</span>'+
-    '</button></div>'+
+    '<div class="lbar-head">'+
+      '<input id="barQ" class="bar-q" type="text" placeholder="搜索名字" value="'+esc(qText[kind]||'')+'">'+
+      toolBtnsHtml(kind)+
+      '<button type="button" id="lbarTg" class="lbar-tg">'+
+        '<span class="lbar-caret">'+(open ? '▾' : '▸')+'</span><span>筛选与排序</span>'+
+        '<span class="lbar-sum">'+esc(sum || '全部')+'</span>'+
+      '</button>'+
+    '</div>'+
     '<div class="lbar-body" id="lbarBody"'+(open ? '' : ' hidden')+'>'+
       '<div class="lrow"><span class="ltag">筛选</span>'+filterPaneHtml(kind)+'</div>'+
       '<div class="lrow"><span class="ltag">排序</span>'+sortPaneHtml(kind)+'</div>'+
@@ -3714,7 +3701,25 @@ function renderListBar(kind){
   };
   bindFilterPane(kind, box);
   bindSortPane(kind, box);
+  const bq = box.querySelector('#barQ');
+  if(bq) bq.oninput = ()=>{ qText[kind] = bq.value; applyListFilter(kind); updateBarSummary(kind); };
+  const arrOf = (k)=> (k==='items') ? (S.itemLib||[]) : (S[k]||[]);
+  const hasSel = ()=>{ const i = sel[kind]; return i>=0 && !!arrOf(kind)[i]; };
+  const ba = box.querySelector('.bt-add');
+  if(ba) ba.onclick = ()=>addItem(kind);
+  const bd = box.querySelector('.bt-dup');
+  if(bd){ bd.disabled = !hasSel(); bd.onclick = ()=>dupItem(kind); }
+  const bx = box.querySelector('.bt-del');
+  if(bx){ bx.disabled = !hasSel(); bx.onclick = ()=>delCodex(kind); }
   saveUI();
+}
+function toolBtnsHtml(kind){
+  const nm = {spells:'魔法', specs:'专长', races:'种族', effLib:'状态', items:'物品'}[kind];
+  if(!nm) return '';
+  let h = '<button type="button" class="tg-main bt-add">＋'+nm+'</button>';
+  if(kind!=='races') h += '<button type="button" class="tg-btn bt-dup">复制</button>';
+  h += '<button type="button" class="tg-btn tg-danger bt-del">删除</button>';
+  return '<span class="lbar-tools">'+h+'</span>';
 }
 function filterPaneHtml(kind){
   if(kind==='races'){
@@ -3722,7 +3727,30 @@ function filterPaneHtml(kind){
       '<select class="fsel" id="fTier"><option value="全部"'+(raceFilter.tier==='全部'?' selected':'')+'>全部品阶</option>'+
       RACE_TIER_ORDER.map(x=>'<option'+(raceFilter.tier===x?' selected':'')+'>'+x+'</option>').join('')+'</select>';
   }
-  if(kind==='effLib') return '<span class="hint">状态库按名称搜索即可，没有分类。</span>';
+  if(kind==='effLib'){
+    const cu = filters.polar || '全部';
+    const pol = [['全部','全部'],['pos','正面'],['neg','负面'],['spec','特殊']];
+    return pol.map(function(p){
+      return '<span class="stab '+(cu===p[0]?'on':'')+'" data-polar="'+p[0]+'">'+p[1]+'</span>';
+    }).join('');
+  }
+  if(kind==='items'){
+    let html = ['全部'].concat(ITEM_CATS).map(function(c){
+      return '<span class="stab '+(itemF.cat===c?'on':'')+'" data-icat="'+esc(c)+'">'+esc(c)+'</span>';
+    }).join('');
+    if(itemF.cat==='装备'){
+      const slots = EQUIP_SLOTS.concat(ACC_SLOTS);
+      html += '<span class="sep" style="margin:0 4px"></span>';
+      html += '<select class="fsel" id="fSlot"><option value="全部"'+(itemF.sub==='全部'?' selected':'')+'>全部部位</option>'+
+        slots.map(function(x){ return '<option'+(itemF.sub===x?' selected':'')+'>'+x+'</option>'; }).join('')+'</select>';
+    } else if(itemF.cat==='素材'){
+      html += '<span class="sep" style="margin:0 4px"></span>';
+      html += ['全部'].concat(MAT_CLASS).map(function(c){
+        return '<span class="stab '+(itemF.sub===c?'on':'')+'" data-isub="'+esc(c)+'">'+esc(c)+'</span>';
+      }).join('');
+    }
+    return html;
+  }
   const list = (kind==='spells') ? S.purposes : S.specTypes;
   const cu = sub[kind];
   let html = '<span class="stab '+(cu==='全部'?'on':'')+'" data-s="全部">全部</span>';
@@ -3752,6 +3780,35 @@ function filterPaneHtml(kind){
   return html;
 }
 function bindFilterPane(kind, box){
+  if(kind==='effLib'){
+    box.querySelectorAll('[data-polar]').forEach(function(el){
+      el.onclick = function(){
+        filters.polar = el.dataset.polar;
+        renderListBar(kind); renderList(kind); renderDetail(kind);
+      };
+    });
+    return;
+  }
+  if(kind==='items'){
+    box.querySelectorAll('[data-icat]').forEach(function(el){
+      el.onclick = function(){
+        itemF.cat = el.dataset.icat; itemF.sub = '全部';
+        renderListBar(kind); renderList(kind); renderDetail(kind);
+      };
+    });
+    box.querySelectorAll('[data-isub]').forEach(function(el){
+      el.onclick = function(){
+        itemF.sub = el.dataset.isub;
+        renderListBar(kind); renderList(kind); renderDetail(kind);
+      };
+    });
+    const fs = box.querySelector('#fSlot');
+    if(fs) fs.onchange = function(){
+      itemF.sub = fs.value;
+      renderList(kind); renderListBar(kind);
+    };
+    return;
+  }
   if(kind==='races'){
     const el = box.querySelector('#fTier');
     if(el) el.onchange = ()=>{ raceFilter.tier = el.value; saveUI(); renderList(kind); };
@@ -3805,7 +3862,18 @@ function currentSubFilter(kind, it){
     if(raceFilter.tier!=='全部' && (it.tier||'青铜种')!==raceFilter.tier) return false;
     return true;
   }
-  if(kind==='effLib') return true;
+  if(kind==='effLib'){
+    if(filters.polar && filters.polar!=='全部' && effPolarKey(it)!==filters.polar) return false;
+    return true;
+  }
+  if(kind==='items'){
+    if(itemF.cat!=='全部' && (it.cat||'')!==itemF.cat) return false;
+    if(itemF.sub!=='全部'){
+      if(itemF.cat==='装备'){ if(!itemSlots(it).includes(itemF.sub)) return false; }
+      else if(itemF.cat==='素材'){ if((it.mclass||'生物')!==itemF.sub) return false; }
+    }
+    return true;
+  }
   const ids = (kind==='spells') ? ((c&&c.spellIds)||[]) : ((c&&c.specIds)||[]);
   const favs = (kind==='spells') ? ((c&&c.favSpells)||[]) : ((c&&c.favSpecs)||[]);
   if(filters.learn==='已学会' && !ids.includes(it.id)) return false;
@@ -3823,11 +3891,10 @@ function currentSubFilter(kind, it){
   return true;
 }
 function renderList(kind){
-  const arr = S[kind];
+  const arr = (kind==='items') ? (S.itemLib||[]) : S[kind];
   const box = $('#list');
   const c = cur();
   let items = arr.map((it,i)=>({it,i})).filter(x=>currentSubFilter(kind,x.it));
-  if(kind==='effLib' && effPolarSel !== '全部') items = items.filter(x=>effPolarName(x.it) === effPolarSel);
   // 收藏置顶（sort 稳定，收藏内部再按排序类型排）
   if(kind==='spells' || kind==='specs'){
     const favKey = (kind==='spells') ? 'favSpells' : 'favSpecs';
@@ -3843,18 +3910,6 @@ function renderList(kind){
     return;
   }
   box.innerHTML = '';
-  if(kind==='effLib'){
-    const bar = document.createElement('div');
-    bar.className = 'chips';
-    bar.style.cssText = 'padding:2px 10px 6px;flex-wrap:wrap';
-    bar.innerHTML = ['全部','正面状态','负面状态','特殊状态'].map(function(x){
-      return '<span class="chip'+(effPolarSel===x?' on':'')+'" data-polar="'+x+'">'+x+'</span>';
-    }).join('');
-    bar.querySelectorAll('[data-polar]').forEach(function(ch){
-      ch.onclick = function(){ effPolarSel = ch.dataset.polar; renderList(kind); };
-    });
-    box.appendChild(bar);
-  }
   items.forEach(({it,i})=>{
     const row = document.createElement('div');
     row.className = 'item' + (sel[kind]===i?' sel':'');
@@ -3867,13 +3922,16 @@ function renderList(kind){
       nm = '<span class="starBtn" style="cursor:pointer;color:'+(fav?'var(--gold)':'#6f7a8a')+'" title="收藏 / 取消收藏">'+(fav?'★':'☆')+'</span> '+nm+
         (learned ? ' <span class="tag" style="background:#3f7d58">已学会</span>' : '');
     }
+    if(kind==='items'){
+      row.dataset.iid = it.id||'';
+    }
     if(kind==='effLib'){
       const pk = effPolarKey(it);
       const pc = pk==='pos' ? 'background:#2f5d47' : (pk==='neg' ? 'background:#5d2f2f' : 'background:#3b4256');
       nm += ' <span class="tag" style="'+pc+'">'+effPolarName(it).replace('状态','')+'</span>';
     }
     row.innerHTML = '<div class="nm">'+nm+'</div><div class="sub">'+esc(subInfo(kind,it))+'</div>';
-    row.onclick = ()=>{ sel[kind]=i; renderList(kind); renderDetail(kind); if(kind==='spells'||kind==='specs'||kind==='effLib') renderTools(); };
+    row.onclick = ()=>{ sel[kind]=i; renderList(kind); renderDetail(kind); if(kind==='spells'||kind==='specs'||kind==='effLib'||kind==='items') renderListBar(kind); };
     const st = row.querySelector('.starBtn');
     if(st) st.onclick = (e)=>{ e.stopPropagation(); toggleFav(kind, it.id); };
     box.appendChild(row);
@@ -3891,6 +3949,7 @@ function subInfo(kind, it){
     return ring+'环 · '+spellRankName(ring)+' · '+stagesOf(it.prof)+((it.uses||[]).length?' · '+it.uses.join('/'):'')+
       ' · 射程 '+(rg===null?'不限':(rg===0?'同格':rg+'格'))+' · 范围 '+(ar?(ar+'格'):'单体');
   }
+  if(kind==='items') return (it.cat||'道具')+' · '+itemLibSub(it);
   if(kind==='races') return (it.tier||'青铜种')+(it.pop?' · 人口 '+(it.pop):'');
   if(kind==='effLib') return '[' + effRankName(it) + '] ' + (effPermanent(it) ? '常驻 · ' : '') + effSummary(it);
   return specUseName(it)+(isCombatSpec(it) ? ' · '+(((it.blocks||[]).length) ? (it.blocks.length+' 个时机') : '未设效果') : ' · '+(it.effect||''))
@@ -3908,13 +3967,20 @@ function addItem(kind){
     it = {id:uid(), name:'新状态', desc:'', polar:'neg', rank:'C', blocks:[{id:uid(), at:'turnStart', ops:[{id:uid(), k:'dmg', v:'1d6'}]}]};
   } else if(kind==='races'){
     it = {id:uid(), name:'新种族', tier:'青铜种', trait:'', pop:'', dists:[]};
+  } else if(kind==='items'){
+    const cat = (itemF.cat==='全部') ? '道具' : itemF.cat;
+    it = newItem(); it.cat = cat; it.name = '新' + cat;
+    S.itemLib = S.itemLib || []; S.itemLib.push(it);
+    sel.items = S.itemLib.length - 1;
+    save(); renderListBar(kind); renderList(kind); renderDetail(kind);
+    return;
   } else {
     const cu = sub.specs==='全部' ? (S.specTypes[0]||'被动') : sub.specs;
     it = {id:uid(), name:'新专长', types:[cu], uses:['非战斗'], blocks:[], rarity:'N', rank:'E', effect:(S.effects[0]||'核心'),
       costs:[{k:'经验', v:''}], desc:'', pre:[]};
   }
   sel[kind] = insertSorted(kind, it);   // 按当前排序插入，而不是一律放末尾
-  save(); renderList(kind); renderDetail(kind);
+  save(); renderListBar(kind); renderList(kind); renderDetail(kind);
 }
 
 /* ---------- 魔法详情 ---------- */
@@ -4384,6 +4450,7 @@ function renderDetail(kind){
   }
   if(kind==='races'){ renderDetailRaces(sel.races); return; }
   if(kind==='effLib'){ renderDetailEff(sel.effLib); return; }
+  if(kind==='items'){ renderItemEditor(sel.items); return; }
   const i = sel.specs;
   let html = '';
   if(i>=0 && S.specs[i]) html += specDetailHtml(i);
@@ -4664,7 +4731,7 @@ window.__softReload = function(){
       if(typeof UI.sel.specs === 'number') sel.specs = UI.sel.specs;
     }
     if(UI.charSec && ['main','equip','ability','bag','ledger','bg','summon'].indexOf(UI.charSec)>=0) charSec = UI.charSec;
-    if(UI.charId && S.chars.some(c=>c.id===UI.charId)) S.currentId = UI.charId;
+    if(UI.charId && S.chars.some(c=>c.id===UI.charId)){ S.currentId = UI.charId; loadCharUI(UI.charId); }
     ['spells','specs'].forEach(k=>{
       if(sel[k]>=0 && !(S[k]||[])[sel[k]]) sel[k] = -1;
     });
@@ -7553,12 +7620,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var z = F.zhuo, b = F.bao, x = F.xie, f = F.fan, j = F.jing, k = F.xing;
     var xb = Number(src.xie) || 0;
     var xExtra = Math.max(0, x - xb);
+    var lg = (typeof legendOf === 'function') ? legendOf(F) : {zhuo:0,bao:0,xie:0,fan:0,jing:0,xing:0};
     return {
       F:F, z:z, b:b, x:x, f:f, j:j, k:k,
       hpMax: Math.round(z * 6),
       mpMax: Math.round(z * 3 + j * 3),
-      apMax: 3 + Math.floor(xb / 15) + Math.floor(xExtra / 25),
-      dmg: Math.round(b + j),
+      apMax: 3 + Math.floor(xb / 15) + Math.floor(xExtra / 25) + lg.xie,
+      dmg: Math.round(b + j + lg.bao * b),
       def: Math.round((f + z + x) / 2 * 100) / 100,
       dr: Math.round((Number(equipBonuses(src)['减伤']) || 0) * 100) / 100,
       blk: Math.max(0, Math.round(z * 3 + (Number(equipBonuses(src)['格挡']) || 0))),
@@ -7574,10 +7642,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var s = statsOf(src.obj), m = (u && u.mods) || {};
     var F = {};
     EFF_ATTRS.forEach(function(a){ F[a[0]] = Math.max(0, (Number(s.F[a[0]]) || 0) + (Number(m[a[0]]) || 0)); });
+    var lg = (typeof legendOf === 'function') ? legendOf(F) : {zhuo:0,bao:0,xie:0,fan:0,jing:0,xing:0};
     return {
       F:F, z:F.zhuo, b:F.bao, x:F.xie, f:F.fan, j:F.jing, k:F.xing,
-      hpMax:s.hpMax, mpMax:s.mpMax, apMax:s.apMax,
-      dmg:Math.round(F.bao + F.jing),
+      hpMax:s.hpMax, mpMax:s.mpMax, apMax:s.apMax + lg.xie,
+      dmg:Math.round(F.bao + F.jing + lg.bao * F.bao),
       def:Math.round((F.fan + F.zhuo + F.xie) / 2 * 100) / 100,
       dr:Math.round(((Number(s.dr) || 0) + (Number(m.jian) || 0)) * 100) / 100,
       blk:Math.max(0, Math.round((Number(s.blk) || 0) + (Number(m.blk) || 0))),
@@ -7928,6 +7997,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     out.def = Number(st.def) || 0;
     out.dr = Number(st.dr) || 0;
     out.blk = Number(st.blk) || 0;
+    out.inst = (typeof legendOf === 'function') ? legendOf(st.F).fan : 0;   /* 传奇反应：每小回合可用的瞬发次数 */
     out.perAp = out.spd > 0 ? out.spd : 0;                   /* 1 AP 可移动米数 = 移速 */
     return out;
   }
@@ -7994,8 +8064,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }
     var e1 = dside(d.F.fan), e2 = dside(d.F.fan), e3 = dside(d.F.bao);
     var dfn = e1 + e2 + e3;
+    /* 传奇幸运：每点 +10% 全判定 */
+    var la = legendOf(a.F).xing, ld = legendOf(d.F).xing, ltxt = '';
+    if(la > 0){ atk = Math.round(atk * (1 + 0.1 * la)); ltxt += '，幸运 +' + (la * 10) + '%'; }
+    if(ld > 0){ dfn = Math.round(dfn * (1 + 0.1 * ld)); }
     return {ok: atk >= dfn, atk: atk, dfn: dfn,
-      txt: (mode === 'melee' ? '近战' : '远程') + '判定 ' + dtxt + ' = ' + atk + ' vs 闪避 ' + dfn + '（2D反 ' + e1 + '+' + e2 + ' + 1D爆 ' + e3 + '）'};
+      txt: (mode === 'melee' ? '近战' : '远程') + '判定 ' + dtxt + ' = ' + atk + ' vs 闪避 ' + dfn + '（2D反 ' + e1 + '+' + e2 + ' + 1D爆 ' + e3 + '）' + ltxt};
   }
   function r1(n){ return Math.round((Number(n) || 0) * 10) / 10; }
   /* 命中判定的期望出值：近战 壮硕+1D壮硕+1D爆发；远程 协调+2D协调 */
@@ -8065,6 +8139,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       total = v + b1 + v / 2;
       f = '爆发 ' + v + ' + d爆发(' + b1 + ') + 爆发/2(' + r1(v / 2) + ')';
     }
+    /* 传奇幸运：每点 +10% 全判定 */
+    var lx = legendOf(F).xing;
+    if(lx > 0){ total = total * (1 + 0.1 * lx); f += '，幸运 +' + (lx * 10) + '%'; }
     var tag = key === 'max' ? '（最高）' : (key === 'min' ? '（最低）' : '');
     return {k:k, v:v, total:r1(total), f:f, tag:tag};
   }
@@ -8313,8 +8390,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     C.units.forEach(function(u){
       if((Number(u.hp) || 0) <= 0) return;
       var s = statsOfU(u);
+      var lg = legendOf(s.F);
       var dh = Math.max(0, Math.round(Number(s.hpRec) || 0));
       var dm = Math.max(0, Math.round(Number(s.mpRec) || 0));
+      for(var q = 0; q < lg.zhuo; q++) dh += 1 + Math.floor(Math.random() * Math.max(1, Math.round(Number(s.F.zhuo) || 0)));   // 传奇壮硕：每点每回合 1d壮硕 回血
+      for(var q2 = 0; q2 < lg.jing; q2++) dm += 1 + Math.floor(Math.random() * Math.max(1, Math.round(Number(s.F.jing) || 0))); // 传奇精神：每点每回合 1d精神 回魔
       var ah = 0, am = 0;
       if(dh && u.hp < u.hpMax){ ah = Math.min(u.hpMax - u.hp, dh); u.hp += ah; }
       if(dm && u.mp < u.mpMax){ am = Math.min(u.mpMax - u.mp, dm); u.mp += am; }
@@ -8629,8 +8709,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   /* 战斗公式与文案的唯一出处：改公式只改这里，属性表和规则说明都从这取 */
   var RULES = {
-    hp:'壮硕×6', mp:'壮硕×3+精神×3', ap:'3+⌊基础协调/15⌋+⌊附加协调/25⌋',
-    dmg:'爆发+精神', def:'(反应+壮硕+协调)/2', dr:'0（常驻，只能靠装备/状态增加）',
+    hp:'壮硕×6', mp:'壮硕×3+精神×3', ap:'3+⌊基础协调/15⌋+⌊附加协调/25⌋+传奇协调',
+    dmg:'爆发+精神+传奇爆发×爆发', def:'(反应+壮硕+协调)/2', dr:'0（常驻，只能靠装备/状态增加）',
     blk:'壮硕×3', judge:'⌊幸运/3⌋', move:'(爆发+协调)/4×负重', melee:'体型²×0.3+武器体积',
     hpRec:'0（每回合，只能靠装备/状态增加；战外 10% 上限 / 时）',
     mpRec:'0（每回合，只能靠装备/状态增加；战外 10% 上限 / 时）',
@@ -8664,6 +8744,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       '<tr><td>生命 HP</td><td><b class="v-hp">' + u.hp + ' / ' + u.hpMax + '</b></td><td class="fx">' + RULES.hp + '</td></tr>' +
       '<tr><td>魔力 MP</td><td><b class="v-mp">' + u.mp + ' / ' + u.mpMax + '</b></td><td class="fx">' + RULES.mp + '</td></tr>' +
       '<tr><td>行动力 AP</td><td><b class="v-ap">' + u.ap + ' / ' + u.apMax + '</b></td><td class="fx">' + RULES.ap + '</td></tr>' +
+      '<tr><td>瞬发（传奇反应）</td><td><b class="v-inst">' + ((typeof legendOf === 'function') ? legendOf(s.F).fan : 0) + ' / 小回合</b></td><td class="fx">每点传奇反应 +1 次瞬发</td></tr>' +
       '<tr><td>基础伤害</td><td>' + s.dmg + '</td><td class="fx">' + RULES.dmg + '</td></tr>' +
       '<tr><td>基础防御</td><td>' + s.def + '</td><td class="fx">' + RULES.def + '</td></tr>' +
       '<tr><td>减伤</td><td><b class="v-dr">' + (s.dr || 0) + '</b></td><td class="fx">' + RULES.dr + '</td></tr>' +
@@ -8769,7 +8850,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       h += statTable(src.obj, u);
       h += abilityHtml(u);
     } else {
-      h += '<div class="fb-meta">HP ' + u.hp + ' / ' + u.hpMax + ((Number(u.block) || 0) > 0 ? ' · 格挡 ' + u.block : '') + ((Number(u.shield) || 0) > 0 ? ' · 护盾 ' + u.shield : '') + ' · AP ' + u.ap + ' / ' + u.apMax + '</div>';
+      h += '<div class="fb-meta">HP ' + u.hp + ' / ' + u.hpMax + ((Number(u.block) || 0) > 0 ? ' · 格挡 ' + u.block : '') + ((Number(u.shield) || 0) > 0 ? ' · 护盾 ' + u.shield : '') + ' · AP ' + u.ap + ' / ' + u.apMax + (battleAttrs(u).inst ? (' · 瞬发 ' + battleAttrs(u).inst + '/小回合') : '') + '</div>';
       h += '<div class="fb-rule">敌方单位的详细属性不可见。</div>';
     }
     if(canControl(u) || isAdmin()){

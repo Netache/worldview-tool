@@ -745,7 +745,7 @@ const $ = s => document.querySelector(s);
 const uid = () => 'c' + Math.random().toString(36).slice(2,9);
 /* 当前登录账号名：角色归属、云端合并都靠它 */
 function myUser(){
-  try{ return String(localStorage.getItem('wt_session') || '溪月'); }catch(e){ return '溪月'; }
+  try{ return String(LS.get(LSK.session) || '溪月'); }catch(e){ return '溪月'; }
 }
 const PROF_STAGES = ['入门','熟练','掌控','炉火纯青','登峰造极','技近乎道','返璞归真','臻至化境','以身合道'];
 const PROF_TH = [0,10,100,1e3,1e4,1e5,1e6,1e7,1e8];
@@ -1092,6 +1092,30 @@ function sanitizeEffLib(list){
     return e;
   });
 }
+var OP_KIND_KEYS = ['dmg', 'stat', 'res', 'shield', 'apply'];
+/* ---------- 本机存储统一入口：键名集中在 LSK，读写失败统一记录 ---------- */
+var LSK = {
+  char: 'chartool', charPrev: 'chartool_prev', charBak: 'chartool_bak', charUI: 'chartool_ui',
+  map: 'maptree', mapPrev: 'maptree_prev', mapUI: 'maptree_ui',
+  talent: 'talenttree', combat: 'wvcombat',
+  snapTag: 'wt_snap_tag', snapTs: 'wt_snap_ts',
+  accounts: 'wt_accounts', session: 'wt_session', lastUser: 'wt_last_user',
+  token: 'wt_gh_token', backups: 'wt_backups', seedV1: 'wt_seed_v1', seedV2: 'wt_seed_v2'
+};
+/* 被吞掉的异常记在这里（最近 60 条），排查时控制台敲 __errs 就能看 */
+function __caught(e){
+  try{
+    var b = window.__errs || (window.__errs = []);
+    b.push(String((e && e.message) || e || 'error'));
+    if(b.length > 60) b.shift();
+  }catch(x){}
+}
+var LS = {
+  get: function(k){ try{ return localStorage.getItem(k); }catch(e){ __caught(e); return null; } },
+  set: function(k, v){ try{ localStorage.setItem(k, v); return true; }catch(e){ __caught(e); return false; } },
+  remove: function(k){ try{ localStorage.removeItem(k); }catch(e){ __caught(e); } }
+};
+window.LS = LS; window.LSK = LSK; window.__caught = __caught;
 function sanitizeLists(d){
   if(!d) return d;
   d.effLib = sanitizeEffLib(d.effLib);
@@ -1129,14 +1153,42 @@ function sanitizeLists(d){
     sp.costs.forEach(function(x){ if(x.k == null) x.k = ''; if(x.v == null) x.v = ''; });
     sp.types = Array.isArray(sp.types) ? sp.types : [];
   });
+  /* 效果项字段兜底：旧存档 / 手改 JSON 缺字段时补默认值，别等到战斗结算才算出 NaN */
+  normalizeBlockOps(d.effLib, d.effLib);
+  normalizeBlockOps(d.specs, d.effLib);
   return d;
+}
+function normalizeBlockOps(list, pool){
+  (list || []).forEach(function(it){
+    if(!it || !Array.isArray(it.blocks)) return;
+    it.blocks.forEach(function(b){
+      if(!b || typeof b !== 'object') return;
+      if(!b.at) b.at = 'turnStart';
+      b.ops = Array.isArray(b.ops) ? b.ops.filter(function(o){ return o && typeof o === 'object'; }) : [];
+      b.ops.forEach(function(o){
+        if(OP_KIND_KEYS.indexOf(o.k) < 0) o.k = 'stat';
+        if(o.k === 'stat'){ if(!o.stat) o.stat = 'zhuo'; o.v = Number(o.v) || 0; }
+        else if(o.k === 'res'){ if(!o.res) o.res = 'hp'; o.v = Number(o.v) || 0; }
+        else if(o.k === 'shield'){ o.v = Number(o.v) || 0; }
+        else if(o.k === 'apply'){
+          var has = (pool || []).some(function(e){ return e && e.id === o.eid; });
+          if(!has) o.eid = (pool && pool[0]) ? pool[0].id : '';
+          o.turns = Math.max(1, Number(o.turns) || 2);
+          o.stacks = Math.max(1, Number(o.stacks) || 1);
+        } else {
+          if(o.v == null || o.v === '') o.v = '1d6';
+          if(o.src !== 'own') o.src = 'src';
+        }
+      });
+    });
+  });
 }
 let loadIssues = [];
 function load(){ return sanitizeLists(loadInner()); }
 function loadInner(){
   loadIssues = [];
   try{
-    const raw = localStorage.getItem('chartool');
+    const raw = LS.get(LSK.char);
     if(!raw) return defaults();
     const o = JSON.parse(raw);
     const d = defaults();
@@ -1210,18 +1262,18 @@ const SEED_CHARTOOL = "{\"chars\":[{\"id\":\"cq4b9tos\",\"name\":\"伊娅\",\"ra
 const SEED_MAPTREE = "{\"nodes\":[{\"id\":\"mxh1p1zy\",\"name\":\"西宇宙\",\"type\":0,\"desc\":\"\",\"parentId\":null,\"collapsed\":false},{\"id\":\"m5tp9a58\",\"name\":\"魔女世界\",\"type\":1,\"desc\":\"对应《地图分层》中的「潘多拉」（9星世界）\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[{\"name\":\"魔女\",\"tier\":\"黄金种\"}]},{\"id\":\"mfmgbx6d\",\"name\":\"神眠之地\",\"type\":2,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"mmwqpi5a\",\"name\":\"龙之国度\",\"type\":2,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":true,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"md6dmqhq\",\"name\":\"魔王领域\",\"type\":2,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":true,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"mhyqzlsy\",\"name\":\"至高领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mioti9af\",\"name\":\"魔女学院\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"mt2msgqu\",\"name\":\"虚空旋涡\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"m5bwucq1\",\"name\":\"万艺阁\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"mg7194sb\",\"name\":\"黄金乡\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m645vo44\",\"name\":\"乱武领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m6wypzpj\",\"name\":\"千舰工厂\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mw1wjkme\",\"name\":\"色欲封地\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"m2x6j4me\",\"name\":\"夜之城\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"myux9vrg\",\"name\":\"正义领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"m0tudh8t\",\"name\":\"黄金圣城\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mg8kc4s0\",\"name\":\"云鲸领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mrwtuos2\",\"name\":\"聚魂池\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m1q98y6z\",\"name\":\"吞星领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"mrzdxoh5\",\"name\":\"盘龙领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"mhrdish4\",\"name\":\"灵界之门\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mxg39oe7\",\"name\":\"幽影城\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mfkmzl5e\",\"name\":\"血月领\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mmebfrmz\",\"name\":\"万界铸炉\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mqtijxar\",\"name\":\"试炼高塔\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mvguww57\",\"name\":\"双生领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"m473s0it\",\"name\":\"毒龙谷\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m68mu95g\",\"name\":\"噬影领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"mtsrnzew\",\"name\":\"大吞噬者\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m5s12zgb\",\"name\":\"服务器\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mw8yq346\",\"name\":\"收容博物馆\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"m8pmjc2c\",\"name\":\"循环回廊\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mkxloapv\",\"name\":\"交界地\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mu4zy63l\",\"name\":\"空之环\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mgt3nbpw\",\"name\":\"时痕圣所\",\"type\":3,\"desc\":\"\",\"parentId\":\"mfmgbx6d\",\"collapsed\":false},{\"id\":\"mldwfdh6\",\"name\":\"美食之城\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"ms5qcyv8\",\"name\":\"碧海领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m8wam7xa\",\"name\":\"世界茧领\",\"type\":3,\"desc\":\"\",\"parentId\":\"mmwqpi5a\",\"collapsed\":false},{\"id\":\"m4oamq4a\",\"name\":\"暗纹矿城\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mt8rbn9k\",\"name\":\"魔鬼赌场\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"m6udcvl1\",\"name\":\"影镜领\",\"type\":3,\"desc\":\"\",\"parentId\":\"md6dmqhq\",\"collapsed\":false},{\"id\":\"mhjffpi2\",\"name\":\"蓬莱\",\"type\":3,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"m96o5ksh\",\"name\":\"天国\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"msifod9k\",\"name\":\"龙谷\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false},{\"id\":\"m3tirl7z\",\"name\":\"深渊\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false},{\"id\":\"mb2c505p\",\"name\":\"智械荒原\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false},{\"id\":\"mu8ner8o\",\"name\":\"地球\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"m93fj8kg\",\"name\":\"维度切片\",\"type\":1,\"desc\":\"\",\"parentId\":\"mxh1p1zy\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"mg56au09\",\"name\":\"冥府\",\"type\":3,\"desc\":\"魔女死亡后灵魂会被强制牵引到冥府，可以在这里进行复活\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{\"pop\":5,\"econ\":7,\"flow\":0,\"strAvg\":1,\"strMax\":9,\"econ_industry\":\"复活\",\"econ_resource\":\"灵魂制品\",\"pol_ruler\":\"黑羊贤者\",\"pol_faction\":\"机械神教\",\"pol_stab\":\"极高\",\"cul_religion\":\"机械神教\",\"cul_races\":\"灵魂\"},\"diplo\":[],\"races\":[]},{\"id\":\"m4bu29ac\",\"name\":\"白塔之国\",\"type\":3,\"desc\":\"\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]},{\"id\":\"m95v59zg\",\"name\":\"潘多拉\",\"type\":3,\"desc\":\"魔女世界的首都，世界意志潘多拉的实体在这里驻扎\",\"parentId\":\"m5tp9a58\",\"collapsed\":false,\"meta\":{\"pop\":3,\"econ\":3,\"flow\":2,\"strAvg\":7,\"strMax\":9},\"diplo\":[],\"races\":[]},{\"id\":\"mzdsjbb0\",\"name\":\"学院城外城区\",\"type\":4,\"desc\":\"\",\"parentId\":\"mioti9af\",\"collapsed\":false,\"meta\":{},\"diplo\":[],\"races\":[]}],\"factions\":[{\"id\":\"mhnjtdy4\",\"name\":\"西宇宙众神\",\"level\":0,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m9fy1soz\",\"name\":\"贤者议会\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mtci1azi\",\"name\":\"审判庭\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mzru9sxa\",\"name\":\"神之遗民\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m47d9xlk\",\"name\":\"十三使徒阁\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mrnxf5lz\",\"name\":\"圆桌议会\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mty6uhi4\",\"name\":\"黄金乡\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mpg57hx2\",\"name\":\"天龙工程结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m759c0qa\",\"name\":\"血族十族\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m9p8kyov\",\"name\":\"魔网之灵\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mp82fxmn\",\"name\":\"伪神集团\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mshfcp0l\",\"name\":\"仙人遗民\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m54xo8l9\",\"name\":\"赎罪战团\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mco16jpz\",\"name\":\"正义战团\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mwpkrmz7\",\"name\":\"神恩结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"marw7sul\",\"name\":\"千人学者\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mce2qrjj\",\"name\":\"长生结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m33xj288\",\"name\":\"始源真主结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m41q7efj\",\"name\":\"荒诞剧团\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m9yyfhbm\",\"name\":\"恶魔医疗联合结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m3nkixls\",\"name\":\"创伤医疗结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"molxdtir\",\"name\":\"机械神教\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mna0zuv0\",\"name\":\"真理之眼结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m99dina6\",\"name\":\"侵蚀原暗结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m6ef925m\",\"name\":\"变识工厂\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"m7e0zagc\",\"name\":\"混沌炼金结社\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]},{\"id\":\"mqtackma\",\"name\":\"渊中的人\",\"level\":3,\"align\":\"4\",\"desc\":\"\",\"meta\":{},\"places\":[]}],\"v\":2}";
 const SEED_TALENTTREE = "{\"poolMax\":0,\"nodes\":[{\"id\":\"np5pmfnh\",\"name\":\"基础魔法总纲\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":false,\"costs\":[1,2,3,4,5],\"parents\":[],\"effect\":\"每级+20%经验获取\",\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"fnId\":\"fn_up\",\"nx\":20,\"ny\":380},{\"id\":\"nkc0bpr9\",\"name\":\"魔力节点识别\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":false,\"costs\":[1,2,3,4,5],\"parents\":[{\"id\":\"np5pmfnh\",\"req\":1}],\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"fnId\":\"fn_up\",\"nx\":320,\"ny\":20},{\"id\":\"n1qa5fmh\",\"name\":\"魔法构筑\",\"desc\":\"\",\"max\":12,\"alloc\":0,\"collapsed\":false,\"costs\":[1,2,3,4,5,6,7,8,9,10,11,12],\"parents\":[{\"id\":\"nkc0bpr9\",\"req\":1}],\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":12,\"nx\":620,\"ny\":20,\"fnId\":\"fn_up\",\"effect\":\"每级解锁对应环位魔法学习\"},{\"id\":\"n31cyziu\",\"name\":\"魔力使用效率\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":true,\"costs\":[1,2,3,4,5],\"parents\":[{\"id\":\"np5pmfnh\",\"req\":1}],\"effect\":\"每级+100%协调\",\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"fnId\":\"fn_up\",\"nx\":320,\"ny\":380},{\"id\":\"n6tnohxi\",\"name\":\"魔力回路\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":true,\"costs\":[1,2,3,4,5],\"parents\":[{\"id\":\"np5pmfnh\",\"req\":1}],\"effect\":\"每级+100%壮硕\",\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"nx\":320,\"ny\":200,\"fnId\":\"fn_up\"},{\"id\":\"n77ir8uk\",\"name\":\"魔力精密度\",\"desc\":\"\",\"max\":5,\"alloc\":0,\"collapsed\":true,\"costs\":[1,2,3,4,5],\"parents\":[{\"id\":\"np5pmfnh\",\"req\":1}],\"effect\":\"每级+100%反应\",\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"fnId\":\"fn_up\",\"nx\":320,\"ny\":560},{\"id\":\"nsnm89kc\",\"name\":\"派系学识\",\"desc\":\"\",\"costs\":[1,2,3,4,5],\"parents\":[],\"alloc\":0,\"collapsed\":false,\"max\":5,\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"effect\":\"\",\"fnId\":\"fn_up\",\"nx\":20,\"ny\":1521.5},{\"id\":\"nfxsg9q3\",\"name\":\"炼金\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":975.5},{\"id\":\"nkbnbn8m\",\"name\":\"死灵\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":1157.5},{\"id\":\"ne34z15n\",\"name\":\"召唤\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":1339.5},{\"id\":\"np8zb1ci\",\"name\":\"塑能\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":1521.5},{\"id\":\"njinmgqw\",\"name\":\"变形\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":1703.5},{\"id\":\"n0733gua\",\"name\":\"灵能\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"effect\":\"\",\"fnId\":\"\",\"nx\":320,\"ny\":1880},{\"id\":\"n1ghjz9w\",\"name\":\"战法\",\"desc\":\"\",\"costs\":[1,1,1,2,2,3,3,4,4,5],\"parents\":[{\"id\":\"nsnm89kc\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"max\":10,\"costMode\":\"manual\",\"unlimited\":false,\"maxLv\":10,\"nx\":320,\"ny\":2060},{\"id\":\"np47odc7\",\"name\":\"百科全书\",\"desc\":\"\",\"effect\":\"每级+20%天赋点获取\",\"costs\":[1,2,3,4,5],\"parents\":[],\"alloc\":0,\"collapsed\":false,\"max\":5,\"costMode\":\"fn\",\"unlimited\":false,\"maxLv\":5,\"nx\":20,\"ny\":2420,\"fnId\":\"fn_up\"},{\"id\":\"nkj64vh2\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1},{\"id\":\"nfxsg9q3\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"锻造学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":700,\"ny\":2220},{\"id\":\"n975toeh\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"name\":\"符文学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":320,\"ny\":2620,\"max\":5},{\"id\":\"nlykiq2u\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1},{\"id\":\"nfxsg9q3\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔药学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":700,\"ny\":2420,\"max\":5},{\"id\":\"nc7n02pi\",\"parents\":[{\"id\":\"n6tnohxi\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔力回路扩容\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":620,\"ny\":200},{\"id\":\"nuvon2qh\",\"parents\":[{\"id\":\"n6tnohxi\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔力回路加固\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":620,\"ny\":360},{\"id\":\"n8nf8hrx\",\"parents\":[{\"id\":\"n31cyziu\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔力消耗技巧\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":620,\"ny\":380},{\"id\":\"nuz7hvvf\",\"parents\":[{\"id\":\"n77ir8uk\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔力控制技巧\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"max\":5,\"nx\":620,\"ny\":560},{\"id\":\"n0ffnljp\",\"parents\":[{\"id\":\"nkj64vh2\",\"req\":1},{\"id\":\"nlykiq2u\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"生物素材识别\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1140,\"ny\":2220,\"max\":5},{\"id\":\"nf7baeop\",\"name\":\"矿物素材识别\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"nkj64vh2\",\"req\":1},{\"id\":\"nlykiq2u\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1140,\"ny\":2380,\"max\":5},{\"id\":\"n84aq08i\",\"name\":\"灵体素材识别\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"nkj64vh2\",\"req\":1},{\"id\":\"nlykiq2u\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1140,\"ny\":2540,\"max\":5},{\"id\":\"nr73n98h\",\"parents\":[{\"id\":\"n975toeh\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"符文刻录\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2620,\"max\":5},{\"id\":\"naknk3uu\",\"parents\":[{\"id\":\"n975toeh\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"符文转译\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2780,\"max\":5},{\"id\":\"nxnrzo0h\",\"parents\":[{\"id\":\"n975toeh\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"符文解析\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2940,\"max\":5},{\"id\":\"n1psa19a\",\"parents\":[{\"id\":\"nr73n98h\",\"req\":1},{\"id\":\"naknk3uu\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"附魔学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":960,\"ny\":2780,\"max\":5},{\"id\":\"nz4fnj55\",\"parents\":[{\"id\":\"nxnrzo0h\",\"req\":1},{\"id\":\"nc7dco2s\",\"req\":1},{\"id\":\"nt5pulmo\",\"req\":1},{\"id\":\"nc6oxf7c\",\"req\":1},{\"id\":\"nrkxogo4\",\"req\":1},{\"id\":\"n174adz8\",\"req\":1},{\"id\":\"n4q0jqxs\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"鉴定学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"manual\",\"costs\":[10],\"fnId\":\"\",\"unlimited\":false,\"maxLv\":1,\"nx\":2060,\"ny\":2220,\"max\":1},{\"id\":\"nc7dco2s\",\"parents\":[{\"id\":\"n84aq08i\",\"req\":1},{\"id\":\"n0ffnljp\",\"req\":1},{\"id\":\"nf7baeop\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"素材识别\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1740,\"ny\":2220,\"max\":5},{\"id\":\"nftp982z\",\"parents\":[{\"id\":\"n0ffnljp\",\"req\":1},{\"id\":\"nkj64vh2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"生物素材处理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1460,\"ny\":2220,\"max\":5},{\"id\":\"n7ldn23b\",\"name\":\"矿物素材处理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"nf7baeop\",\"req\":1},{\"id\":\"nkj64vh2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1460,\"ny\":2380,\"max\":5},{\"id\":\"nw5yiwt7\",\"name\":\"灵体素材处理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"n84aq08i\",\"req\":1},{\"id\":\"nkj64vh2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1460,\"ny\":2540,\"max\":5},{\"id\":\"ng9ilm5c\",\"parents\":[{\"id\":\"nftp982z\",\"req\":1},{\"id\":\"n7ldn23b\",\"req\":1},{\"id\":\"nw5yiwt7\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"素材锻造\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1740,\"ny\":2380,\"max\":5},{\"id\":\"n0thv9yz\",\"name\":\"素材炼化\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"parents\":[{\"id\":\"nftp982z\",\"req\":1},{\"id\":\"n7ldn23b\",\"req\":1},{\"id\":\"nw5yiwt7\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"nx\":1740,\"ny\":2540,\"max\":5},{\"id\":\"nt5pulmo\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"name\":\"博物学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":320,\"ny\":3020,\"max\":5},{\"id\":\"nlxtken1\",\"parents\":[{\"id\":\"nt5pulmo\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"历史学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":3020,\"max\":5},{\"id\":\"nt44dxh4\",\"parents\":[{\"id\":\"nt5pulmo\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"金融学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":3180,\"max\":5},{\"id\":\"npktayaz\",\"parents\":[{\"id\":\"nt5pulmo\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"种族学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":3340,\"max\":5},{\"id\":\"nqpyxhj2\",\"parents\":[{\"id\":\"np47odc7\",\"req\":1}],\"alloc\":0,\"collapsed\":true,\"name\":\"魔导学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":320,\"ny\":2820,\"max\":5},{\"id\":\"n9st31sk\",\"parents\":[{\"id\":\"nqpyxhj2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔导回路铭刻\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2660,\"max\":5},{\"id\":\"nc6oxf7c\",\"parents\":[{\"id\":\"nqpyxhj2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔导回路原理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2820,\"max\":5},{\"id\":\"nrkxogo4\",\"parents\":[{\"id\":\"nqpyxhj2\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔导回路修复\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":620,\"ny\":2980,\"max\":5},{\"id\":\"n28relvl\",\"parents\":[{\"id\":\"n9st31sk\",\"req\":1},{\"id\":\"ng9ilm5c\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"魔导赋予\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":2120,\"ny\":2820,\"max\":5},{\"id\":\"nv76qbsf\",\"parents\":[{\"id\":\"n1ghjz9w\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"武术\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":740,\"ny\":1880,\"max\":5},{\"id\":\"n0qzn9ww\",\"parents\":[{\"id\":\"n1ghjz9w\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"体魄\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":740,\"ny\":2040,\"max\":5},{\"id\":\"nti6j3jx\",\"parents\":[{\"id\":\"n0733gua\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"心灵感知\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":740,\"ny\":1840,\"max\":5},{\"id\":\"nb3ltm9e\",\"parents\":[{\"id\":\"n0733gua\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"精神场\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":740,\"ny\":2000,\"max\":5},{\"id\":\"nohw1py2\",\"parents\":[{\"id\":\"n1qa5fmh\",\"req\":4},{\"id\":\"np8zb1ci\",\"req\":3}],\"alloc\":0,\"collapsed\":false,\"name\":\"元素嬗变\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":900,\"ny\":20,\"max\":5},{\"id\":\"nz9a047z\",\"parents\":[{\"id\":\"n1qa5fmh\",\"req\":1},{\"id\":\"ne34z15n\",\"req\":1},{\"id\":\"np47odc7\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"阵法学\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":940,\"ny\":220,\"max\":5},{\"id\":\"n4q0jqxs\",\"parents\":[{\"id\":\"nz9a047z\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"阵法构成原理\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1240,\"ny\":220,\"max\":5},{\"id\":\"n1gqq3fz\",\"parents\":[{\"id\":\"nz9a047z\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"阵法布置\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1240,\"ny\":380,\"max\":5},{\"id\":\"n174adz8\",\"parents\":[{\"id\":\"nz9a047z\",\"req\":1}],\"alloc\":0,\"collapsed\":false,\"name\":\"阵法辨识\",\"desc\":\"\",\"effect\":\"\",\"costMode\":\"fn\",\"costs\":[1,2,3,4,5],\"fnId\":\"fn_up\",\"unlimited\":false,\"maxLv\":5,\"nx\":1240,\"ny\":540,\"max\":5}],\"fns\":[{\"id\":\"fn_lin\",\"name\":\"每级 1 点\",\"expr\":\"1\"},{\"id\":\"fn_up\",\"name\":\"逐级递增（lv）\",\"expr\":\"lv\"}]}";
 try{
-  if(!localStorage.getItem('wt_seed_v1')){
-    localStorage.setItem('chartool', SEED_CHARTOOL);
-    localStorage.setItem('wt_seed_v1','1');
+  if(!LS.get(LSK.seedV1)){
+    LS.set(LSK.char, SEED_CHARTOOL);
+    LS.set(LSK.seedV1,'1');
   }
-  if(!localStorage.getItem('wt_seed_v2')){
-    if(!localStorage.getItem('chartool')) localStorage.setItem('chartool', SEED_CHARTOOL);
-    if(!localStorage.getItem('maptree')) localStorage.setItem('maptree', SEED_MAPTREE);
-    if(!localStorage.getItem('talenttree')) localStorage.setItem('talenttree', SEED_TALENTTREE);
-    localStorage.setItem('wt_seed_v2','1');
-    try{ if(!localStorage.getItem('wt_snap_ts')) localStorage.setItem('wt_snap_ts', '1796964904423'); }catch(e){}
+  if(!LS.get(LSK.seedV2)){
+    if(!LS.get(LSK.char)) LS.set(LSK.char, SEED_CHARTOOL);
+    if(!LS.get(LSK.map)) LS.set(LSK.map, SEED_MAPTREE);
+    if(!LS.get(LSK.talent)) LS.set(LSK.talent, SEED_TALENTTREE);
+    LS.set(LSK.seedV2,'1');
+    try{ if(!LS.get(LSK.snapTs)) LS.set(LSK.snapTs, '1796964904423'); }catch(e){ __caught(e); }
   }
-}catch(e){}
+}catch(e){ __caught(e); }
 
 /* 账号角色：admin / user，由登录脚本改写 */
 window.__perm = { role:'admin', admin:function(){ return window.__perm.role === 'admin'; } };
@@ -1342,14 +1394,14 @@ function bindSortPane(kind, box){
 /* ---------- 界面位置记忆 ----------
    记下离开时的具体页面（哪个页签、角色下哪个子页、选中哪个物品等），
    下次打开时回到同一处。只存界面状态，不碰角色/物品数据。 */
-const UI_KEY = 'chartool_ui';
+const UI_KEY = LSK.charUI;
 let UI = (function(){
   const def = {tab:'char', charSec:'main', charId:'', bagSel:-1, sub:{spells:'全部', specs:'全部', effLib:'全部'},
                filters:{ring:'全部', prof:'全部', rar:'全部', rank:'全部', learn:'全部'}, sel:{spells:-1, specs:-1, effLib:-1},
                listSort:{spells:{k:'名称',dir:1}, specs:{k:'名称',dir:1}, races:{k:'名称',dir:1}, effLib:{k:'名称',dir:1}, char:{k:'地图',dir:1}},
                raceFilter:{tier:'全部'}};
   try{
-    const o = JSON.parse(localStorage.getItem(UI_KEY) || 'null');
+    const o = JSON.parse(LS.get(UI_KEY) || 'null');
     if(!o || typeof o !== 'object') return def;
     const out = Object.assign({}, def, o);
     out.sub = Object.assign({}, def.sub, o.sub || {});
@@ -1385,8 +1437,8 @@ function saveUI(){
     UI.listSort = JSON.parse(JSON.stringify(LIST_SORT));
     UI.sel = {spells:sel.spells, specs:sel.specs, effLib:sel.effLib};
     if(typeof bagSel === 'number') UI.bagSel = bagSel;
-    localStorage.setItem(UI_KEY, JSON.stringify(UI));
-  }catch(e){}
+    LS.set(UI_KEY, JSON.stringify(UI));
+  }catch(e){ __caught(e); }
 }
 
 let allowEmptySave = false;   // 用户主动删掉最后一个角色时置真，允许写空
@@ -1411,29 +1463,29 @@ function stampCodexTs(){
 }
 function save(){
   try{
-    try{ stampCodexTs(); }catch(e){}
-    const prev = localStorage.getItem('chartool');
+    try{ stampCodexTs(); }catch(e){ __caught(e); }
+    const prev = LS.get(LSK.char);
     // 防误清空：角色全没了而上次还有，就不覆盖，且不污染 _prev / _bak
     if(S.chars.length===0 && prev && !allowEmptySave){
       let had = false;
       try{ const p=JSON.parse(prev); had = (p.chars||[]).length>0; }catch(e){ had = true; }
       if(had){ toast('检测到角色被清空，已阻止覆盖（旧存档保留）'); return; }
     }
-    const oldPrev = localStorage.getItem('chartool_prev');
-    if(oldPrev) localStorage.setItem('chartool_bak', oldPrev);
-    if(prev) localStorage.setItem('chartool_prev', prev);
-    try{ const cc = S.chars.find(v=>v && v.id === S.currentId); if(cc) cc._ts = Date.now(); }catch(e){}
-    localStorage.setItem('chartool', JSON.stringify(S));
+    const oldPrev = LS.get(LSK.charPrev);
+    if(oldPrev) LS.set(LSK.charBak, oldPrev);
+    if(prev) LS.set(LSK.charPrev, prev);
+    try{ const cc = S.chars.find(v=>v && v.id === S.currentId); if(cc) cc._ts = Date.now(); }catch(e){ __caught(e); }
+    LS.set(LSK.char, JSON.stringify(S));
     window.__dataDirty = Date.now();
     if(window.__cloudAuto) window.__cloudAuto();
   }catch(e){ toast('保存失败：'+e.message+'（可能超出浏览器存储上限）'); }
   finally{ allowEmptySave = false; }
 }
 function restoreLastChars(){
-  const keys=['chartool_prev','chartool','chartool_bak'];
+  const keys=[LSK.charPrev,LSK.char,LSK.charBak];
   for(const k of keys){
     try{
-      const raw=localStorage.getItem(k); if(!raw) continue;
+      const raw=LS.get(k); if(!raw) continue;
       const o=JSON.parse(raw);
       if(Array.isArray(o.chars) && o.chars.length){
         S.chars = o.chars.map(normalizeChar);
@@ -1443,7 +1495,7 @@ function restoreLastChars(){
         S.currentId = null; save();
         return '已从 '+k+' 恢复 '+S.chars.length+' 个角色';
       }
-    }catch(e){}
+    }catch(e){ __caught(e); }
   }
   return '没有可恢复的存档';
 }
@@ -1470,8 +1522,8 @@ function talentNodes(){
       const l = window.__ttNodes();
       if(Array.isArray(l) && l.length !== undefined) return l;
     }
-  }catch(e){}
-  try{ const o = JSON.parse(localStorage.getItem('talenttree') || '{}'); return (o.nodes||[]).map(n=>({id:n.id, name:n.name, costs:Array.isArray(n.costs)?n.costs:[1]})); }catch(e){ return []; }
+  }catch(e){ __caught(e); }
+  try{ const o = JSON.parse(LS.get(LSK.talent) || '{}'); return (o.nodes||[]).map(n=>({id:n.id, name:n.name, costs:Array.isArray(n.costs)?n.costs:[1]})); }catch(e){ return []; }
 }
 function nodeCostSum(n, lvl){
   // 优先用天赋树那套算法（支持自定义函数 / 无上限节点）
@@ -1480,7 +1532,7 @@ function nodeCostSum(n, lvl){
       const v = Number(window.__ttCostSum(n.id, lvl));
       if(Number.isFinite(v) && v > 0) return v;
     }
-  }catch(e){}
+  }catch(e){ __caught(e); }
   const costs = Array.isArray(n.costs) && n.costs.length ? n.costs : [1];
   let s = 0;
   for(let i=0;i<lvl;i++) s += Number(costs[Math.min(i, costs.length-1)]) || 0;
@@ -1849,21 +1901,52 @@ function toast(msg){
   clearTimeout(__appToastTimer);
   __appToastTimer = setTimeout(()=>{ t.style.opacity = 0; }, 2000);
 }
+/* ---------- 统一确认框：替代原生 confirm，不阻塞渲染，支持 Esc / Enter ---------- */
+function confirmBox(msg, onYes, opt){
+  opt = opt || {};
+  var old = document.getElementById('cfMask'); if(old) old.remove();
+  var mask = document.createElement('div');
+  mask.id = 'cfMask';
+  mask.style.cssText = 'position:fixed;inset:0;background:rgba(8,10,14,.62);z-index:80;display:flex;align-items:center;justify-content:center;padding:18px';
+  var card = document.createElement('div');
+  card.style.cssText = 'background:#242a34;border:1px solid #3a424f;border-radius:12px;max-width:440px;width:100%;padding:16px 16px 12px;box-shadow:0 16px 40px rgba(0,0,0,.45)';
+  var m = document.createElement('div');
+  m.style.cssText = 'font-size:14px;line-height:1.75;color:#e6e8ec;white-space:pre-wrap;max-height:52vh;overflow:auto';
+  m.textContent = msg;
+  var row = document.createElement('div');
+  row.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;margin-top:14px';
+  var no = document.createElement('button'); no.textContent = opt.no || '取消';
+  var yes = document.createElement('button'); yes.textContent = opt.yes || '确定'; yes.className = 'primary';
+  row.appendChild(no); row.appendChild(yes);
+  card.appendChild(m); card.appendChild(row); mask.appendChild(card);
+  document.body.appendChild(mask);
+  var onKey = function(e){
+    if(e.key === 'Escape'){ e.preventDefault(); close(); }
+    else if(e.key === 'Enter'){ e.preventDefault(); ok(); }
+  };
+  function close(){ document.removeEventListener('keydown', onKey); var el = document.getElementById('cfMask'); if(el) el.remove(); }
+  function ok(){ close(); try{ if(onYes) onYes(); }catch(e){ toast('操作失败：' + ((e && e.message) || e)); } }
+  no.onclick = close;
+  yes.onclick = ok;
+  mask.onclick = function(e){ if(e.target === mask) close(); };
+  document.addEventListener('keydown', onKey);
+  setTimeout(function(){ try{ yes.focus(); }catch(e){ __caught(e); } }, 20);
+}
 /* 供脚本 2（地图）与脚本 3（天赋）复用，避免各写一份 $ / esc / toast */
-window.__ui = { $, esc, toast };
+window.__ui = { $, esc, toast, confirmBox };
 /* 三块脚本共用的存档读写：统一 try/catch 与上一版备份，键名由调用方给 */
 window.__store = {
   get(key, dft){
-    try{ const s = localStorage.getItem(key); return s ? JSON.parse(s) : (dft === undefined ? null : dft); }
+    try{ const s = LS.get(key); return s ? JSON.parse(s) : (dft === undefined ? null : dft); }
     catch(e){ return dft === undefined ? null : dft; }
   },
   set(key, val){
-    try{ localStorage.setItem(key, JSON.stringify(val)); window.__dataDirty = Date.now(); return true; }catch(e){ return false; }
+    try{ LS.set(key, JSON.stringify(val)); window.__dataDirty = Date.now(); return true; }catch(e){ return false; }
   },
   backup(key, keyPrev){
-    try{ const s = localStorage.getItem(key); if(s) localStorage.setItem(keyPrev, s); }catch(e){}
+    try{ const s = LS.get(key); if(s) LS.set(keyPrev, s); }catch(e){ __caught(e); }
   },
-  raw(key){ try{ return localStorage.getItem(key); }catch(e){ return null; } }
+  raw(key){ try{ return LS.get(key); }catch(e){ return null; } }
 };
 /* 三块脚本共用的导出/导入：只负责文件读写，解析后的处理各自实现 */
 window.__io = {
@@ -1895,7 +1978,7 @@ window.__authAPI = {
     var c = blankChar();
     c.name = nm;
     S.chars.push(c);
-    try{ save(); }catch(e){}
+    try{ save(); }catch(e){ __caught(e); }
     return c.id;
   },
   apply: function(role, charId){
@@ -1908,7 +1991,7 @@ window.__authAPI = {
       if(!t) t = S.chars[0];
       if(t) S.currentId = t.id;
       charSec = 'main';
-      try{ save(); }catch(e){}
+      try{ save(); }catch(e){ __caught(e); }
       setTab('char');
       var mp = document.getElementById('tt-modePoints'); if(mp) mp.click();
     } else {
@@ -1991,7 +2074,7 @@ function renderRoster(){
   }
   box.innerHTML = html;
   const qi = box.querySelector('#charQ');
-  if(qi) qi.oninput = ()=>{ charQ = qi.value; const pos = qi.selectionStart; renderRoster(); const n = $('#charQ'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){} } };
+  if(qi) qi.oninput = ()=>{ charQ = qi.value; const pos = qi.selectionStart; renderRoster(); const n = $('#charQ'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){ __caught(e); } } };
   $('#newChar').onclick = ()=>{
     if(!canMakeChar()){ toast('每个账号只能创建一个角色，需要更多请联系管理员'); return; }
     const c=blankChar(); S.chars.push(c); S.currentId=c.id; save(); setTab('char');
@@ -2037,13 +2120,14 @@ function copyChar(id){
   return o.id;
 }
 function delChar(id){
-  if(!confirm('删除该角色？')) return;
-  S.charDel = S.charDel || {};
-  S.charDel[id] = Date.now();   /* 删除墓碑：别人再推旧存档也不会把它带回来 */
-  S.chars = S.chars.filter(c=>c.id!==id);
-  if(S.currentId===id) S.currentId = null;
-  allowEmptySave = true;
-  save(); setTab('char');
+  confirmBox('删除该角色？', function(){
+    S.charDel = S.charDel || {};
+    S.charDel[id] = Date.now();   /* 删除墓碑：别人再推旧存档也不会把它带回来 */
+    S.chars = S.chars.filter(c=>c.id!==id);
+    if(S.currentId===id) S.currentId = null;
+    allowEmptySave = true;
+    save(); setTab('char');
+  });
 }
 
 /* ---------- 标签 ---------- */
@@ -2166,21 +2250,23 @@ window.__favToggleFac = function(id){
 function delCodex(kind){
   const arr = S[kind], i = sel[kind];
   if(i<0 || !arr[i]) return;
+  var warn = '';
   if(kind==='effLib'){
     const rid = arr[i] ? arr[i].id : '';
     const used = [];
     (S.spells||[]).forEach(function(sp){ (sp.fx||[]).forEach(function(f){ if(f.k==='eff' && f.eid===rid) used.push(sp.name||'未命名魔法'); }); });
-    if(used.length && !confirm('有 ' + used.length + ' 个魔法引用这个状态（' + used.slice(0,3).join('、') + '），删除后这些魔法的该状态会失效。仍要删除？')) return;
+    if(used.length) warn = '有 ' + used.length + ' 个魔法引用这个状态（' + used.slice(0,3).join('、') + '），删除后这些魔法的该状态会失效。\n';
   }
-  if(!confirm('删除「'+(arr[i].name||'未命名')+'」？')) return;
   const id = arr[i].id;
-  S.cdxDel = S.cdxDel || {};
-  S.cdxDel[kind + ':' + id] = Date.now();   // 删除墓碑：合并时压过旧副本
-  arr.splice(i,1);
-  if(kind==='spells') S.chars.forEach(c=>{ c.spellIds=(c.spellIds||[]).filter(x=>x!==id); });
-  if(kind==='specs') S.chars.forEach(c=>{ c.specIds=(c.specIds||[]).filter(x=>x!==id); if(c.template) c.template.members=(c.template.members||[]).filter(x=>x!==id); });
-  sel[kind] = -1;
-  save(); renderList(kind); renderDetail(kind); renderTools();
+  confirmBox(warn + '删除「'+(arr[i].name||'未命名')+'」？', function(){
+    S.cdxDel = S.cdxDel || {};
+    S.cdxDel[kind + ':' + id] = Date.now();   // 删除墓碑：合并时压过旧副本
+    arr.splice(i,1);
+    if(kind==='spells') S.chars.forEach(c=>{ c.spellIds=(c.spellIds||[]).filter(x=>x!==id); });
+    if(kind==='specs') S.chars.forEach(c=>{ c.specIds=(c.specIds||[]).filter(x=>x!==id); if(c.template) c.template.members=(c.template.members||[]).filter(x=>x!==id); });
+    sel[kind] = -1;
+    save(); renderList(kind); renderDetail(kind); renderTools();
+  });
 }
 function bindDup(kind){
   const b = $('#dupItem'); if(!b) return;
@@ -2190,7 +2276,7 @@ function bindDup(kind){
 }
 function dupItem(kind){
   const arr = S[kind]; const i = sel[kind];
-  if(i<0 || !arr[i]){ alert('先在左侧选中一条。'); return; }
+  if(i<0 || !arr[i]){ toast('先在左侧选中一条。'); return; }
   const copy = JSON.parse(JSON.stringify(arr[i]));
   copy.id = uid();
   copy.name = (arr[i].name||'未命名') + ' 副本';
@@ -2600,16 +2686,18 @@ function renderAbility(c, box){
   box.querySelectorAll('[data-rm-spell]').forEach(b=>b.onclick=()=>{
     const it = S.spells.find(x=>x.id===b.dataset.rmSpell) || {};
     const cost = spellTpCost(it);
-    if(!confirm('移除「'+(it.name||'未命名')+'」？\n已花的天赋点不会退回'+(cost?'（这条当初花了 '+cost+' 点）':'')+'。')) return;
-    c.spellIds=c.spellIds.filter(x=>x!==b.dataset.rmSpell); save(); renderAbility(c, box);
+    confirmBox('移除「'+(it.name||'未命名')+'」？\n已花的天赋点不会退回'+(cost?'（这条当初花了 '+cost+' 点）':'')+'。', function(){
+      c.spellIds=c.spellIds.filter(x=>x!==b.dataset.rmSpell); save(); renderAbility(c, box);
+    });
   });
   box.querySelectorAll('[data-rm-spec]').forEach(b=>b.onclick=()=>{
     const it = S.specs.find(x=>x.id===b.dataset.rmSpec) || {};
     const cost = specTpCost(it);
-    if(!confirm('移除「'+(it.name||'未命名')+'」？\n已花的天赋点不会退回'+(cost?'（这条当初花了 '+cost+' 点）':'')+'。')) return;
-    c.specIds = c.specIds.filter(x=>x!==b.dataset.rmSpec);
-    c.template.members = (c.template.members||[]).filter(x=>x!==b.dataset.rmSpec);
-    save(); renderAbility(c, box);
+    confirmBox('移除「'+(it.name||'未命名')+'」？\n已花的天赋点不会退回'+(cost?'（这条当初花了 '+cost+' 点）':'')+'。', function(){
+      c.specIds = c.specIds.filter(x=>x!==b.dataset.rmSpec);
+      c.template.members = (c.template.members||[]).filter(x=>x!==b.dataset.rmSpec);
+      save(); renderAbility(c, box);
+    });
   });
   bindTemplate(c, specs);
 }
@@ -2708,9 +2796,10 @@ function renderSummonList(c, box, admin){
   if(add) add.onclick = ()=>{ const sm = newSummon(); c.summons.push(sm); sumSel = sm.id; sumSec = 'main'; save(); renderProfile(); };
   box.querySelectorAll('[data-senter]').forEach(b=>b.onclick=()=>{ sumSel = b.dataset.senter; sumSec = 'main'; renderProfile(); });
   box.querySelectorAll('[data-sdel]').forEach(b=>b.onclick=()=>{
-    if(!confirm('删除该召唤物？')) return;
-    c.summons = c.summons.filter(x=>x.id!==b.dataset.sdel);
-    save(); renderProfile();
+    confirmBox('删除该召唤物？', function(){
+      c.summons = c.summons.filter(x=>x.id!==b.dataset.sdel);
+      save(); renderProfile();
+    });
   });
 }
 function renderSummonDetail(c, box, sm, admin){
@@ -2968,10 +3057,11 @@ function renderLedger(c, box){
         del.style.padding = '1px 7px'; del.style.fontSize = '11px';
         del.title = '删除该货币类型';
         del.onclick = ()=>{
-          if(!confirm('删除货币类型「'+m.name+'」？已记的收支记录会保留为旧币种。')) return;
-          c.money = moneyList(c).filter(x=>x!==m);
-          if(ledCurF===m.name) ledCurF='全部';
-          save(); drawCurSel(); drawTypes(); drawRows();
+          confirmBox('删除货币类型「'+m.name+'」？已记的收支记录会保留为旧币种。', function(){
+            c.money = moneyList(c).filter(x=>x!==m);
+            if(ledCurF===m.name) ledCurF='全部';
+            save(); drawCurSel(); drawTypes(); drawRows();
+          });
         };
         row.appendChild(del);
       }
@@ -3130,7 +3220,7 @@ function renderItemDetail(c, box, idx){
       const bv = $('#bagVolume'); if(bv) bv.textContent = '体积：'+(Math.round(bagVolume(c)*100)/100)+' / '+bagVolumeCap(c);
     });
   });
-  d.querySelector('#delItem').onclick = ()=>{ if(!confirm('删除该物品？')) return; Object.keys(c.equip||{}).forEach(k=>{ if(c.equip[k]===it.id) delete c.equip[k]; }); c.items.splice(idx,1); bagSel = -1; save(); renderBag(c, box); };
+  d.querySelector('#delItem').onclick = ()=>{ confirmBox('删除该物品？', ()=>{ Object.keys(c.equip||{}).forEach(k=>{ if(c.equip[k]===it.id) delete c.equip[k]; }); c.items.splice(idx,1); bagSel = -1; save(); renderBag(c, box); }); };
   d.querySelectorAll('[data-slot]').forEach(ch=>{
     ch.onclick = ()=>{
       const sl = ch.dataset.slot;
@@ -3418,16 +3508,17 @@ function bindFilterPane(kind, box){
       e.stopPropagation();
       const nm = x.dataset.del;
       const arr = (kind==='spells') ? S.purposes : S.specTypes;
-      if(arr.length<=1){ alert('至少要保留一个。'); return; }
-      if(!confirm('删除「'+nm+'」？引用它的条目会自动改用第一个名称。')) return;
-      arr.splice(arr.indexOf(nm),1);
-      const key = (kind==='spells') ? 'uses' : 'types';
-      for(const it of S[kind]){
-        it[key] = (it[key]||[]).filter(v=>v!==nm);
-        if(it[key].length===0) it[key] = [arr[0]];
-      }
-      if(sub[kind]===nm) sub[kind]='全部';
-      save(); renderListBar(kind); renderList(kind); renderDetail(kind);
+      if(arr.length<=1){ toast('至少要保留一个。'); return; }
+      confirmBox('删除「'+nm+'」？引用它的条目会自动改用第一个名称。', ()=>{
+        arr.splice(arr.indexOf(nm),1);
+        const key = (kind==='spells') ? 'uses' : 'types';
+        for(const it of S[kind]){
+          it[key] = (it[key]||[]).filter(v=>v!==nm);
+          if(it[key].length===0) it[key] = [arr[0]];
+        }
+        if(sub[kind]===nm) sub[kind]='全部';
+        save(); renderListBar(kind); renderList(kind); renderDetail(kind);
+      });
     };
   };
   box.querySelectorAll('.x[data-del]').forEach(dropChip);
@@ -3494,7 +3585,7 @@ function renderList(kind){
   if(items.length===0){
     box.innerHTML = '<div class="hint" style="padding:10px">'+(arr.length ? '没有符合筛选条件的条目。' : '图鉴里还没有条目，点上方「＋」新建。')+'</div>';
     if(kind==='spells'||kind==='specs'||kind==='effLib') renderTools();
-    try{ updateBarSummary(kind); }catch(e){}
+    try{ updateBarSummary(kind); }catch(e){ __caught(e); }
     return;
   }
   box.innerHTML = '';
@@ -3535,7 +3626,7 @@ function renderList(kind){
   });
   applyListFilter(kind);
   if(kind==='spells'||kind==='specs'||kind==='effLib') renderTools();
-  try{ updateBarSummary(kind); }catch(e){}
+  try{ updateBarSummary(kind); }catch(e){ __caught(e); }
   saveUI();   // 记住子分类 / 筛选 / 选中项
 }
 function subInfo(kind, it){
@@ -3593,7 +3684,7 @@ function bindCosts(root, obj, onChange){
   root.querySelectorAll('[data-k]').forEach(el=>{ el.oninput = ()=>{ obj.costs[Number(el.dataset.k)].k = el.value; save(); }; });
   root.querySelectorAll('[data-v]').forEach(el=>{ el.oninput = ()=>{ obj.costs[Number(el.dataset.v)].v = el.value; save(); }; });
   root.querySelectorAll('[data-del]').forEach(el=>{
-    el.onclick = ()=>{ if(obj.costs.length<=1){ alert('至少保留一项。'); return; } obj.costs.splice(Number(el.dataset.del),1); save(); onChange(); };
+    el.onclick = ()=>{ if(obj.costs.length<=1){ toast('至少保留一项。'); return; } obj.costs.splice(Number(el.dataset.del),1); save(); onChange(); };
   });
 }
 function renderDetailSpells(i){
@@ -3820,6 +3911,35 @@ function bindOpRows(box, it, pre, onChange){
     onChange();
   }; });
 }
+/* 时机块头：专长用 pre='sp'（data-spat / data-spaddop / data-spdelblock），状态库用 pre='' */
+function blockHeadHtml(pre, bi, b, addLabel, hints){
+  hints = hints || {};
+  var h = '<div class="bhdr"><select data-' + pre + 'at="' + bi + '">' + EFF_TRIGGERS.map(function(t){
+    return '<option value="' + t[0] + '"' + (b.at === t[0] ? ' selected' : '') + '>' + t[1] + '</option>';
+  }).join('') + '</select>' +
+    '<button class="addop" data-' + pre + 'addop="' + bi + '">' + addLabel + '</button>' +
+    '<button class="dbtn" data-' + pre + 'delblock="' + bi + '">删除时机</button></div>';
+  var hint = hints[b.at];
+  if(hint) h += '<div class="hint">' + hint + '</div>';
+  return h;
+}
+function bindBlockHead(box, it, pre, opt){
+  opt = opt || {};
+  var re = function(){ if(opt.rerender) opt.rerender(); };
+  box.querySelectorAll('[data-' + pre + 'at]').forEach(function(el){
+    el.onchange = function(){ it.blocks[Number(el.dataset[pre + 'at'])].at = el.value; opt.onChange(); re(); };
+  });
+  box.querySelectorAll('[data-' + pre + 'addop]').forEach(function(el){
+    el.onclick = function(){ it.blocks[Number(el.dataset[pre + 'addop'])].ops.push(opt.newOp()); opt.onChange(); re(); };
+  });
+  box.querySelectorAll('[data-' + pre + 'delblock]').forEach(function(el){
+    el.onclick = function(){
+      var bi = Number(el.dataset[pre + 'delblock']);
+      var go = function(){ it.blocks.splice(bi, 1); opt.onChange(); re(); };
+      if(opt.confirmDel) confirmBox('删除这个时机块？', go); else go();
+    };
+  });
+}
 function specBlocksHtml(it){
   it.blocks = Array.isArray(it.blocks) ? it.blocks : [];
   let h = '<div class="card"><h3>触发时机 / 战斗效果</h3>';
@@ -3827,10 +3947,10 @@ function specBlocksHtml(it){
   it.blocks.forEach(function(b, bi){
     b.ops = Array.isArray(b.ops) ? b.ops : [];
     h += '<div class="blockcard" data-bi="'+bi+'">';
-    h += '<div class="bhdr"><select data-spat="'+bi+'">'+EFF_TRIGGERS.map(function(t){ return '<option value="'+t[0]+'"'+(b.at===t[0]?' selected':'')+'>'+t[1]+'</option>'; }).join('')+'</select>'+
-      '<button class="addop" data-spaddop="'+bi+'">＋ 效果项</button><button class="dbtn" data-spdelblock="'+bi+'">删除时机</button></div>'+
-      (b.at === 'always' ? '<div class="hint">常驻：这一段的「属性变化」在战斗中一直生效，离开战斗后撤销；「给予护盾」在挂上时结算一次；「伤害 / 资源变化」是瞬间结算，常驻下不触发。</div>' : '') +
-      (b.at === 'act' ? '<div class="hint">主动专长点「使用」时结算这一段；被动专长由时机自动触发。</div>' : '');
+    h += blockHeadHtml('sp', bi, b, '＋ 效果项', {
+      always: '常驻：这一段的「属性变化」在战斗中一直生效，离开战斗后撤销；「给予护盾」在挂上时结算一次；「伤害 / 资源变化」是瞬间结算，常驻下不触发。',
+      act: '主动专长点「使用」时结算这一段；被动专长由时机自动触发。'
+    });
     b.ops.forEach(function(o, oi){
       h += opRowHtml('spop', bi, oi, o, {});
     });
@@ -3873,7 +3993,7 @@ function bindSpecDetail(i){
   box.querySelectorAll('#typeChips .chip').forEach(ch=>{
     ch.onclick = ()=>{
       const n = ch.dataset.t; it.types = it.types||[];
-      if(it.types.includes(n)){ if(it.types.length<=1){ alert('至少保留一个类型。'); return; } it.types.splice(it.types.indexOf(n),1); }
+      if(it.types.includes(n)){ if(it.types.length<=1){ toast('至少保留一个类型。'); return; } it.types.splice(it.types.indexOf(n),1); }
       else it.types.push(n);
       save(); renderList('specs'); renderDetail('specs');
     };
@@ -3888,11 +4008,13 @@ function bindSpecDetail(i){
   if(isCombatSpec(it)){
     const rerender = ()=>renderDetail('specs');
     const andSave = ()=>{ save(); renderList('specs'); };
-    box.querySelectorAll('[data-spat]').forEach(el=>{ el.onchange = function(){ it.blocks[Number(el.dataset.spat)].at = el.value; andSave(); rerender(); }; });
-    box.querySelectorAll('[data-spdelblock]').forEach(el=>{ el.onclick = function(){ it.blocks.splice(Number(el.dataset.spdelblock),1); andSave(); rerender(); }; });
+    bindBlockHead(box, it, 'sp', {
+      onChange: function(){ andSave(); },
+      rerender: rerender,
+      newOp: function(){ return {id:uid(), k:'stat', stat:'zhuo', v:1}; }
+    });
     const ab = box.querySelector('#spAddBlock');
     if(ab) ab.onclick = function(){ it.blocks.push({id:uid(), at:'turnStart', ops:[{id:uid(), k:'stat', stat:'zhuo', v:1}]}); andSave(); rerender(); };
-    box.querySelectorAll('[data-spaddop]').forEach(el=>{ el.onclick = function(){ it.blocks[Number(el.dataset.spaddop)].ops.push({id:uid(), k:'stat', stat:'zhuo', v:1}); andSave(); rerender(); }; });
     box.querySelectorAll('[data-spopdelop]').forEach(el=>{ el.onclick = function(){ const q=el.dataset.spopdelop.split(':').map(Number); it.blocks[q[0]].ops.splice(q[1],1); andSave(); rerender(); }; });
     bindOpRows(box, it, 'spop', function(){ andSave(); rerender(); });
   }
@@ -3912,7 +4034,7 @@ function bindEffects(){
     el.oninput = ()=>{ S.effects[Number(el.dataset.eff)] = el.value; save(); };
   });
   box.querySelectorAll('[data-effdel]').forEach(el=>{
-    el.onclick = ()=>{ if(S.effects.length<=1){ alert('至少保留一个特效。'); return; } S.effects.splice(Number(el.dataset.effdel),1); save(); renderDetail('specs'); };
+    el.onclick = ()=>{ if(S.effects.length<=1){ toast('至少保留一个特效。'); return; } S.effects.splice(Number(el.dataset.effdel),1); save(); renderDetail('specs'); };
   });
   const add = box.querySelector('#addEff');
   if(add) add.onclick = ()=>{ S.effects.push('新特效'); save(); renderDetail('specs'); };
@@ -4016,9 +4138,9 @@ function renderDetailEff(i){
   it.blocks.forEach(function(b, bi){
     b.ops = Array.isArray(b.ops) ? b.ops : [];
     h += '<div class="blockcard" data-bi="'+bi+'">';
-    h += '<div class="bhdr"><select data-at="'+bi+'">'+EFF_TRIGGERS.map(function(t){ return '<option value="'+t[0]+'"'+(b.at===t[0]?' selected':'')+'>'+t[1]+'</option>'; }).join('')+'</select>'+
-      '<button class="addop" data-addop="'+bi+'">＋ 状态项</button><button class="dbtn" data-delblock="'+bi+'">删除时机</button></div>'+
-      (b.at === 'always' ? '<div class="hint">常驻：这一段的「属性变化」挂着就一直生效；「给予护盾」在挂上时结算一次（护盾跨回合保留）；「造成伤害 / 资源变化」是瞬间结算，常驻下不触发，请改选具体时机。整条状态全为常驻时视为永久，不按回合递减。</div>' : '');
+    h += blockHeadHtml('', bi, b, '＋ 状态项', {
+      always: '常驻：这一段的「属性变化」挂着就一直生效；「给予护盾」在挂上时结算一次（护盾跨回合保留）；「造成伤害 / 资源变化」是瞬间结算，常驻下不触发，请改选具体时机。整条状态全为常驻时视为永久，不按回合递减。'
+    });
     b.ops.forEach(function(o, oi){
       h += opRowHtml('op', bi, oi, o, {src:true});
     });
@@ -4035,11 +4157,14 @@ function renderDetailEff(i){
   if(rankEl) rankEl.addEventListener('change', function(){ renderList('effLib'); renderTools(); });
   const polarEl = box.querySelector('[data-f="polar"]');
   if(polarEl) polarEl.addEventListener('change', function(){ it.polar = effPolarKey(it); renderList('effLib'); renderTools(); });
-  box.querySelectorAll('[data-at]').forEach(function(el){ el.onchange = function(){ const bi=Number(el.dataset.at); it.blocks[bi].at = el.value; saveAnd(); }; });
-  box.querySelectorAll('[data-delblock]').forEach(function(el){ el.onclick = function(){ const bi=Number(el.dataset.delblock); if(!confirm('删除这个时机块？')) return; it.blocks.splice(bi,1); saveAnd(); renderDetailEff(i); }; });
+  bindBlockHead(box, it, '', {
+    onChange: saveAnd,
+    rerender: function(){ renderDetailEff(i); },
+    confirmDel: true,
+    newOp: function(){ return {id:uid(), k:'dmg', v:'1d6'}; }
+  });
   const ab = box.querySelector('#addBlock');
   if(ab) ab.onclick = function(){ it.blocks.push({id:uid(), at:'turnStart', ops:[{id:uid(), k:'dmg', v:'1d6'}]}); saveAnd(); renderDetailEff(i); };
-  box.querySelectorAll('[data-addop]').forEach(function(el){ el.onclick = function(){ const bi=Number(el.dataset.addop); it.blocks[bi].ops.push({id:uid(), k:'dmg', v:'1d6'}); saveAnd(); renderDetailEff(i); }; });
   box.querySelectorAll('[data-opdelop]').forEach(function(el){ el.onclick = function(){ const p=el.dataset.opdelop.split(':').map(Number); it.blocks[p[0]].ops.splice(p[1],1); saveAnd(); renderDetailEff(i); }; });
   bindOpRows(box, it, 'op', function(){ saveAnd(); renderDetailEff(i); });
 }
@@ -4096,12 +4221,13 @@ function renderDetailRaces(i){
   delCard.innerHTML = '<button id="delRace" class="dbtn">删除此种族</button><span class="hint" style="margin-left:8px">删除后，角色与地图里已填的种族名会保留为文字，但不再出现在下拉选项里。</span>';
   box.appendChild(delCard);
   delCard.querySelector('#delRace').onclick = ()=>{
-    if(!confirm('删除种族「'+(it.name||'未命名')+'」？')) return;
-    S.races = S.races.filter(r=>r.id !== it.id);
-    S.cdxDel = S.cdxDel || {};
-    S.cdxDel['races:' + it.id] = Date.now();
-    sel.races = -1;
-    save(); renderList('races'); renderDetail('races'); renderTools();
+    confirmBox('删除种族「'+(it.name||'未命名')+'」？', function(){
+      S.races = S.races.filter(r=>r.id !== it.id);
+      S.cdxDel = S.cdxDel || {};
+      S.cdxDel['races:' + it.id] = Date.now();
+      sel.races = -1;
+      save(); renderList('races'); renderDetail('races'); renderTools();
+    });
   };
 }
 /* ---------- 导出 / 导入 ---------- */
@@ -4113,7 +4239,7 @@ function exportJson(){
 }
 function importJson(){
   __io.pick(o=>{
-    if(!Array.isArray(o.chars)){ alert('不是世界观工具的数据文件'); return; }
+    if(!Array.isArray(o.chars)){ toast('不是世界观工具的数据文件'); return; }
     try{
       S.chars = o.chars.map(normalizeChar);
       S.spells = Array.isArray(o.spells) ? o.spells : [];
@@ -4129,10 +4255,10 @@ function importJson(){
       sanitizeLists(S);
       S.currentId = null;
       save(); setTab('char');
-      if(o.map && window.__mapIO){ try{ window.__mapIO.apply(o.map); }catch(e){} }
-      if(o.talent && window.__talentIO){ try{ window.__talentIO.apply(o.talent); }catch(e){} }
-    }catch(e){ alert('JSON 解析失败'); }
-  }, ()=>alert('JSON 解析失败'));
+      if(o.map && window.__mapIO){ try{ window.__mapIO.apply(o.map); }catch(e){ __caught(e); } }
+      if(o.talent && window.__talentIO){ try{ window.__talentIO.apply(o.talent); }catch(e){ __caught(e); } }
+    }catch(e){ toast('JSON 解析失败'); }
+  }, ()=>toast('JSON 解析失败'));
 }
 
 /* ---------- 事件 ---------- */
@@ -4163,7 +4289,7 @@ window.__softReload = function(){
         if(!window.__softPending) return;
         if(typingNow()) return;
         window.__softPending = false;
-        try{ setTab(tab); }catch(e){}
+        try{ setTab(tab); }catch(e){ __caught(e); }
       }, 700);
     }
     if(!window.__appInit) return false;
@@ -4178,12 +4304,12 @@ window.__softReload = function(){
     saveUI();
     if(typingNow()) window.__softPending = true;   /* 正在打字：先不重画，离开输入框再画 */
     else setTab(keepTab);
-    try{ window.scrollTo(0, keepY); }catch(e){}
-    try{ if(window.__talentIO){ const t = localStorage.getItem('talenttree'); if(t) window.__talentIO.apply(JSON.parse(t)); } }catch(e){}
-    try{ if(window.__mapIO){ const m = localStorage.getItem('maptree'); if(m) window.__mapIO.apply(JSON.parse(m)); } }catch(e){}
-    try{ if(window.__fightRefresh) window.__fightRefresh(); }catch(e){}
-    try{ if(tab==='tree' && window.__ttRefresh) window.__ttRefresh(); }catch(e){}
-    try{ if(tab==='map' && window.__mpRefresh) window.__mpRefresh(); }catch(e){}
+    try{ window.scrollTo(0, keepY); }catch(e){ __caught(e); }
+    try{ if(window.__talentIO){ const t = LS.get(LSK.talent); if(t) window.__talentIO.apply(JSON.parse(t)); } }catch(e){ __caught(e); }
+    try{ if(window.__mapIO){ const m = LS.get(LSK.map); if(m) window.__mapIO.apply(JSON.parse(m)); } }catch(e){ __caught(e); }
+    try{ if(window.__fightRefresh) window.__fightRefresh(); }catch(e){ __caught(e); }
+    try{ if(tab==='tree' && window.__ttRefresh) window.__ttRefresh(); }catch(e){ __caught(e); }
+    try{ if(tab==='map' && window.__mpRefresh) window.__mpRefresh(); }catch(e){ __caught(e); }
     return true;
   }catch(e){ return false; }
 };
@@ -4208,7 +4334,7 @@ window.__softReload = function(){
       if(sel[k]>=0 && !(S[k]||[])[sel[k]]) sel[k] = -1;
     });
     if(typeof UI.bagSel === 'number') bagSel = UI.bagSel;
-  }catch(e){}
+  }catch(e){ __caught(e); }
 })();
 setTab(['char','spells','specs','races','tree','map','fight'].indexOf(UI.tab)>=0 ? UI.tab : (S.lastTab || 'char'));
 window.__appInit = true;
@@ -4240,15 +4366,15 @@ let mode = 'map';       // 'map' | 'fac'
 let mpSort = {map:{k:'名称', dir:1}, fac:{k:'名称', dir:1}};
 (function(){
   try{
-    const o = JSON.parse(localStorage.getItem('maptree_ui') || 'null');
+    const o = JSON.parse(LS.get(LSK.mapUI) || 'null');
     if(o && o.sort){
       mpSort.map = Object.assign({k:'名称', dir:1}, o.sort.map || {});
       mpSort.fac = Object.assign({k:'名称', dir:1}, o.sort.fac || {});
     }
-  }catch(e){}
+  }catch(e){ __caught(e); }
 })();
 function saveMpSort(){
-  try{ localStorage.setItem('maptree_ui', JSON.stringify({sort:mpSort})); }catch(e){}
+  try{ LS.set(LSK.mapUI, JSON.stringify({sort:mpSort})); }catch(e){ __caught(e); }
 }
 const MP_SORTS = {
   map:['名称','类型'],
@@ -4630,11 +4756,12 @@ function delNode(id){
   const n = find(id); if(!n) return;
   const ds = []; const q=[id];
   while(q.length){ const x=q.shift(); ds.push(x); childrenOf(x).forEach(k=>q.push(k.id)); }
-  if(!confirm(`删除「${n.name||'未命名'}」及其下 ${ds.length-1} 个子节点？`)) return;
-  const kill = new Set(ds);
-  nodes = nodes.filter(x=>!kill.has(x.id));
-  if(selected && kill.has(selected)) selected = null;
-  persist(); renderTree(); renderDetail();
+  confirmBox(`删除「${n.name||'未命名'}」及其下 ${ds.length-1} 个子节点？`, function(){
+    const kill = new Set(ds);
+    nodes = nodes.filter(x=>!kill.has(x.id));
+    if(selected && kill.has(selected)) selected = null;
+    persist(); renderTree(); renderDetail();
+  });
 }
 
 /* ---------- 势力界面 ---------- */
@@ -4774,10 +4901,11 @@ function addFaction(){
 }
 function delFaction(){
   const f = selFac ? facFind(selFac) : null; if(!f) return;
-  if(!confirm(`删除势力「${f.name||'未命名'}」？`)) return;
-  factions = factions.filter(x=>x.id!==f.id);
-  selFac = null;
-  persist(); renderFacList(); renderFacDetail();
+  confirmBox(`删除势力「${f.name||'未命名'}」？`, function(){
+    factions = factions.filter(x=>x.id!==f.id);
+    selFac = null;
+    persist(); renderFacList(); renderFacDetail();
+  });
 }
 function setMode(m){
   mode = m;
@@ -4794,12 +4922,12 @@ window.__mpMode = function(){ return mode; };
 
 /* ---------- 存档 ---------- */
 function persist(){
-  __store.backup('maptree','maptree_prev');
-  __store.set('maptree', {nodes, factions, v:2});
+  __store.backup(LSK.map,LSK.mapPrev);
+  __store.set(LSK.map, {nodes, factions, v:2});
   if(window.__cloudAuto) window.__cloudAuto();
 }
 function load(){
-  const o = __store.get('maptree');
+  const o = __store.get(LSK.map);
   if(o == null) return;
   if(Array.isArray(o)){ nodes = o; factions = []; }
   else { nodes = o.nodes||[]; factions = o.factions||[]; }
@@ -4807,14 +4935,14 @@ function load(){
   if(!o.v){
     nodes.forEach(n=>{ const t=Number(n.type)||0; if(t===2) n.type=3; else if(t===3) n.type=4; });
     factions.forEach(f=>{ const t=Number(f.level)||0; if(t===2) f.level=3; else if(t===3) f.level=4; });
-    __store.set('maptree', {nodes, factions, v:2});
+    __store.set(LSK.map, {nodes, factions, v:2});
   }
 }
 window.__mapIO = {
   data(){ return {nodes, factions, v:2}; },
   apply(o){
     if(Array.isArray(o)) o = {nodes:o, factions:[]};
-    __store.set('maptree', o && typeof o === 'object' ? o : {nodes:[], factions:[]});
+    __store.set(LSK.map, o && typeof o === 'object' ? o : {nodes:[], factions:[]});
     selected = null; selFac = null;
     load(); renderTree(); renderDetail(); renderFacList(); renderFacDetail();
   }
@@ -4832,9 +4960,10 @@ function importJson(){
   }, ()=>toast('JSON 解析失败'));
 }
 function clearAll(){
-  if(!confirm('清空整个地图与所有势力？')) return;
-  nodes=[]; factions=[]; selected=null; selFac=null;
-  persist(); renderTree(); renderDetail(); renderFacList(); renderFacDetail();
+  confirmBox('清空整个地图与所有势力？', function(){
+    nodes=[]; factions=[]; selected=null; selFac=null;
+    persist(); renderTree(); renderDetail(); renderFacList(); renderFacDetail();
+  });
 }
 
 /* ---------- 工具：esc / toast 来自主脚本的 window.__ui ---------- */
@@ -4946,11 +5075,12 @@ function importMaidWorld(){
   rb.id = 'mp-restore';
   rb.title = '用上一份自动备份覆盖当前地图';
   rb.onclick = ()=>{
-    const s = localStorage.getItem('maptree_prev');
-    if(!s){ alert('没有可恢复的备份。'); return; }
-    if(!confirm('用上一次的自动备份覆盖当前地图？')) return;
-    localStorage.setItem('maptree', s);
-    load(); renderTree(); renderDetail(); renderFacList(); renderFacDetail();
+    const s = LS.get(LSK.mapPrev);
+    if(!s){ toast('没有可恢复的备份。'); return; }
+    confirmBox('用上一次的自动备份覆盖当前地图？', function(){
+      LS.set(LSK.map, s);
+      load(); renderTree(); renderDetail(); renderFacList(); renderFacDetail();
+    });
   };
   $('#mp-bar').appendChild(rb);
   const ib = document.createElement('button');
@@ -4958,8 +5088,7 @@ function importMaidWorld(){
   ib.id = 'mp-importMaid';
   ib.title = '把《地图分层》的全部世界/广域/地域/势力导入当前地图';
   ib.onclick = ()=>{
-    if(!confirm('把《地图分层》里的全部世界、广域、地域与势力补齐导入当前地图？')) return;
-    importMaidWorld();
+    confirmBox('把《地图分层》里的全部世界、广域、地域与势力补齐导入当前地图？', function(){ importMaidWorld(); });
   };
   $('#mp-bar').appendChild(ib);
 /* ---------- 地图/势力 分栏拖拽（手机竖排、桌面横排） ---------- */
@@ -4971,17 +5100,17 @@ function importMaidWorld(){
     function restore(){
       list.style.flex = ''; list.style.height = ''; list.style.maxHeight = ''; list.style.width = ''; list.style.minWidth = '';
       if(isMob()){
-        const h = Number(localStorage.getItem(keyMob));
+        const h = Number(LS.get(keyMob));
         if(h > 60){ list.style.flex = '0 0 auto'; list.style.height = h + 'px'; list.style.maxHeight = 'none'; }
       } else {
-        const w = Number(localStorage.getItem(keyDesk));
+        const w = Number(LS.get(keyDesk));
         if(w > 120){ list.style.flex = '0 0 auto'; list.style.width = w + 'px'; list.style.minWidth = '0'; }
       }
     }
     let drag = false;
     bar.addEventListener('pointerdown', e=>{
       drag = true; bar.classList.add('on');
-      try { bar.setPointerCapture(e.pointerId); } catch(x) {}
+      try { bar.setPointerCapture(e.pointerId); } catch(x){ __caught(x); }
       e.preventDefault();
     });
     bar.addEventListener('pointermove', e=>{
@@ -4998,19 +5127,19 @@ function importMaidWorld(){
     const stop = ()=>{
       if(!drag) return;
       drag = false; bar.classList.remove('on');
-      if(isMob()) localStorage.setItem(keyMob, Math.round(list.getBoundingClientRect().height));
-      else localStorage.setItem(keyDesk, Math.round(list.getBoundingClientRect().width));
+      if(isMob()) LS.set(keyMob, Math.round(list.getBoundingClientRect().height));
+      else LS.set(keyDesk, Math.round(list.getBoundingClientRect().width));
     };
     bar.addEventListener('pointerup', stop);
     bar.addEventListener('pointercancel', stop);
     bar.addEventListener('lostpointercapture', stop);
     bar.addEventListener('dblclick', ()=>{
-      localStorage.removeItem(keyMob); localStorage.removeItem(keyDesk); restore();
+      LS.remove(keyMob); LS.remove(keyDesk); restore();
     });
     restore();
     addEventListener('resize', restore);
   }
-  try{ window.__makeSplit = makeSplit; }catch(e){}
+  try{ window.__makeSplit = makeSplit; }catch(e){ __caught(e); }
   makeSplit('mp-split','mp-tree','mp-main','mp_split_h','mp_split_w');
   makeSplit('mp-fSplit','mp-facList','mp-facMain','mpf_split_h','mpf_split_w');
   makeSplit('lSplit','list','listSplit','list_split_h','list_split_w');
@@ -5144,7 +5273,7 @@ let mode = 'points';   // 'points' = 加点，'edit' = 编辑
 
 const uid = () => 'n' + Math.random().toString(36).slice(2,9);
 const find = id => nodes.find(n=>n.id===id);
-window.__ttRefresh = function(){ __ttApplyChar(); render(); try{ applyView(); }catch(e){} };
+window.__ttRefresh = function(){ __ttApplyChar(); render(); try{ applyView(); }catch(e){ __caught(e); } };
 window.__ttNodes = function(){ return nodes.map(n=>({id:n.id, name:n.name, collapsed:!!n.collapsed, costs:(n.costs||[]).slice(),
   costMode:n.costMode, fnId:n.fnId, unlimited:!!n.unlimited, maxLv:maxLvOf(n), parents:(n.parents||[]).map(p=>p.id)})); };
 /* 供角色账单等处复用同一套消耗算法（含自定义函数、无上限） */
@@ -5829,10 +5958,10 @@ function migrateLinearCosts(){
 }
 function del(id){  const n=find(id); if(!n) return;
   const ds=descendants(id);
-  if(n.alloc>0 || ds.size){ if(!confirm('该节点已加点或含子节点，将连同整条子树一起删除，确定？')) return; }
   const kill=new Set([id, ...ds]);
-  nodes = nodes.filter(x=>!kill.has(x.id));
-  render(); sync();
+  const go = function(){ nodes = nodes.filter(x=>!kill.has(x.id)); render(); sync(); };
+  if(n.alloc>0 || ds.size){ confirmBox('该节点已加点或含子节点，将连同整条子树一起删除，确定？', go); return; }
+  go();
 }
 function saveDialog(){
   const name=$('#tt-f_name').value.trim(); if(!name){ toast('名称不能为空'); return; }
@@ -5885,13 +6014,13 @@ function sync(){
   const spentEl = $('#tt-spent'); if(spentEl) spentEl.textContent = `已用 ${spent()} / ${poolMax}`;
   const pv = $('#tt-poolView');
   if(pv) pv.textContent = (poolMax - spent()) + ' / ' + poolMax;
-  __store.backup('talenttree','talenttree_prev');
-  __store.set('talenttree', {poolMax, nodes, fns});
+  __store.backup(LSK.talent,'talenttree_prev');
+  __store.set(LSK.talent, {poolMax, nodes, fns});
   if(window.__cloudAuto) window.__cloudAuto();
 }
 function save(){ sync(); toast('已保存到浏览器本地'); }
 function load(){
-  const o = __store.get('talenttree');
+  const o = __store.get(LSK.talent);
   if(!o){ toast('没有存档'); return; }
   poolMax=o.poolMax||30;
   if(Array.isArray(o.fns) && o.fns.length) fns=o.fns.map(f=>({id:f.id, name:f.name||'', expr:f.expr||'1'}));
@@ -5928,7 +6057,7 @@ window.__talentIO = {
     __ttApplyChar(); render(); sync();
   }
 };
-function clearAll(){ if(confirm('清空整个天赋树？')){ nodes=[]; render(); sync(); } }
+function clearAll(){ confirmBox('清空整个天赋树？', function(){ nodes=[]; render(); sync(); }); }
 
 /* ---------- 工具：esc / toast 来自主脚本的 window.__ui ---------- */
 
@@ -6001,7 +6130,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 
 /* ---------- 初始 ---------- */
 (function init(){
-  const o = __store.get('talenttree');
+  const o = __store.get(LSK.talent);
   if(o){
     poolMax = o.poolMax || 30;
     if(Array.isArray(o.fns) && o.fns.length) fns = o.fns.map(f=>({id:f.id, name:f.name||'', expr:f.expr||'1'}));
@@ -6055,11 +6184,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 </style>
 <script>
 (function(){
-  var K_ACC = 'wt_accounts', K_SES = 'wt_session', K_LAST = 'wt_last_user';
+  var K_ACC = LSK.accounts, K_SES = LSK.session, K_LAST = LSK.lastUser;
   var curUser = null, asUser = false, prevCharId = '';
   function el(id){ return document.getElementById(id); }
-  function readAcc(){ try{ var o = JSON.parse(localStorage.getItem(K_ACC) || 'null'); return (o && Array.isArray(o.users)) ? o : null; }catch(e){ return null; } }
-  function saveAcc(o){ try{ localStorage.setItem(K_ACC, JSON.stringify(o)); }catch(e){} }
+  function readAcc(){ try{ var o = JSON.parse(LS.get(K_ACC) || 'null'); return (o && Array.isArray(o.users)) ? o : null; }catch(e){ return null; } }
+  function saveAcc(o){ try{ LS.set(K_ACC, JSON.stringify(o)); }catch(e){ __caught(e); } }
   function ensureAcc(){
     var o = readAcc();
     if(!o){ o = { users: [{ u:'溪月', p:'821216', role:'admin', charId:'' }] }; saveAcc(o); }
@@ -6072,8 +6201,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     for(i=0;i<o.users.length;i++){ var u = o.users[i]; if(u.u === 'admin' && u.role === 'admin' && u.p === 'admin888'){ hit = u; break; } }
     if(!hit) return;
     hit.u = '溪月'; hit.p = '821216'; saveAcc(o);
-    try{ if(localStorage.getItem(K_SES) === 'admin') localStorage.setItem(K_SES, '溪月'); }catch(e){}
-    try{ if(localStorage.getItem(K_LAST) === 'admin') localStorage.setItem(K_LAST, '溪月'); }catch(e){}
+    try{ if(LS.get(K_SES) === 'admin') LS.set(K_SES, '溪月'); }catch(e){ __caught(e); }
+    try{ if(LS.get(K_LAST) === 'admin') LS.set(K_LAST, '溪月'); }catch(e){ __caught(e); }
   }
   function findUser(u){
     var o = ensureAcc();
@@ -6109,19 +6238,19 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(prevCharId && S && S.chars && S.chars.some(function(c){ return c.id === prevCharId; })){
           S.currentId = prevCharId; save(); setTab('char');
         }
-      }catch(e){}
+      }catch(e){ __caught(e); }
       prevCharId = '';
     }
     syncPermBtn();
-    try{ if(window.__ttRefresh) window.__ttRefresh(); }catch(e){}
+    try{ if(window.__ttRefresh) window.__ttRefresh(); }catch(e){ __caught(e); }
   }
   function doLogin(){
     var u = el('auName').value.trim(), p = el('auPass').value;
     if(!u){ msg('请输入用户名'); return; }
     var user = findUser(u);
     if(!user || user.p !== p){ msg('用户名或密码不对'); return; }
-    localStorage.setItem(K_SES, u);
-    try{ localStorage.setItem(K_LAST, u); }catch(e){}
+    LS.set(K_SES, u);
+    try{ LS.set(K_LAST, u); }catch(e){ __caught(e); }
     applyRole(user); showAuth(false); msg('');
   }
   function doReg(){
@@ -6134,20 +6263,20 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var ch = (window.__authAPI && window.__authAPI.ensureCharFor) ? window.__authAPI.ensureCharFor(u) : '';
     var user = { u:u, p:p, role:'user', charId:ch };
     o.users.push(user); saveAcc(o);
-    localStorage.setItem(K_SES, u);
-    try{ localStorage.setItem(K_LAST, u); }catch(e){}
+    LS.set(K_SES, u);
+    try{ LS.set(K_LAST, u); }catch(e){ __caught(e); }
     applyRole(user); showAuth(false); msg('');
   }
   function doLogout(){
     asUser = false; prevCharId = '';
-    try{ localStorage.removeItem(K_SES); }catch(e){}
+    try{ LS.remove(K_SES); }catch(e){ __caught(e); }
     window.__perm.role = 'admin';
     document.body.classList.remove('role-user');
     var a = el('acct'); if(a) a.textContent = '';
     showAuth(true);
     msg('');
     var pp = el('auPass'); if(pp) pp.value = '';
-    var lu = null; try{ lu = localStorage.getItem(K_LAST); }catch(e){}
+    var lu = null; try{ lu = LS.get(K_LAST); }catch(e){ __caught(e); }
     if(lu){ var un = el('auName'); if(un) un.value = lu; if(pp) pp.focus(); }
     syncPermBtn();
   }
@@ -6187,14 +6316,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
 
   /* ---------- 本地备份 ---------- */
-  var K_BAK = 'wt_backups', HOUR = 3600000, DAY = 86400000;
+  var K_BAK = LSK.backups, HOUR = 3600000, DAY = 86400000;
   function dayKey(ts){ var d = new Date(ts); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
-  function readBaks(){ try{ var a = JSON.parse(localStorage.getItem(K_BAK) || '[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
-  function writeBaks(a){ try{ localStorage.setItem(K_BAK, JSON.stringify(a)); return true; }catch(e){ return false; } }
+  function readBaks(){ try{ var a = JSON.parse(LS.get(K_BAK) || '[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
+  function writeBaks(a){ try{ LS.set(K_BAK, JSON.stringify(a)); return true; }catch(e){ return false; } }
   function snapData(){
     var o = {};
-    ['chartool','maptree','talenttree','wt_accounts','wvcombat'].forEach(function(k){
-      var v = null; try{ v = localStorage.getItem(k); }catch(e){}
+    [LSK.char,LSK.map,LSK.talent,LSK.accounts,LSK.combat].forEach(function(k){
+      var v = null; try{ v = LS.get(k); }catch(e){ __caught(e); }
       if(v != null) o[k] = v;
     });
     return o;
@@ -6239,14 +6368,15 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function bakRestore(id){
     var b = bakFind(id);
     if(!b) return;
-    if(!confirm('用这份备份覆盖当前全部数据？覆盖后页面会重新加载。')) return;
-    try{
-      ['chartool','maptree','talenttree','wt_accounts'].forEach(function(k){
-        if(b.data[k] != null) localStorage.setItem(k, b.data[k]);
-        else localStorage.removeItem(k);
-      });
-    }catch(e){ alert('恢复失败：' + e.message); return; }
-    location.reload();
+    confirmBox('用这份备份覆盖当前全部数据？覆盖后页面会重新加载。', function(){
+      try{
+        [LSK.char,LSK.map,LSK.talent,LSK.accounts].forEach(function(k){
+          if(b.data[k] != null) LS.set(k, b.data[k]);
+          else LS.remove(k);
+        });
+      }catch(e){ toast('恢复失败：' + e.message); return; }
+      location.reload();
+    });
   }
   function bakDownload(id){
     var b = bakFind(id); if(!b) return;
@@ -6258,16 +6388,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   /* 从本地上一份 / 上上份存档里，把当前缺失的魔法、专长、种族补回来（不覆盖已有条目） */
   function bakMergeCodex(){
     var cur = null;
-    try{ cur = JSON.parse(localStorage.getItem('chartool') || 'null'); }catch(e){}
-    if(!cur){ alert('当前存档读取失败'); return; }
+    try{ cur = JSON.parse(LS.get(LSK.char) || 'null'); }catch(e){ __caught(e); }
+    if(!cur){ toast('当前存档读取失败'); return; }
     var have = {};
     ['spells','specs','races'].forEach(function(k){
       (cur[k] || []).forEach(function(it){ if(it && it.id) have[k + ':' + it.id] = 1; });
     });
     var added = [];
-    ['chartool_prev','chartool_bak'].forEach(function(key){
+    [LSK.charPrev,LSK.charBak].forEach(function(key){
       var o = null;
-      try{ o = JSON.parse(localStorage.getItem(key) || 'null'); }catch(e){}
+      try{ o = JSON.parse(LS.get(key) || 'null'); }catch(e){ __caught(e); }
       if(!o) return;
       ['spells','specs','races'].forEach(function(k){
         (o[k] || []).forEach(function(it){
@@ -6281,12 +6411,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         });
       });
     });
-    if(!added.length){ alert('本地备份（上一份 / 上上份存档）里没有当前缺失的魔法、专长或种族。'); return; }
+    if(!added.length){ toast('本地备份（上一份 / 上上份存档）里没有当前缺失的魔法、专长或种族。'); return; }
     try{
-      localStorage.setItem('chartool', JSON.stringify(cur));
-      localStorage.setItem('wt_snap_tag', '');
-    }catch(e){ alert('写回失败：' + e.message); return; }
-    alert('已补回 ' + added.length + ' 条：' + added.slice(0, 12).join('、') + (added.length > 12 ? ' …' : '') + '\n页面将刷新一次以载入。');
+      LS.set(LSK.char, JSON.stringify(cur));
+      LS.set(LSK.snapTag, '');
+    }catch(e){ toast('写回失败：' + e.message); return; }
+    toast('已补回 ' + added.length + ' 条：' + added.slice(0, 12).join('、') + (added.length > 12 ? ' …' : '') + '，页面将刷新一次以载入');
     location.reload();
   }
   function bakPanel(){
@@ -6315,9 +6445,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         var dl = document.createElement('button'); dl.textContent = '下载'; dl.onclick = function(){ bakDownload(b.id); };
         var rm = document.createElement('button'); rm.className = 'dbtn'; rm.textContent = '删除';
         rm.onclick = function(){
-          if(!confirm('删除这份备份？')) return;
-          writeBaks(readBaks().filter(function(x){ return x.id !== b.id; }));
-          draw();
+          confirmBox('删除这份备份？', function(){
+            writeBaks(readBaks().filter(function(x){ return x.id !== b.id; }));
+            draw();
+          });
         };
         var bks = row.querySelector('.bks') || row;
         bks.appendChild(rs); bks.appendChild(dl); bks.appendChild(rm);
@@ -6355,7 +6486,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(mode !== 'world' && snap.char){
         var mergedChar = snap.char;
         try{
-          var lo = JSON.parse(localStorage.getItem('chartool') || 'null');
+          var lo = JSON.parse(LS.get(LSK.char) || 'null');
           if(lo && Array.isArray(lo.chars) && Array.isArray(snap.char.chars)){
             mergedChar = {};
             for(var k in snap.char) mergedChar[k] = snap.char[k];
@@ -6382,17 +6513,17 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             mergedChar.currentId = (lo.currentId && mergedChar.chars.some(function(c){ return c && c.id === lo.currentId; })) ? lo.currentId : null;
             mergedChar.lastTab = lo.lastTab || 'char';
           }
-        }catch(e){}
-        localStorage.setItem('chartool', JSON.stringify(mergedChar)); wrote = true;
+        }catch(e){ __caught(e); }
+        LS.set(LSK.char, JSON.stringify(mergedChar)); wrote = true;
       }
-      if(snap.map){ localStorage.setItem('maptree', JSON.stringify(snap.map)); wrote = true; }
-      if(snap.talent){ localStorage.setItem('talenttree', JSON.stringify(snap.talent)); wrote = true; }
+      if(snap.map){ LS.set(LSK.map, JSON.stringify(snap.map)); wrote = true; }
+      if(snap.talent){ LS.set(LSK.talent, JSON.stringify(snap.talent)); wrote = true; }
       if(wrote){
-        localStorage.setItem('wt_snap_tag', String(tag || ''));
-        if(snap.ts) localStorage.setItem('wt_snap_ts', String(snap.ts));
+        LS.set(LSK.snapTag, String(tag || ''));
+        if(snap.ts) LS.set(LSK.snapTs, String(snap.ts));
         lastSig = hashStr(localRaw());   /* 已同步到的最新状态：别再把这份原样推回去 */
       }
-    }catch(e){}
+    }catch(e){ __caught(e); }
     return wrote;
   }
   function mergeCharLists(a, b){
@@ -6409,7 +6540,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     order.forEach(function(k){ if(map[k]) out.push(map[k]); });
     return out;
   }
-  try{ window.__mergeChars = mergeCharLists; }catch(e){}
+  try{ window.__mergeChars = mergeCharLists; }catch(e){ __caught(e); }
   /* 图鉴条目按 id 合并：两边都有则取 _ts 较新的，绝不让别人旧的一份把新条目冲掉 */
   function mergeById(a, b){
     var map = {}, order = [];
@@ -6433,7 +6564,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     });
     return out;
   }
-  try{ window.__mergeById = mergeById; }catch(e){}
+  try{ window.__mergeById = mergeById; }catch(e){ __caught(e); }
   function mergeDelMaps(a, b){
     var out = {};
     [a, b].forEach(function(m){
@@ -6459,16 +6590,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var o = await unpackSnap(hash.slice(3));
       if(o && o.snap){
         applySnap(o.snap, 'hash' + Date.now(), 'full');
-        try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
+        try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){ __caught(e); }
         location.reload();
         return true;
       }
-    }catch(e){}
+    }catch(e){ __caught(e); }
     return false;
   }
   /* ---------- 云端存档：改动自动写回 GitHub 仓库，任何人打开都拿到最新一份 ---------- */
   var CLOUD = {repo:'Netache/worldview-tool', branch:'main', path:'世界观工具-上传到GitHub/data.json'};
-  var CLOUD_KEY = 'wt_gh_token';
+  var CLOUD_KEY = LSK.token;
   var cloud = {timer:null, pushing:false, lastPush:0, lastOk:0, lastHash:'', msg:'', busy:false};
   function cloudToken(){
     try{
@@ -6476,20 +6607,20 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(h.indexOf('#k=') === 0){
         var t = decodeURIComponent(h.slice(3)).trim();
         if(t && t.length > 20){
-          localStorage.setItem(CLOUD_KEY, t);
-          try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
+          LS.set(CLOUD_KEY, t);
+          try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){ __caught(e); }
         }
       }
-    }catch(e){}
+    }catch(e){ __caught(e); }
     var keys = [CLOUD_KEY, 'wv_gh_token', 'wt_github_token', 'gh_token', 'wt_token'];
     for(var i = 0; i < keys.length; i++){
       try{
-        var v = localStorage.getItem(keys[i]) || '';
+        var v = LS.get(keys[i]) || '';
         if(v.trim().length > 20){
-          if(keys[i] !== CLOUD_KEY){ try{ localStorage.setItem(CLOUD_KEY, v.trim()); }catch(e){} }
+          if(keys[i] !== CLOUD_KEY){ try{ LS.set(CLOUD_KEY, v.trim()); }catch(e){ __caught(e); } }
           return v.trim();
         }
-      }catch(e){}
+      }catch(e){ __caught(e); }
     }
     return '';
   }
@@ -6515,9 +6646,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         var g = await fetch(cloudApi() + '?ref=' + CLOUD.branch + '&t=' + Date.now(), {headers: hdr, cache:'no-store'});
         if(g.ok){
           var gj = await g.json(); sha = gj.sha || '';
-          try{ var ro = JSON.parse(utf8FromB64(gj.content || '')); remoteSnap = ro && ro.snap; }catch(e){}
+          try{ var ro = JSON.parse(utf8FromB64(gj.content || '')); remoteSnap = ro && ro.snap; }catch(e){ __caught(e); }
         }
-      }catch(e){}
+      }catch(e){ __caught(e); }
       if(remoteSnap && remoteSnap.char && snap.char && Array.isArray(remoteSnap.char.chars) && Array.isArray(snap.char.chars)){
         snap.char = Object.assign({}, snap.char);
         snap.char.chars = mergeCharLists(remoteSnap.char.chars, snap.char.chars);
@@ -6530,9 +6661,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(r.ok || r.status === 201){
         cloud.lastPush = Date.now(); cloud.lastOk = Date.now(); cloud.lastHash = sig;
         cloud.msg = '已存档 ' + new Date().toLocaleTimeString('zh-CN');
-        try{ localStorage.setItem('wt_snap_tag', String(snap.t)); localStorage.setItem('wt_snap_ts', String(snap.ts)); }catch(e){}
+        try{ LS.set(LSK.snapTag, String(snap.t)); LS.set(LSK.snapTs, String(snap.ts)); }catch(e){ __caught(e); }
       }else{
-        var ej = null; try{ ej = await r.json(); }catch(e){}
+        var ej = null; try{ ej = await r.json(); }catch(e){ __caught(e); }
         cloud.msg = '存档失败 ' + r.status + ((ej && ej.message) ? ('：' + ej.message) : '');
       }
     }catch(e){ cloud.msg = '存档出错 ' + e.message; }
@@ -6559,16 +6690,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(!o || !o.snap) continue;
         var snap = o.snap;
         var inTs = Number(snap.ts || 0);
-        var loTs = Number(localStorage.getItem('wt_snap_ts') || 0);
+        var loTs = Number(LS.get(LSK.snapTs) || 0);
         if(inTs && loTs && inTs <= loTs) return false;      // 本地不比云端旧，不动
         var tag = String(snap.t || '');
-        if(localStorage.getItem('wt_snap_tag') === tag) return false;
+        if(LS.get(LSK.snapTag) === tag) return false;
         if(applySnap(snap, tag, 'full')){
-          try{ localStorage.setItem('wt_snap_ts', String(inTs || Date.now())); }catch(e){}
+          try{ LS.set(LSK.snapTs, String(inTs || Date.now())); }catch(e){ __caught(e); }
           if(!window.__softReload || !window.__softReload()) location.reload();
           return true;
         }
-      }catch(e){}
+      }catch(e){ __caught(e); }
     }
     return false;
   }
@@ -6589,8 +6720,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   var lastSig = null, lastDirty = null;
   function myName(){
     var u = '';
-    try{ u = localStorage.getItem('wt_session') || ''; }catch(e){}
-    if(!u){ try{ u = localStorage.getItem('wt_last_user') || ''; }catch(e){} }
+    try{ u = LS.get(LSK.session) || ''; }catch(e){ __caught(e); }
+    if(!u){ try{ u = LS.get(LSK.lastUser) || ''; }catch(e){ __caught(e); } }
     return u || '访客';
   }
   function paintCloud(){
@@ -6600,12 +6731,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(cloud.pushing) tag = '存档中…';
     else if(cloud.lastOk && Date.now() - cloud.lastOk < 300000) tag = '已存档 · ' + new Date(cloud.lastOk).toLocaleTimeString('zh-CN');
     var isAdmin = !!(window.__perm && window.__perm.admin && window.__perm.admin());
-    if(isAdmin && localStorage.getItem('wt_session') && !cloudToken()){
+    if(isAdmin && LS.get(LSK.session) && !cloudToken()){
       tag += ' · 点我连云存档';
       chip.style.cursor = 'pointer';
       chip.onclick = function(){
         var t = prompt('粘贴 GitHub 令牌（ghp_ 或 github_pat_ 开头，只会存在这台设备的浏览器里）');
-        if(t && t.trim().length > 20){ try{ localStorage.setItem(CLOUD_KEY, t.trim()); }catch(e){} cloudPushSoon(); }
+        if(t && t.trim().length > 20){ try{ LS.set(CLOUD_KEY, t.trim()); }catch(e){ __caught(e); } cloudPushSoon(); }
       };
     }
     chip.textContent = tag;
@@ -6615,14 +6746,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function localRaw(){
     var c = '';
     try{
-      var o = JSON.parse(localStorage.getItem('chartool') || 'null');
+      var o = JSON.parse(LS.get(LSK.char) || 'null');
       if(o && typeof o === 'object'){
         var cc = {};
         for(var k in o){ if(k !== 'lastTab' && k !== 'currentId') cc[k] = o[k]; }
         c = JSON.stringify(cc);
-      } else c = localStorage.getItem('chartool') || '';
-    }catch(e){ c = localStorage.getItem('chartool') || ''; }
-    return c + '\u0001' + (localStorage.getItem('maptree') || '') + '\u0001' + (localStorage.getItem('talenttree') || '');
+      } else c = LS.get(LSK.char) || '';
+    }catch(e){ c = LS.get(LSK.char) || ''; }
+    return c + '\u0001' + (LS.get(LSK.map) || '') + '\u0001' + (LS.get(LSK.talent) || '');
   }
   function hashStr(str){
     var hh = 2166136261;
@@ -6631,21 +6762,21 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   /* 任何一次保存都调它：有令牌就自动排队写回云端，不需要点任何按钮 */
   window.__cloudAuto = function(){
-    try{ if(cloudToken()) cloudPushSoon(); }catch(e){}
+    try{ if(cloudToken()) cloudPushSoon(); }catch(e){ __caught(e); }
   };
   /* 自测用：只报状态，不暴露令牌本身 */
   window.__cloudInfo = function(){
-    var ok = false; try{ ok = !!cloudToken(); }catch(e){}
+    var ok = false; try{ ok = !!cloudToken(); }catch(e){ __caught(e); }
     return {tok: ok, msg: cloud.msg || '', lastPush: cloud.lastPush || 0, lastOk: cloud.lastOk || 0,
       pushing: !!cloud.pushing, timer: !!cloud.timer, hash: cloud.lastHash || ''};
   };
   /* 把本机四份数据打成一个快照（云端存档用；界面状态不写上云） */
   function snapFromLocal(){
     var o = {v:1, t:Date.now(), ts:Date.now(), char:null, map:null, talent:null};
-    try{ o.char = JSON.parse(localStorage.getItem('chartool') || 'null'); }catch(e){}
+    try{ o.char = JSON.parse(LS.get(LSK.char) || 'null'); }catch(e){ __caught(e); }
     if(o.char && typeof o.char === 'object'){ delete o.char.lastTab; delete o.char.currentId; }
-    try{ o.map = JSON.parse(localStorage.getItem('maptree') || 'null'); }catch(e){}
-    try{ o.talent = JSON.parse(localStorage.getItem('talenttree') || 'null'); }catch(e){}
+    try{ o.map = JSON.parse(LS.get(LSK.map) || 'null'); }catch(e){ __caught(e); }
+    try{ o.talent = JSON.parse(LS.get(LSK.talent) || 'null'); }catch(e){ __caught(e); }
     return o;
   }
   function stampOfLocal(){
@@ -6669,11 +6800,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 
   migrateAdmin();
   var ses = null;
-  try{ ses = localStorage.getItem(K_SES); }catch(e){}
+  try{ ses = LS.get(K_SES); }catch(e){ __caught(e); }
   var user = ses ? findUser(ses) : null;
   if(user){ applyRole(user); showAuth(false); } else {
     showAuth(true);
-    var lastU = null; try{ lastU = localStorage.getItem(K_LAST); }catch(e){}
+    var lastU = null; try{ lastU = LS.get(K_LAST); }catch(e){ __caught(e); }
     if(lastU){
       var box = el('auName'); if(box) box.value = lastU;
       var pwd = el('auPass'); if(pwd) pwd.focus();
@@ -6967,7 +7098,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 /* ===================== 战斗工具 ===================== */
 (function(){
   'use strict';
-  var K = 'wvcombat';
+  var K = LSK.combat;
   var C = null, selId = '', curTab = '', fightPending = false;
   var aim = null;   /* 施法瞄准：{spellId, uid}，仅本地，不入同步 */
   function uid2(){ return 'u' + Math.random().toString(36).slice(2, 9); }
@@ -7043,11 +7174,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   function loadCbt(){
     var o = null;
-    try{ o = JSON.parse(localStorage.getItem(K) || 'null'); }catch(e){ o = null; }
+    try{ o = JSON.parse(LS.get(K) || 'null'); }catch(e){ o = null; }
     var r = norm(o);
     try{
       r.units.forEach(function(u){ var src = srcOf(u); if(src && src.kind === 'char') applySpecMods(u, true); });
-    }catch(e){}
+    }catch(e){ __caught(e); }
     return r;
   }
   /* 战斗记录不设条数上限，快照一起存；只在快照把 localStorage 撑爆时，从最旧的开始丢快照、保留文字 */
@@ -7067,13 +7198,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         try{ s = JSON.stringify(C); }catch(e){ return; }
       }
     }
-    try{ localStorage.setItem(K, s); }
+    try{ LS.set(K, s); }
     catch(err){
       /* 还是写不进去：全部丢快照再试一次，最后兜底只留文字 */
       try{
         C.log.forEach(function(l){ if(l) delete l.snap; });
-        localStorage.setItem(K, JSON.stringify(C));
-      }catch(e2){}
+        LS.set(K, JSON.stringify(C));
+      }catch(e2){ __caught(e2); }
     }
   }
   function commit(){ persist(); render(); }
@@ -7447,7 +7578,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var src = srcOf(u);
     if(!src || !src.obj) return out;
     var o = src.obj, d = null;
-    try{ d = (typeof derived === 'function') ? derived(o) : null; }catch(e){}
+    try{ d = (typeof derived === 'function') ? derived(o) : null; }catch(e){ __caught(e); }
     var st = statsOfU(u);
     out.ok = true;
     out.kind = src.kind;
@@ -7787,7 +7918,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var s = statsOf(c);
     var p = freeCell(campId || C.camps[0].id);
     var u = {id:uid2(), name:c.name || '未命名', camp:campId || C.camps[0].id, charId:c.id, kind:'char',
-      owner:(function(){ try{ return localStorage.getItem('wt_session') || ''; }catch(e){ return ''; } })(),
+      owner:(function(){ try{ return LS.get(LSK.session) || ''; }catch(e){ return ''; } })(),
       hp:clampNow(c.hpNow, s.hpMax), hpMax:s.hpMax, mp:clampNow(c.mpNow, s.mpMax), mpMax:s.mpMax,
       ap:C.started ? 0 : s.apMax, apMax:s.apMax,
       init:Math.round(s.b), mid:!!C.started, joined:C.units.length, cds:{}, st:[], effs:[], mods:{}, px:p.px, py:p.py,
@@ -7913,11 +8044,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return n;
   }
   function resetBattle(){
-    if(!confirm('清空当前战斗？单位、记录、阵营会全部删掉；角色当前的 HP / MP 会写回角色数据。')) return;
-    var n = writeBackHpMp();
-    C = blank(); persist();
-    if(n && typeof toast === 'function') toast('已把 ' + n + ' 个角色的 HP / MP 写回角色数据');
-    render();
+    confirmBox('清空当前战斗？单位、记录、阵营会全部删掉；角色当前的 HP / MP 会写回角色数据。', function(){
+      var n = writeBackHpMp();
+      C = blank(); persist();
+      if(n && typeof toast === 'function') toast('已把 ' + n + ' 个角色的 HP / MP 写回角色数据');
+      render();
+    });
   }
 
   /* ---------- 骰子 ---------- */
@@ -8459,7 +8591,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(!pg || pg.hidden) return;          /* 页面不可见时保留 pending，回到战斗页再补一次 */
         if(fightBusy()) return;
         fightPending = false;
-        try{ render(); }catch(e){}
+        try{ render(); }catch(e){ __caught(e); }
       }, 700);
     }
     var st = q('#fbStart'); if(st) st.onclick = startBattle;
@@ -8523,17 +8655,18 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var du = q('#fbDelUnit');
     if(du) du.onclick = function(){
       var u = unitById(selId) || myUnit(); if(!u) return;
-      if(!confirm('把 ' + u.name + ' 移出战斗？')) return;
-      C.units = C.units.filter(function(x){ return x.id !== u.id; });
-      if(C.activeId === u.id){
-        var rest = C.units.filter(function(x){ return x.id !== u.id; });
-        var nx = rest.slice().sort(function(a, b){ return (b.init - a.init) || (a.joined - b.joined); })[0];
-        C.activeId = nx ? nx.id : '';
-        selId = C.activeId;
-      }
-      if(selId === u.id) selId = '';
-      if(!C.units.length){ C.started = false; C.round = 0; C.activeId = ''; C.log = []; }
-      log(u.name + ' 离开战斗'); commit();
+      confirmBox('把 ' + u.name + ' 移出战斗？', function(){
+        C.units = C.units.filter(function(x){ return x.id !== u.id; });
+        if(C.activeId === u.id){
+          var rest = C.units.filter(function(x){ return x.id !== u.id; });
+          var nx = rest.slice().sort(function(a, b){ return (b.init - a.init) || (a.joined - b.joined); })[0];
+          C.activeId = nx ? nx.id : '';
+          selId = C.activeId;
+        }
+        if(selId === u.id) selId = '';
+        if(!C.units.length){ C.started = false; C.round = 0; C.activeId = ''; C.log = []; }
+        log(u.name + ' 离开战斗'); commit();
+      });
     };
     pane.querySelectorAll('[data-delleff]').forEach(function(i){
       i.onclick = function(e){
@@ -8625,7 +8758,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   window.__cbtRemote = function(obj){
     var incoming = norm(obj);
     C = incoming;
-    try{ localStorage.setItem(K, JSON.stringify(C, function(k, v){ return k === 'snap' ? undefined : v; })); }catch(e){}
+    try{ LS.set(K, JSON.stringify(C, function(k, v){ return k === 'snap' ? undefined : v; })); }catch(e){ __caught(e); }
     if(fightBusy()){ fightPending = true; return; }
     if(document.getElementById('paneFight') && !document.getElementById('paneFight').hidden) render();
   };

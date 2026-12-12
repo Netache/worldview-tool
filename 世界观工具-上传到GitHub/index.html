@@ -1085,7 +1085,7 @@ function blankChar(){
   return {id:uid(), name:'新建角色', owner:myUser(), race:'魔女', age:'', gender:'', rank:'魔女', size:2, desc:'',
     zhuo:0, bao:0, xie:0, fan:0, jing:0, xing:0, load:0, attrPoints:0,
     loc:{u:'',w:'',g:'',r:'',p:''}, facs:[], spellIds:[], specIds:[], favSpells:[], favSpecs:[], favFacs:[],
-    hpNow:null, mpNow:null, talentPoints:0, talent:{}, items:[], summons:[], partners:[], money:[{name:TP_CUR,amount:0,locked:true},{name:ATTR_CUR,amount:0,locked:true},{name:'金元',amount:0}], equip:{}, slots:{eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']},
+    hpNow:null, mpNow:null, talentPoints:0, talent:{}, items:[], summons:[], partners:[], money:[{name:TP_CUR,amount:0,locked:true},{name:ATTR_CUR,amount:0,locked:true},{name:'金元',amount:0}], equip:{}, slots:(function(){ try{ var p=slotPool(); return {eq:p.eq.slice(), acc:p.acc.slice()}; }catch(e){ return {eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']}; } })(),
     ledger:[], tpPaid:{}, template:{name:'', members:[], bonus:''}};
 }
 function defaults(){
@@ -1303,6 +1303,22 @@ function sanitizeLists(d){
     it.qty = 1;
     it.slots = Array.isArray(it.slots) ? it.slots.filter(function(s){ return typeof s === 'string' && s; }) : [];
   });
+  var slotFirst = !(d.slots && Array.isArray(d.slots.eq) && Array.isArray(d.slots.acc));
+  if(slotFirst) d.slots = {eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']};
+  ['eq','acc'].forEach(function(k){
+    var seen = {};
+    d.slots[k] = (d.slots[k]||[]).filter(function(x){ if(typeof x !== 'string' || !x || seen[x]) return false; seen[x] = 1; return true; });
+  });
+  if(slotFirst){
+    (d.chars||[]).forEach(function(c){
+      if(!c.slots) return;
+      ['eq','acc'].forEach(function(k){
+        (c.slots[k]||[]).forEach(function(n){
+          if(d.slots.eq.indexOf(n) < 0 && d.slots.acc.indexOf(n) < 0) d.slots[k].push(n);
+        });
+      });
+    });
+  }
   (d.spells || []).forEach(function(sp){
     if(!sp) return;
     sp.costs = Array.isArray(sp.costs) ? sp.costs.filter(function(x){ return x && typeof x === 'object'; }) : [];
@@ -2673,6 +2689,79 @@ let bagQ = '';
 let bagSel = -1;
 const EQUIP_SLOTS = ['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'];
 const ACC_SLOTS = ['手环一','手环二','戒指一','戒指二','项链','耳环'];
+/* 装备栏位以图鉴里的定义为准，角色只从中挑选 */
+function slotPool(){
+  S.slots = (S.slots && Array.isArray(S.slots.eq) && Array.isArray(S.slots.acc)) ? S.slots : {eq:EQUIP_SLOTS.slice(), acc:ACC_SLOTS.slice()};
+  return S.slots;
+}
+function slotAll(){ var p = slotPool(); return p.eq.concat(p.acc); }
+function removeSlotEverywhere(key, name){
+  var p = slotPool();
+  p[key] = (p[key]||[]).filter(function(x){ return x !== name; });
+  (S.chars||[]).forEach(function(c){
+    if(c.slots){ ['eq','acc'].forEach(function(k){ c.slots[k] = (c.slots[k]||[]).filter(function(x){ return x !== name; }); }); }
+    if(c.equip) delete c.equip[name];
+    (c.items||[]).forEach(function(it){ if(Array.isArray(it.slots)) it.slots = it.slots.filter(function(x){ return x !== name; }); });
+  });
+  (S.itemLib||[]).forEach(function(it){ if(Array.isArray(it.slots)) it.slots = it.slots.filter(function(x){ return x !== name; }); });
+  (S.summonLib||[]).forEach(function(sm){ if(sm.slots){ ['eq','acc'].forEach(function(k){ if(Array.isArray(sm.slots[k])) sm.slots[k] = sm.slots[k].filter(function(x){ return x !== name; }); }); } });
+}
+function renameSlotEverywhere(key, idx, old, nm){
+  var p = slotPool();
+  if(!p[key] || p[key][idx] !== old) return;
+  p[key][idx] = nm;
+  (S.chars||[]).forEach(function(c){
+    if(c.slots){ ['eq','acc'].forEach(function(k){ if(Array.isArray(c.slots[k])) c.slots[k] = c.slots[k].map(function(x){ return x === old ? nm : x; }); }); }
+    if(c.equip && c.equip[old] !== undefined){ c.equip[nm] = c.equip[old]; delete c.equip[old]; }
+    (c.items||[]).forEach(function(it){ if(Array.isArray(it.slots)) it.slots = it.slots.map(function(x){ return x === old ? nm : x; }); });
+  });
+  (S.itemLib||[]).forEach(function(it){ if(Array.isArray(it.slots)) it.slots = it.slots.map(function(x){ return x === old ? nm : x; }); });
+  (S.summonLib||[]).forEach(function(sm){ if(sm.slots){ ['eq','acc'].forEach(function(k){ if(Array.isArray(sm.slots[k])) sm.slots[k] = sm.slots[k].map(function(x){ return x === old ? nm : x; }); }); } if(sm.gear && sm.gear[old] !== undefined){ sm.gear[nm] = sm.gear[old]; delete sm.gear[old]; } });
+}
+function slotBarHtml(){
+  var p = slotPool();
+  function row(key, label){
+    return '<div class="lrow"><span class="ltag">'+label+'</span>'+
+      (p[key]||[]).map(function(n, i){ return '<span class="stab" data-slotrn="'+key+':'+i+'" style="cursor:text">'+esc(n)+'<span class="x" data-slotdel2="'+key+':'+i+'">×</span></span>'; }).join('')+
+      '<span class="stab" data-slotadd2="'+key+'">＋ 栏位</span></div>';
+  }
+  return row('eq','装备栏') + row('acc','饰品栏');
+}
+function bindSlotBar(box, rerender){
+  box.querySelectorAll('[data-slotadd2]').forEach(function(el){ el.onclick = function(){
+    var k = el.dataset.slotadd2, p = slotPool(), n = '新栏位', i = 2;
+    while(slotAll().indexOf(n) >= 0){ n = '新栏位' + i; i++; }
+    p[k].push(n); save(); rerender(n);
+  }; });
+  box.querySelectorAll('[data-slotdel2]').forEach(function(el){ el.onclick = function(ev){
+    ev.stopPropagation();
+    var q = el.dataset.slotdel2.split(':'), p = slotPool(), name = (p[q[0]]||[])[Number(q[1])];
+    if(!name) return;
+    confirmBox('删除栏位「'+name+'」？角色里的同名栏位、装备和物品部位会一并移除。', function(){
+      removeSlotEverywhere(q[0], name); save(); rerender('');
+    });
+  }; });
+  box.querySelectorAll('[data-slotrn]').forEach(function(el){ el.onclick = function(ev){
+    if(ev.target && ev.target.dataset && ev.target.dataset.slotdel2) return;
+    var q = el.dataset.slotrn.split(':'), p = slotPool(), old = (p[q[0]]||[])[Number(q[1])];
+    if(!old) return;
+    var inp = document.createElement('input');
+    inp.className = 'bar-q'; inp.style.maxWidth = '132px'; inp.value = old;
+    el.replaceWith(inp); inp.focus(); inp.select();
+    var done = false;
+    var commit = function(keep){
+      if(done) return; done = true;
+      var v = String(inp.value||'').trim();
+      if(keep && v && v !== old){
+        if(slotAll().indexOf(v) >= 0){ toast('已有同名栏位'); }
+        else { renameSlotEverywhere(q[0], Number(q[1]), old, v); save(); rerender(''); return; }
+      }
+      rerender('');
+    };
+    inp.onblur = function(){ commit(true); };
+    inp.onkeydown = function(e){ if(e.key === 'Enter'){ e.preventDefault(); commit(true); } else if(e.key === 'Escape'){ e.preventDefault(); commit(false); } };
+  }; });
+}
 const ITEM_CATS = ['装备','素材','消耗品','道具'];
 const ITEM_BASE = SEC_NAMES;
 const EFF_KINDS = ['附魔','材质','工艺'];
@@ -2855,11 +2944,16 @@ function renderEquip(c, box){
     delete c.equip[sl]; save(); renderProfile();
   });
   box.querySelectorAll('[data-slotsadd]').forEach(b=>b.onclick=()=>{
-    const nm = prompt('新槽位名称');
-    if(!nm) return;
-    const k=b.dataset.slotsadd;
-    if(c.slots[k].includes(nm)) return;
-    c.slots[k].push(nm); save(); renderProfile();
+    const p = slotPool();
+    const used = (c.slots.eq||[]).concat(c.slots.acc||[]);
+    const list = [];
+    ['eq','acc'].forEach(k=>{ (p[k]||[]).forEach(n=>{ if(used.indexOf(n)<0) list.push({id:k+'::'+n, name:n, meta:(k==='eq'?'装备栏':'饰品栏')}); }); });
+    openPicker({title:'添加槽位', items:list, emptyText:'图鉴里的栏位都已经在用了', onPick:(id)=>{
+      const q = String(id).split('::');
+      c.slots[q[0]] = c.slots[q[0]] || [];
+      if(c.slots[q[0]].indexOf(q[1]) < 0) c.slots[q[0]].push(q[1]);
+      save(); renderProfile();
+    }});
   });
 }
 function renderMain(c, box){
@@ -2894,11 +2988,16 @@ function renderMain(c, box){
     delete c.equip[sl]; save(); renderProfile();
   });
   box.querySelectorAll('[data-slotsadd]').forEach(b=>b.onclick=()=>{
-    const nm = prompt('新槽位名称');
-    if(!nm) return;
-    const k=b.dataset.slotsadd;
-    if(c.slots[k].includes(nm)) return;
-    c.slots[k].push(nm); save(); renderProfile();
+    const p = slotPool();
+    const used = (c.slots.eq||[]).concat(c.slots.acc||[]);
+    const list = [];
+    ['eq','acc'].forEach(k=>{ (p[k]||[]).forEach(n=>{ if(used.indexOf(n)<0) list.push({id:k+'::'+n, name:n, meta:(k==='eq'?'装备栏':'饰品栏')}); }); });
+    openPicker({title:'添加槽位', items:list, emptyText:'图鉴里的栏位都已经在用了', onPick:(id)=>{
+      const q = String(id).split('::');
+      c.slots[q[0]] = c.slots[q[0]] || [];
+      if(c.slots[q[0]].indexOf(q[1]) < 0) c.slots[q[0]].push(q[1]);
+      save(); renderProfile();
+    }});
   });
   const pbar = box.querySelector('.attrpool');
   const pmeta = pbar ? pbar.querySelector('.ap-meta') : null;
@@ -3693,11 +3792,9 @@ function renderItemDetail(c, box, idx, opts){
     '</div></div>'
   ];
   if(it.cat==='装备'){
-    const allSlots = [...(c.slots.eq||[]), ...(c.slots.acc||[])];
+    const allSlots = slotAll();
  rows.push('<div class="card"><h3>占用栏位</h3>'+
-      (allSlots.length ? '<div class="chips" id="slotChips">'+allSlots.map(x=>'<span class="chip'+(itemSlots(it).includes(x)?' on':'')+'" data-slot="'+esc(x)+'">'+esc(x)+'</span>').join('')+'</div>'
-        : '<div class="hint">角色还没有任何栏位，先到「装备」页添加。</div>')+
-      '<div class="hint">选几个栏位就同时占用几个；一件装备可以占多个栏位。</div></div>');
+      (allSlots.length ? '<div class="chips" id="slotChips">'+allSlots.map(x=>'<span class="chip'+(itemSlots(it).includes(x)?' on':'')+'" data-slot="'+esc(x)+'">'+esc(x)+'</span>').join('')+'</div>' : '')+'</div>');
     rows.push('<div class="card"><h3>数值加成</h3><div id="attrList"></div><button id="addAttr" style="margin-top:4px">＋ 添加数值加成</button></div>');
     rows.push('<div class="card"><h3>装备特效</h3><div id="effList"></div><button id="addEff" style="margin-top:4px">＋ 添加特效</button></div>');
     rows.push('<div class="card"><h3>评价</h3>'+fld('评价','<textarea data-i="rating" style="min-height:70px"></textarea>')+'</div>');
@@ -3749,8 +3846,10 @@ function renderItemDetail(c, box, idx, opts){
         if((c.equip||{})[sl]===it.id) delete c.equip[sl];
       } else {
         it.slots.push(sl);
-        c.equip = c.equip || {};
-        c.equip[sl] = it.id;
+        if(c.slots && (c.slots.eq||[]).concat(c.slots.acc||[]).indexOf(sl) >= 0){
+          c.equip = c.equip || {};
+          c.equip[sl] = it.id;
+        }
       }
       it.slot = it.slots[0] || '';
       save(); renderItemDetail(c, box, idx, opts);
@@ -3956,7 +4055,7 @@ function renderItemEditor(i){
   }
   const it = arr[i];
   box.innerHTML = '<div id="itemDetail"></div>';
-  const holder = {items: arr, slots: blankChar().slots, equip: {}};
+  const holder = {items: arr, slots: slotPool(), equip: {}};
   renderItemDetail(holder, box, i, {
     onDelete(){
       confirmBox('删除图鉴里的「' + (it.name || '未命名物品') + '」？已经复制到背包里的那一份不受影响。', () => {
@@ -3989,6 +4088,7 @@ function renderListBar(kind){
     '<div class="lbar-body" id="lbarBody"'+(open ? '' : ' hidden')+'>'+
       (filterPaneHtml(kind) ? '<div class="lrow"><span class="ltag">筛选</span>'+filterPaneHtml(kind)+'</div>' : '')+
       '<div class="lrow"><span class="ltag">排序</span>'+sortPaneHtml(kind)+'</div>'+
+      (kind === 'items' ? slotBarHtml() : '')+
     '</div>';
   const tg = box.querySelector('#lbarTg');
   if(tg) tg.onclick = ()=>{
@@ -3998,6 +4098,13 @@ function renderListBar(kind){
   };
   bindFilterPane(kind, box);
   bindSortPane(kind, box);
+  if(kind === 'items') bindSlotBar(box, function(focusName){
+    save(); renderListBar(kind); renderList(kind); renderDetail(kind);
+    if(focusName){
+      var chips = box.querySelectorAll('[data-slotrn]');
+      for(var i=0;i<chips.length;i++){ if(chips[i].textContent.replace('×','') === focusName){ chips[i].click(); break; } }
+    }
+  });
   const bq = box.querySelector('#barQ');
   if(bq) bq.oninput = ()=>{ qText[kind] = bq.value; applyListFilter(kind); };
   const arrOf = (k)=> (k==='items') ? (S.itemLib||[]) : (S[k]||[]);
@@ -4036,7 +4143,7 @@ function filterPaneHtml(kind){
       return '<span class="stab '+(itemF.cat===c?'on':'')+'" data-icat="'+esc(c)+'">'+esc(c)+'</span>';
     }).join('');
     if(itemF.cat==='装备'){
-      const slots = EQUIP_SLOTS.concat(ACC_SLOTS);
+      const slots = slotAll();
       html += '<span class="sep" style="margin:0 4px"></span>';
       html += '<select class="fsel" id="fSlot"><option value="全部"'+(itemF.sub==='全部'?' selected':'')+'>全部部位</option>'+
         slots.map(function(x){ return '<option'+(itemF.sub===x?' selected':'')+'>'+x+'</option>'; }).join('')+'</select>';

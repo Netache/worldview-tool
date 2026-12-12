@@ -2818,6 +2818,30 @@ function usableSpellIds(c){
   const gear = gearSpellIds(c).filter(id=>own.indexOf(id) < 0);
   return own.concat(gear);
 }
+/* 角色魔法里召唤出来的召唤物，各自拥有的魔法 */
+function summonGrantedSpellIds(c){
+  const out = [];
+  if(!c) return out;
+  const lib = S.summonLib || [];
+  usableSpellIds(c).forEach(id=>{
+    const sp = (S.spells || []).find(x=>x.id === id);
+    if(!sp) return;
+    let fx = [];
+    try{ fx = charSpellFx(sp, c) || []; }catch(e){ fx = Array.isArray(sp.fx) ? sp.fx : []; }
+    fx.forEach(f=>{
+      if(!f || f.k !== 'sum' || !f.sid) return;
+      const sm = lib.find(x=>x.id === f.sid);
+      if(!sm) return;
+      itemSpellIds(sm).forEach(sid=>{ if(out.indexOf(sid) < 0) out.push(sid); });
+    });
+  });
+  return out;
+}
+function allUsableSpellIds(c){
+  const out = usableSpellIds(c);
+  summonGrantedSpellIds(c).forEach(id=>{ if(out.indexOf(id) < 0) out.push(id); });
+  return out;
+}
 function newSummon(){
   return {id:uid(), name:'新召唤物', desc:'', zhuo:10, bao:10, xie:10, fan:10, jing:10, xing:10,
     size:2, load:0, slots:{eq:[], acc:[]}, gear:{}, spellIds:[], specIds:[]};
@@ -4231,8 +4255,9 @@ function filterPaneHtml(kind){
   }
   html += '<span class="sep" style="margin:0 4px"></span>';
   html += '<span class="hint" style="margin-right:2px">学习/收藏</span>';
+  const learnOpts = ['全部','已学会','未学会','仅收藏'].concat(kind==='spells' ? ['可使用'] : []);
   html += '<select class="fsel" id="fLearn" style="width:104px" title="按当前角色筛「已学会 / 仅收藏」">'+
-    ['全部','已学会','未学会','仅收藏'].map(x=>'<option'+(filters.learn===x?' selected':'')+'>'+x+'</option>').join('')+'</select>';
+    learnOpts.map(x=>'<option'+(filters.learn===x?' selected':'')+'>'+x+'</option>').join('')+'</select>';
   if(!cur()) html += '<span class="hint">未选角色时这三项为空</span>';
   return html;
 }
@@ -4335,6 +4360,7 @@ function currentSubFilter(kind, it){
   const ids = (kind==='spells') ? ((c&&c.spellIds)||[]) : ((c&&c.specIds)||[]);
   const favs = (kind==='spells') ? ((c&&c.favSpells)||[]) : ((c&&c.favSpecs)||[]);
   if(filters.learn==='已学会' && !ids.includes(it.id)) return false;
+  if(filters.learn==='可使用' && kind==='spells' && allUsableSpellIds(c).indexOf(it.id) < 0) return false;
   if(filters.learn==='未学会' && ids.includes(it.id)) return false;
   if(filters.learn==='仅收藏' && !favs.includes(it.id)) return false;
   if(kind==='spells'){
@@ -4741,8 +4767,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
         fld('施放者属性','<select id="hitA">'+attrOpts()+'<option value="max">施放者最高属性</option></select>')+
         fld('目标属性','<select id="hitB">'+attrOpts()+'<option value="min">目标最低属性</option></select>')+
  fld('主动方','<select id="hitSide"><option value="src">释放者判定</option><option value="tgt">受击者判定</option></select>')+
-      '</div>'+
-      '<div class="hint">对抗公式按《宏观界域规则书》6.9：壮硕＝壮硕+1D壮硕+1D爆发；反应＝反应+1D反应+1D爆发；协调＝协调+2D协调；精神＝精神+2D精神；幸运＝4D幸运；爆发无独立对抗，用 d爆发+爆发/2 兜底。「最高属性」取六项最大者后套用其所属公式。出值相同时被动方胜——释放者主动时目标赢，受击者主动时释放者赢。</div>';
+      '</div>';
       const sa = hx.querySelector('#hitA'), sb = hx.querySelector('#hitB'), ss = hx.querySelector('#hitSide');
       if(sa){ sa.value = it.hitA || 'xie'; sa.onchange = ()=>{ it.hitA = sa.value; save(); renderList('spells'); }; }
       if(sb){ sb.value = it.hitB || 'fan'; sb.onchange = ()=>{ it.hitB = sb.value; save(); renderList('spells'); }; }
@@ -5018,6 +5043,7 @@ function fxRowsHtml(list){
       if(f.sid && !(S.summonLib||[]).some(sm=>sm.id===f.sid)) sopts += '<option value="'+esc(f.sid)+'" selected>召唤物已删除</option>';
       if(!sopts) sopts = '<option value="">图鉴里还没有召唤物</option>';
       row += '<select data-fxsm="'+x+'">'+sopts+'</select>';
+      row += '<span class="fxnum"><input type="number" min="0" step="1" data-fxt="'+x+'" value="'+(Number(f.turns)||0)+'"><i>回合</i></span>';
     } else if(f.k === 'eff'){
       let opts = (S.effLib||[]).map(e=>'<option value="'+e.id+'"'+(f.eid===e.id?' selected':'')+'>'+esc(e.name||'未命名')+'</option>').join('');
  if(f.eid && !(S.effLib||[]).some(e=>e.id===f.eid)) opts += '<option value="'+esc(f.eid)+'" selected></option>';
@@ -8748,10 +8774,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!canMeleeHit(u)) return 'ranged';
     return hitEV(u, 'melee') >= hitEV(u, 'ranged') ? 'melee' : 'ranged';
   }
-  /* 属性对抗：按《宏观界域规则书》6.9「判定/对抗规则」取值——
-     壮硕＝壮硕+1D壮硕+1D爆发｜反应＝反应+1D反应+1D爆发｜协调＝协调+2D协调
- 精神＝精神+2D精神｜幸运＝4D幸运
-     爆发没有独立的对抗公式，只在副属性位出现，沿用 d爆发+爆发/2 兜底 */
+  /* 属性对抗：壮硕＝壮硕+1D壮硕+1D爆发｜反应＝反应+1D反应+1D爆发｜协调＝协调+2D协调
+ 精神＝精神+2D精神｜幸运＝4D幸运｜爆发＝爆发+2D爆发 */
   function attrPick(u, key){
     var F = (u && statsOfU(u).F) || {};
     if(key === 'max' || key === 'min'){
@@ -8794,9 +8818,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       total = k1 + k2 + k3 + k4;
       f = '4D幸运(' + k1 + '+' + k2 + '+' + k3 + '+' + k4 + ')';
     } else {
-      var b1 = dr(v);
-      total = v + b1 + v / 2;
-      f = '爆发 ' + v + ' + d爆发(' + b1 + ') + 爆发/2(' + r1(v / 2) + ')';
+      var b1 = dr(v), b2 = dr(v);
+      total = v + b1 + b2;
+      f = '爆发 ' + v + ' + 2D爆发(' + b1 + '+' + b2 + ')';
     }
  var tag = key === 'max' ? '最高' : (key === 'min' ? '最低' : '');
     return {k:k, v:v, total:r1(total), f:f, tag:tag};
@@ -9049,8 +9073,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             ownU = tt;
           }
           if(ownU.kind === 'summon') ownU = unitById(ownU.ownerId) || ownU;
-          var nu = addSummon(smn, ownU.camp, ownU);
-          extra += '；召唤「' + (smn.name || '召唤物') + '」' + (nu ? ('，主人 ' + (ownerNameOf(nu) || ownU.name || '未指定')) : '失败');
+          var nu = addSummon(smn, ownU.camp, ownU, f.turns);
+          extra += '；召唤「' + (smn.name || '召唤物') + '」' + (nu ? ('，主人 ' + (ownerNameOf(nu) || ownU.name || '未指定') + (Number(nu.life) > 0 ? '，持续 ' + nu.life + ' 回合' : '')) : '失败');
         } else if(f.k === 'eff'){
           var eff = effDef(f.eid);
           if(!eff){ extra += '；状态已不存在'; return; }
@@ -9131,7 +9155,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return u;
   }
   /* 召唤物入场：独立单位，归属召唤者阵营，由召唤者操作 */
-  function addSummon(sm, campId, ownerU){
+  function addSummon(sm, campId, ownerU, turns){
     if(!sm) return null;
     var has = C.units.filter(function(u){ return u.kind === 'summon' && u.charId === sm.id && (Number(u.hp) || 0) > 0; })[0];
     if(has) return has;
@@ -9139,8 +9163,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var s = statsOf(sm);
     var camp = campId || (ownerU && ownerU.camp) || C.camps[0].id;
     var p = freeCell(camp);
+    var life = Math.max(0, Math.floor(Number(turns) || 0));
     var u = {id:uid2(), name:sm.name || '召唤物', camp:camp, charId:sm.id, kind:'summon',
-      owner:(ownerU && ownerU.owner) || '', ownerId:(ownerU && ownerU.id) || '',
+      owner:(ownerU && ownerU.owner) || '', ownerId:(ownerU && ownerU.id) || '', life:life, lifeMax:life,
       hp:s.hpMax, hpMax:s.hpMax, mp:s.mpMax, mpMax:s.mpMax,
       ap:C.started ? 0 : s.apMax, apMax:s.apMax,
       init:Math.round(s.b), mid:!!C.started, joined:C.units.length,
@@ -9250,6 +9275,20 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(i >= o.length){
       C.units.forEach(function(x){ fireEff(x, 'roundEnd'); });
       i = 0; C.round++;
+      var gone = [];
+      C.units.forEach(function(x){
+        if(x.kind !== 'summon') return;
+        var lf = Number(x.life) || 0;
+        if(lf <= 0) return;
+        x.life = lf - 1;
+        if(x.life <= 0) gone.push(x);
+      });
+      if(gone.length){
+        C.units = C.units.filter(function(x){ return gone.indexOf(x) < 0; });
+        gone.forEach(function(x){ log('「' + x.name + '」持续时间结束，离场'); });
+        o = alive();
+        if(!o.length){ C.activeId = ''; commit(); return; }
+      }
       C.units.forEach(function(u){
         u.ap = u.apMax; u.mv = 0; u.mvAp = 0; u.block = 0;
         if(u.cds) Object.keys(u.cds).forEach(function(k){
@@ -9735,7 +9774,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var src = srcOf(u);
     var visible = sameSide(u);
     var h = '<div class="fb-card"><div class="fb-ct">' + esc(u.name) + '<span class="fb-sub">' + esc(campName(u.camp)) + '</span></div>';
-    h += '<div class="fb-meta">先攻 ' + u.init + ' · ' + (u.mid ? '中途加入' : '开战前加入') + (u.kind === 'summon' ? ' · 主人 ' + esc(ownerNameOf(u) || '未指定') : '') + (canControl(u) ? ' · 可操作' : '') + '</div>';
+    h += '<div class="fb-meta">先攻 ' + u.init + ' · ' + (u.mid ? '中途加入' : '开战前加入') + (u.kind === 'summon' ? ' · 主人 ' + esc(ownerNameOf(u) || '未指定') : '') + (u.kind === 'summon' && Number(u.life) > 0 ? ' · 剩 ' + u.life + ' 回合' : '') + (canControl(u) ? ' · 可操作' : '') + '</div>';
     if(!src){ h += '<div class="fb-empty">找不到对应的角色数据。</div></div>'; return h; }
     if(visible){
       h += statTable(src.obj, u);

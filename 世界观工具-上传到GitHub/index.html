@@ -623,6 +623,7 @@ button:disabled { opacity:.45;cursor:not-allowed }
 #paneMap .setrow { display:flex;align-items:center;gap:8px;background:#2c3340;border:1px solid var(--line);border-radius:8px;padding:5px 8px }
 #paneMap .setrow .snm { flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
 #paneMap .setrow .spath { font-size:11px;color:var(--mut);flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+#paneMap #mp-tree .row .spath { font-size:11px;color:var(--mut);flex:0 1 auto;max-width:55%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
 #paneMap .setrow .dbtn { padding:2px 8px;font-size:11px }
 #paneMap #mp-fPlaceAdd { display:flex;gap:8px }
 #paneMap #mp-fPlaceAdd select { flex:1 }
@@ -653,10 +654,11 @@ button:disabled { opacity:.45;cursor:not-allowed }
     <span id="mp-facTools" class="lbar-tools" hidden><button id="mp-addFac" class="tg-main">＋势力</button></span>
     <span class="lbar-tools"><button id="mp-clear" class="tg-btn tg-danger">清空</button></span>
     <button type="button" id="mp-barTg" class="lbar-tg">
-      <span class="lbar-caret">▸</span><span>排序</span><span class="lbar-sum" id="mp-barSum">名称↑</span>
+      <span class="lbar-caret">▸</span><span>筛选与排序</span><span class="lbar-sum" id="mp-barSum">名称↑</span>
     </button>
   </div>
   <div class="lbar-body" id="mp-barBody" hidden>
+    <div class="lrow" id="mp-filterTools"><span class="ltag">筛选</span></div>
     <div class="lrow" id="mp-sortTools"><span class="ltag">排序</span></div>
   </div>
 </div><div id="mp-main">
@@ -3767,8 +3769,7 @@ function toolBtnsHtml(kind){
 }
 function filterPaneHtml(kind){
   if(kind==='races'){
-    return '<span class="lbl">品阶</span>'+
-      '<select class="fsel" id="fTier"><option value="全部"'+(raceFilter.tier==='全部'?' selected':'')+'>全部品阶</option>'+
+    return '<select class="fsel" id="fTier"><option value="全部"'+(raceFilter.tier==='全部'?' selected':'')+'>全部品阶</option>'+
       RACE_TIER_ORDER.map(x=>'<option'+(raceFilter.tier===x?' selected':'')+'>'+x+'</option>').join('')+'</select>';
   }
   if(kind==='effLib'){
@@ -4810,17 +4811,23 @@ let mode = 'map';       // 'map' | 'fac'
 
 /* ---------- 列表排序（地图树 / 势力列表各自独立） ---------- */
 let mpSort = {map:{k:'名称', dir:1}, fac:{k:'名称', dir:1}};
+let mpFilt = {map:'全部', fac:'全部'};   // 按层次筛选：全部 / 宇宙 / 世界 / 广域 / 地域 / 地点
 (function(){
   try{
     const o = JSON.parse(LS.get(LSK.mapUI) || 'null');
     if(o && o.sort){
       mpSort.map = Object.assign({k:'名称', dir:1}, o.sort.map || {});
       mpSort.fac = Object.assign({k:'名称', dir:1}, o.sort.fac || {});
+      if(o.filt){ mpFilt.map = o.filt.map || '全部'; mpFilt.fac = o.filt.fac || '全部'; }
     }
   }catch(e){ __caught(e); }
 })();
+function mpResetFilt(m){
+  if(!mpFilt[m] || mpFilt[m] === '全部') return;
+  mpFilt[m] = '全部'; saveMpSort(); renderMpSortBar();
+}
 function saveMpSort(){
-  try{ LS.set(LSK.mapUI, JSON.stringify({sort:mpSort})); }catch(e){ __caught(e); }
+  try{ LS.set(LSK.mapUI, JSON.stringify({sort:mpSort, filt:mpFilt})); }catch(e){ __caught(e); }
 }
 const MP_SORTS = {
   map:['名称','类型'],
@@ -4851,6 +4858,16 @@ function mpSortList(m, arr){
 function renderMpSortBar(){
   const m = (mode === 'fac') ? 'fac' : 'map';
   const cfg = mpSort[m] || {k:'名称', dir:1};
+  const cur = mpFilt[m] || '全部';
+  const fbox = document.getElementById('mp-filterTools');
+  if(fbox){
+    fbox.innerHTML = '<span class="ltag">筛选</span>'+
+      ['全部'].concat(TYPE).map(v=>'<span class="stab '+(cur===v?'on':'')+'" data-mpflt="'+esc(v)+'">'+esc(v)+'</span>').join('');
+    fbox.querySelectorAll('[data-mpflt]').forEach(el=>el.onclick=()=>{
+      mpFilt[m] = el.dataset.mpflt;
+      saveMpSort(); renderMpSortBar(); renderTree(); renderFacList();
+    });
+  }
   const box = document.getElementById('mp-sortTools');
   if(!box) return;
   box.innerHTML = '<span class="ltag">排序</span>'+
@@ -4867,7 +4884,7 @@ function renderMpSortBar(){
     saveMpSort(); renderMpSortBar(); renderTree(); renderFacList();
   });
   const sum = document.getElementById('mp-barSum');
-  if(sum) sum.textContent = cfg.k + (cfg.dir===-1 ? '↓' : '↑');
+  if(sum) sum.textContent = (cur!=='全部' ? cur+' · ' : '') + cfg.k + (cfg.dir===-1 ? '↓' : '↑');
 }
 
 
@@ -4914,9 +4931,51 @@ const find = id => nodes.find(n=>n.id===id);
 const childrenOf = id => nodes.filter(n=>n.parentId===id);
 
 /* ---------- 树渲染 ---------- */
+function parentPath(n){
+  const parts=[]; let p = (n && n.parentId) ? find(n.parentId) : null;
+  while(p){ parts.unshift(p.name||'未命名'); p = p.parentId ? find(p.parentId) : null; }
+  return parts.join(' › ');
+}
 function renderTree(){
   const tree = $('#mp-tree');
   tree.innerHTML = '';
+  const flt = mpFilt.map || '全部';
+  const mkRow = (n, depth, kids, showPath)=>{
+    const row = document.createElement('div');
+    row.className = 'row' + (selected===n.id?' sel':'');
+    row.style.paddingLeft = (6 + depth*14) + 'px';
+    row.dataset.id = n.id;
+    row.innerHTML = `
+      <span class="caret">${kids.length ? (n.collapsed?'▸':'▾') : '·'}</span>
+      <span class="tag t${n.type}">${TYPE[n.type]||'地点'}</span>
+      <span class="nm">${esc(n.name||'未命名')}</span>`+
+      (showPath && parentPath(n) ? `<span class="spath">${esc(parentPath(n))}</span>` : '')+
+      `<span class="acts">
+        <button data-act="add" title="添加子节点">＋</button>
+        <button data-act="del" class="del" title="删除">🗑</button>
+      </span>`;
+    row.addEventListener('click', e=>{
+      const b = e.target.closest('button');
+      if(b){
+        if(b.dataset.act==='add') addChild(n.id);
+        else if(b.dataset.act==='del') delNode(n.id);
+        return;
+      }
+      if(e.target.classList.contains('caret') && kids.length){ n.collapsed=!n.collapsed; renderTree(); return; }
+      selected = n.id; renderTree(); renderDetail();
+    });
+    return row;
+  };
+  if(flt !== '全部'){
+    const list = mpSortList('map', nodes.filter(n=>TYPE[n.type]===flt));
+    if(!list.length){
+      tree.innerHTML = '<div style="color:#9aa3b2;font-size:12px;padding:10px">没有「'+esc(flt)+'」层的节点。</div>';
+      return;
+    }
+    list.forEach(n=>tree.appendChild(mkRow(n, 0, [], true)));
+    applyMapQuery();
+    return;
+  }
   const roots = mpSortList('map', nodes.filter(n=>!n.parentId || !find(n.parentId)));
   if(roots.length===0){
     tree.innerHTML = '<div style="color:#9aa3b2;font-size:12px;padding:10px">还没有内容，点上方「＋ 宇宙」开始。</div>';
@@ -4925,29 +4984,7 @@ function renderTree(){
   const walk = (id, depth) => {
     const n = find(id); if(!n) return;
     const kids = mpSortList('map', childrenOf(id));
-    const row = document.createElement('div');
-    row.className = 'row' + (selected===id?' sel':'');
-    row.style.paddingLeft = (6 + depth*14) + 'px';
-    row.dataset.id = id;
-    row.innerHTML = `
-      <span class="caret">${kids.length ? (n.collapsed?'▸':'▾') : '·'}</span>
-      <span class="tag t${n.type}">${TYPE[n.type]||'地点'}</span>
-      <span class="nm">${esc(n.name||'未命名')}</span>
-      <span class="acts">
-        <button data-act="add" title="添加子节点">＋</button>
-        <button data-act="del" class="del" title="删除">🗑</button>
-      </span>`;
-    row.addEventListener('click', e=>{
-      const b = e.target.closest('button');
-      if(b){
-        if(b.dataset.act==='add') addChild(id);
-        else if(b.dataset.act==='del') delNode(id);
-        return;
-      }
-      if(e.target.classList.contains('caret') && kids.length){ n.collapsed=!n.collapsed; renderTree(); return; }
-      selected = id; renderTree(); renderDetail();
-    });
-    tree.appendChild(row);
+    tree.appendChild(mkRow(n, depth, kids, false));
     if(!n.collapsed) kids.forEach(k=>walk(k.id, depth+1));
   };
   roots.forEach(r=>walk(r.id, 0));
@@ -5194,6 +5231,7 @@ function touch(){
 }
 function addRoot(){
   if(window.__perm && !window.__perm.admin()){ if(window.__ui) window.__ui.toast('当前账号不能新建地图节点'); return; }
+  mpResetFilt('map');
   const n = {id:uid(), name:'新宇宙', type:0, desc:'', parentId:null, collapsed:false};
   nodes.push(n); selected=n.id; persist(); renderTree(); renderDetail();
   $('#mp-m_name').focus(); $('#mp-m_name').select();
@@ -5204,6 +5242,7 @@ function addChild(parentId){
   const p = find(parentId); if(!p) return;
   const n = {id:uid(), name:'新'+TYPE[childType(p.type)],
              type:childType(p.type), desc:'', parentId:parentId, collapsed:false};
+  mpResetFilt('map');
   nodes.push(n); p.collapsed=false; selected=n.id;
   persist(); renderTree(); renderDetail();
   $('#mp-m_name').focus(); $('#mp-m_name').select();
@@ -5236,7 +5275,8 @@ function renderFacList(){
     return;
   }
   const favs = (typeof window.__favFacs === 'function') ? window.__favFacs() : [];
-  const sorted = mpSortList('fac', factions);
+  const pool = (mpFilt.fac && mpFilt.fac !== '全部') ? factions.filter(f=>TYPE[Number(f.level)||0]===mpFilt.fac) : factions;
+  const sorted = mpSortList('fac', pool);
   const mkRow = (f, lv)=>{
     const row = document.createElement('div');
     row.className = 'frow' + (selFac===f.id ? ' sel':'');
@@ -5255,19 +5295,26 @@ function renderFacList(){
     row.onclick = ()=>{ selFac = f.id; renderFacList(); renderFacDetail(); };
     return row;
   };
-  const favList = sorted.filter(f=>favs.includes(f.id));
-  if(favList.length){
-    const g = document.createElement('div'); g.className='fgroup'; g.textContent = '★ 收藏';
-    box.appendChild(g);
-    favList.forEach(f=>box.appendChild(mkRow(f, Number(f.level)||0)));
-  }
-  const levels = (mpSort.fac.k === '层级' && mpSort.fac.dir === -1) ? [4,3,2,1,0] : [0,1,2,3,4];
-  for(const lv of levels){
-    const list = sorted.filter(f=>Number(f.level)===lv && !favs.includes(f.id));
-    if(list.length===0) continue;
-    const g = document.createElement('div'); g.className='fgroup'; g.textContent = TYPE[lv] + '级势力';
-    box.appendChild(g);
-    list.forEach(f=>box.appendChild(mkRow(f, lv)));
+  const fflt = mpFilt.fac || '全部';
+  if(fflt === '全部'){
+    const favList = sorted.filter(f=>favs.includes(f.id));
+    if(favList.length){
+      const g = document.createElement('div'); g.className='fgroup'; g.textContent = '★ 收藏';
+      box.appendChild(g);
+      favList.forEach(f=>box.appendChild(mkRow(f, Number(f.level)||0)));
+    }
+    const levels = (mpSort.fac.k === '层级' && mpSort.fac.dir === -1) ? [4,3,2,1,0] : [0,1,2,3,4];
+    for(const lv of levels){
+      const list = sorted.filter(f=>Number(f.level)===lv && !favs.includes(f.id));
+      if(list.length===0) continue;
+      const g = document.createElement('div'); g.className='fgroup'; g.textContent = TYPE[lv] + '级势力';
+      box.appendChild(g);
+      list.forEach(f=>box.appendChild(mkRow(f, lv)));
+    }
+  } else if(sorted.length===0){
+    box.innerHTML = '<div style="color:#9aa3b2;font-size:12px;padding:10px">没有「'+esc(fflt)+'」级的势力。</div>';
+  } else {
+    sorted.forEach(f=>box.appendChild(mkRow(f, Number(f.level)||0)));
   }
   applyMapQuery();
 }
@@ -5352,6 +5399,7 @@ function addFaction(){
     places = [n.id];
   }
   const f = {id:uid(), name:'新势力', level:lv, align:'4', desc:'', meta:{}, places};
+  mpResetFilt('fac');
   factions.push(f); selFac = f.id;
   persist(); renderFacList(); renderFacDetail();
   $('#mp-f_name').focus(); $('#mp-f_name').select();

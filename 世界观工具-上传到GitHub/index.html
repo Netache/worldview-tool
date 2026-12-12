@@ -2115,7 +2115,7 @@ function bindSpellDiff(box, it){
   }
   refresh();
 }
-const PRE_TYPES = [['talent','天赋'],['race','种族'],['place','地点'],['fac','势力']];
+const PRE_TYPES = [['talent','天赋'],['race','种族'],['place','地点'],['fac','势力'],['equip','装备']];
 function preTypeName(t){
   let s = '天赋';
   PRE_TYPES.forEach(function(p){ if(p[0] === t) s = p[1]; });
@@ -2158,6 +2158,12 @@ function preCandidates(t){
       return {id:String(f.id || ''), name:f.name || '未命名', meta:f.type || ''};
     });
   }
+  if(t === 'equip'){
+    return (S.itemLib || []).filter(function(it){ return it && it.cat === '装备'; }).map(function(it){
+      const sl = itemSlots(it);
+      return {id:String(it.id || ''), name:it.name || '未命名', meta:sl.length ? sl.join('/') : '装备'};
+    }).filter(function(n){ return n.id; });
+  }
   return [];
 }
 function preFindName(x){
@@ -2185,9 +2191,11 @@ function bindPre(box, obj, tag, rerender){
   const add = box.querySelector('#preAdd' + tag);
   if(!add) return;
   add.onclick = ()=>{
+    const isSpell = Array.isArray(obj.cats) || obj.ring !== undefined;
+    const typeList = PRE_TYPES.filter(function(p){ return p[0] !== 'equip' || isSpell; });
     openPicker({
       title:'添加前置 · 选择类型',
-      items:PRE_TYPES.map(function(p){ return {id:p[0], name:p[1], meta:''}; }),
+      items:typeList.map(function(p){ return {id:p[0], name:p[1], meta:''}; }),
       emptyText:'没有可选的类型',
       onPick:(type)=>{
         const cands = preCandidates(type).filter(function(n){
@@ -2198,7 +2206,7 @@ function bindPre(box, obj, tag, rerender){
         openPicker({
           title:'添加前置 · ' + preTypeName(type),
           items:cands.map(function(n, i){ return {id:String(i), name:n.name, meta:n.meta || ''}; }),
-          emptyText: type === 'talent' ? '天赋树里没有可添加的节点' : (type === 'race' ? '图鉴里还没有种族' : (type === 'place' ? '地图里还没有地点' : '地图里还没有势力')),
+          emptyText: type === 'talent' ? '天赋树里没有可添加的节点' : (type === 'race' ? '图鉴里还没有种族' : (type === 'place' ? '地图里还没有地点' : (type === 'equip' ? '图鉴里还没有装备' : '地图里还没有势力'))),
           onPick:(idx)=>{
             const n = cands[Number(idx)];
             if(!n) return;
@@ -2841,6 +2849,26 @@ function allUsableSpellIds(c){
   const out = usableSpellIds(c);
   summonGrantedSpellIds(c).forEach(id=>{ if(out.indexOf(id) < 0) out.push(id); });
   return out;
+}
+/* 魔法前置里指定的装备：只有持有这些装备才能释放 */
+function spellEquipNeed(sp){
+  const out = [];
+  ((sp && Array.isArray(sp.pre)) ? sp.pre : []).forEach(x=>{
+    if(!x || x.t !== 'equip') return;
+    out.push({id:String(x.id == null ? '' : x.id), name:String(x.name || '')});
+  });
+  return out;
+}
+function spellEquipOk(sp, c){
+  const need = spellEquipNeed(sp);
+  if(!need.length) return true;
+  const eq = (c && c.equip) || {};
+  const heldIds = Object.keys(eq).map(k=>String(eq[k] || '')).filter(Boolean);
+  const heldItems = (c && Array.isArray(c.items)) ? c.items.filter(it=>it && heldIds.indexOf(String(it.id)) >= 0) : [];
+  return need.every(function(n){
+    if(n.id && heldIds.indexOf(n.id) >= 0) return true;
+    return !!n.name && heldItems.some(it=>it.name === n.name);
+  });
 }
 function newSummon(){
   return {id:uid(), name:'新召唤物', desc:'', zhuo:10, bao:10, xie:10, fan:10, jing:10, xing:10,
@@ -4120,7 +4148,7 @@ function itemLibSub(it){
   if(it.rarity) out.push(it.rarity);
   if(Number(it.weight)) out.push((Math.round(Number(it.weight) * 100) / 100) + 'kg');
   if(Number(it.volume)) out.push((Math.round(Number(it.volume) * 100) / 100) + 'm³');
-  if(it.mclass) out.push(it.mclass);
+  if(it.mclass && it.cat === '素材') out.push(it.mclass);
   return out.join(' · ') || '—';
 }
 function renderItemEditor(i){
@@ -4360,7 +4388,7 @@ function currentSubFilter(kind, it){
   const ids = (kind==='spells') ? ((c&&c.spellIds)||[]) : ((c&&c.specIds)||[]);
   const favs = (kind==='spells') ? ((c&&c.favSpells)||[]) : ((c&&c.favSpecs)||[]);
   if(filters.learn==='已学会' && !ids.includes(it.id)) return false;
-  if(filters.learn==='可使用' && kind==='spells' && allUsableSpellIds(c).indexOf(it.id) < 0) return false;
+  if(filters.learn==='可使用' && kind==='spells' && (allUsableSpellIds(c).indexOf(it.id) < 0 || !spellEquipOk(it, c))) return false;
   if(filters.learn==='未学会' && ids.includes(it.id)) return false;
   if(filters.learn==='仅收藏' && !favs.includes(it.id)) return false;
   if(kind==='spells'){
@@ -9674,7 +9702,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function abilityHtml(u){
     var src = srcOf(u); if(!src) return '<div class="fb-empty">没有可用的能力面板。</div>';
     var c = src.obj;
-    var spells = (S.spells || []).filter(function(s){ return usableSpellIds(c).indexOf(s.id) >= 0; });
+    var spells = (S.spells || []).filter(function(s){ return usableSpellIds(c).indexOf(s.id) >= 0 && spellEquipOk(s, c); });
     var specs = (S.specs || []).filter(function(s){ return (c.specIds || []).indexOf(s.id) >= 0; });
     var editable = canControl(u) && !turnLocked(u);
     var row = function(nameHtml, metaHtml, btnHtml, off){

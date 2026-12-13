@@ -175,7 +175,6 @@ body.role-user #mp-restore,body.role-user #mp-importMaid,
 body.role-user #undo,
 body.role-user #redo,
 body.role-user #ledAddType,body.role-user #ledAdd{display:none!important}
-body.role-user #bakBtn{display:none!important}
 body.role-user #tabs button[data-t="online"]{display:none!important}
 #paneOnline{background:#1b1f27;min-height:100%;padding:14px;box-sizing:border-box}
 #paneOnline .card{background:#242a34;border:1px solid #3a424f;border-radius:12px;padding:12px}
@@ -188,16 +187,6 @@ body.role-user #tabs button[data-t="online"]{display:none!important}
 #paneOnline .onst.on{color:#4ade80}
 #paneOnline .onpg{color:#9fd0ff}
 #paneOnline select{font:inherit;font-size:12px;padding:4px 7px;border:1px solid #3a424f;border-radius:7px;background:#242a34;color:#e9ebf0;width:100%}
-#bakmask{position:fixed;inset:0;background:rgba(10,14,20,.62);z-index:920;display:flex;align-items:flex-start;justify-content:center;padding:10vh 16px}
-#bakbox{width:680px;max-height:76vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
-#bakbox h3{font-size:15px;color:var(--ink)}
-#bakbox .bkrow{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
-#bakbox .bkrow .t{width:124px;color:var(--ink);white-space:nowrap}
-#bakbox .bkrow .s{width:66px;color:var(--mut);white-space:nowrap}
-#bakbox .bkrow .r{flex:1;min-width:0;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#bakbox .bkrow button{padding:2px 8px;font-size:11px}
-#bakbox .bkrow .bks{display:flex;gap:6px;margin-left:auto}
-#bakbox .bkhint{font-size:11px;color:var(--mut);line-height:1.65;margin-top:10px}
 
 .attrrow .fx{font-style:normal;color:#aab4c3;font-size:11px;margin-left:6px}.toolgroup{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#242a34;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .toolgroup button{border:none;border-right:1px solid var(--line);border-radius:0;padding:7px 14px;font-size:13px;background:#242a34;color:var(--ink);cursor:pointer}
@@ -347,7 +336,6 @@ button:hover{background:#2f3744;border-color:#4a5464}
   <span id="tools"></span>
   <span class="spacer"></span>
   <span id="netChip" class="chip" title="云存档状态">本机</span>
-  <button id="bakBtn" title="本机自动备份">备份</button>
   <button id="back" hidden>← 返回角色列表</button>
   <button id="undo" title="撤回上一步">撤回</button>
   <button id="redo" title="反撤回">反撤回</button>
@@ -4385,6 +4373,8 @@ function renderItemEditor(i){
     lib:true,
     onDelete(){
       confirmBox('删除图鉴里的「' + (it.name || '未命名物品') + '」？已经复制到背包里的那一份不受影响。', () => {
+        S.cdxDel = S.cdxDel || {};
+        if(it.id) S.cdxDel['items:' + it.id] = Date.now();
         const idx = (S.itemLib || []).indexOf(it);
         if(idx >= 0) S.itemLib.splice(idx, 1);
         sel.items = -1; save(); renderList('items'); renderDetail('items'); renderTools();
@@ -7651,7 +7641,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 <script>
 (function(){
   var K_ACC = LSK.accounts, K_SES = LSK.session, K_LAST = LSK.lastUser;
-  var curUser = null, asUser = false, prevCharId = '';
+  var curUser = null;
   function el(id){ return document.getElementById(id); }
   function readAcc(){ try{ var o = JSON.parse(LS.get(K_ACC) || 'null'); return (o && Array.isArray(o.users)) ? o : null; }catch(e){ return null; } }
   function saveAcc(o){ try{ LS.set(K_ACC, JSON.stringify(o)); }catch(e){ __caught(e); } }
@@ -7692,33 +7682,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(window.__authAPI) window.__authAPI.apply(user.role, user.charId || '', user.u);
     var a = el('acct');
     if(a) a.textContent = (user.role === 'admin' ? '管理员' : '用户') + '：' + user.u;
-    syncPermBtn();
-  }
-  function syncPermBtn(){
-    var pb = el('permBtn'); if(!pb) return;
-    var isAdmin = !!(curUser && curUser.role === 'admin');
-    pb.hidden = !isAdmin;
-    pb.textContent = asUser ? '切回管理员' : '切换到用户';
-    pb.title = asUser ? '恢复管理员权限' : '临时以普通用户身份使用';
-  }
-  function togglePerm(){
-    if(!(curUser && curUser.role === 'admin')) return;
-    if(!asUser){
-      prevCharId = (window.__authAPI && window.__authAPI.currentCharId) ? window.__authAPI.currentCharId() : '';
-      asUser = true;
-      window.__authAPI.apply('user', window.__authAPI.firstCharId());
-    } else {
-      asUser = false;
-      window.__authAPI.apply('admin', '');
-      try{
-        if(prevCharId && S && S.chars && S.chars.some(function(c){ return c.id === prevCharId; })){
-          S.currentId = prevCharId; save(); setTab('char');
-        }
-      }catch(e){ __caught(e); }
-      prevCharId = '';
-    }
-    syncPermBtn();
-    try{ if(window.__ttRefresh) window.__ttRefresh(); }catch(e){ __caught(e); }
   }
   function doLogin(){
     var u = el('auName').value.trim(), p = el('auPass').value;
@@ -7744,7 +7707,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     applyRole(user); showAuth(false); msg('');
   }
   function doLogout(){
-    asUser = false; prevCharId = '';
     try{ LS.remove(K_SES); }catch(e){ __caught(e); }
     window.__perm.role = 'admin';
     document.body.classList.remove('role-user');
@@ -7754,7 +7716,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var pp = el('auPass'); if(pp) pp.value = '';
     var lu = null; try{ lu = LS.get(K_LAST); }catch(e){ __caught(e); }
     if(lu){ var un = el('auName'); if(un) un.value = lu; if(pp) pp.focus(); }
-    syncPermBtn();
   }
   var wrap = document.createElement('div');
   wrap.id = 'auth'; wrap.hidden = true;
@@ -7784,9 +7745,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var sp = document.createElement('span'); sp.id = 'acct'; sp.className = 'hint';
     var lo = document.createElement('button'); lo.id = 'logout'; lo.textContent = '退出登录';
     lo.onclick = doLogout;
-    var pb = document.createElement('button'); pb.id = 'permBtn'; pb.hidden = true; pb.onclick = togglePerm;
-    bar.appendChild(pb); bar.appendChild(sp); bar.appendChild(lo);
-    syncPermBtn();
+    bar.appendChild(sp); bar.appendChild(lo);
   }
 
   /* ---------- 本地备份 ---------- */
@@ -7815,15 +7774,23 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       return false;
     });
     if(list.length > 24) list = list.sort(function(a,b){ return b.ts - a.ts; }).slice(0, 24);
-    return list;
+    var budget = 2 * 1024 * 1024, used = 0, kept = [];
+    list.sort(function(a,b){ return b.ts - a.ts; }).forEach(function(b){
+      var sz = Number(b.size) || 0;
+      if(!kept.length || used + sz <= budget){ kept.push(b); used += sz; }
+    });
+    return kept;
   }
   function snapshot(reason){
-    var data = snapData(), json = JSON.stringify(data);
-    var list = prune(readBaks().concat([{
+    var data = snapData(), json = JSON.stringify(data), sig = hashStr(json);
+    var old = readBaks();
+    if(old.length && old[0].sig === sig && old[0].size === json.length) return false;
+    var list = prune(old.concat([{
       id: 'b' + Date.now() + Math.random().toString(36).slice(2, 6),
       ts: Date.now(),
       reason: reason || '',
       size: json.length,
+      sig: sig,
       data: data
     }]));
     list.sort(function(a,b){ return b.ts - a.ts; });
@@ -7833,105 +7800,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }
     return false;
   }
-  function bakFind(id){ var l = readBaks(); for(var i=0;i<l.length;i++) if(l[i].id === id) return l[i]; return null; }
-  function pad2(n){ return (n < 10 ? '0' : '') + n; }
-  function fmtTs(ts){
-    var d = new Date(ts);
-    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-  }
-  function bakRestore(id){
-    var b = bakFind(id);
-    if(!b) return;
-    confirmBox('用这份备份覆盖当前全部数据？覆盖后页面会重新加载。', function(){
-      try{
-        [LSK.char,LSK.map,LSK.talent,LSK.accounts].forEach(function(k){
-          if(b.data[k] != null) LS.set(k, b.data[k]);
-          else LS.remove(k);
-        });
-      }catch(e){ toast('恢复失败：' + e.message); return; }
-      location.reload();
-    });
-  }
-  function bakDownload(id){
-    var b = bakFind(id); if(!b) return;
-    var d = new Date(b.ts);
-    var name = '世界观备份_' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '_' + pad2(d.getHours()) + pad2(d.getMinutes()) + '.json';
-    var blob = new Blob([JSON.stringify({ ts: b.ts, reason: b.reason, data: b.data }, null, 2)], { type: 'application/json' });
-    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
-  }
- /* 从本地上一份 / 上上份存档里，把当前缺失的魔法、专长、种族补回来 */
-  function bakMergeCodex(){
-    var cur = null;
-    try{ cur = JSON.parse(LS.get(LSK.char) || 'null'); }catch(e){ __caught(e); }
-    if(!cur){ toast('当前存档读取失败'); return; }
-    var have = {};
-    ['spells','specs','races'].forEach(function(k){
-      (cur[k] || []).forEach(function(it){ if(it && it.id) have[k + ':' + it.id] = 1; });
-    });
-    var added = [];
-    [LSK.charPrev,LSK.charBak].forEach(function(key){
-      var o = null;
-      try{ o = JSON.parse(LS.get(key) || 'null'); }catch(e){ __caught(e); }
-      if(!o) return;
-      ['spells','specs','races'].forEach(function(k){
-        (o[k] || []).forEach(function(it){
-          if(!it || !it.id || have[k + ':' + it.id]) return;
-          var dead = Number((cur.cdxDel || {})[k + ':' + it.id]) || 0;
-          if(dead && !((Number(it._ts) || 0) > dead)) return;
-          have[k + ':' + it.id] = 1;
-          cur[k] = cur[k] || [];
-          cur[k].push(it);
-          added.push(it.name || it.id);
-        });
-      });
-    });
- if(!added.length){ toast('本地备份里没有当前缺失的魔法、专长或种族。'); return; }
-    try{
-      LS.set(LSK.char, JSON.stringify(cur));
-      LS.set(LSK.snapTag, '');
-    }catch(e){ toast('写回失败：' + e.message); return; }
-    toast('已补回 ' + added.length + ' 条：' + added.slice(0, 12).join('、') + (added.length > 12 ? ' …' : '') + '，页面将刷新一次以载入');
-    location.reload();
-  }
-  function bakPanel(){
-    var old = el('bakmask'); if(old) old.remove();
-    var m = document.createElement('div'); m.id = 'bakmask';
-    m.innerHTML = '<div id="bakbox"><div class="rowline"><h3 style="flex:1">本地备份</h3>' +
-      '<button id="bakMerge">补回图鉴条目</button>' +
-      '<button id="bakNow">立即备份</button><button id="bakClose">关闭</button></div>' +
-      '<div id="bakList"></div>' +
-      '<div class="bkhint">每次打开页面自动备份一次：1 小时内的备份全部保留，每天的第一份保留 7 天，其余自动清理。备份存在这台设备的浏览器里，要留成文件点「下载」。</div></div>';
-    document.body.appendChild(m);
-    m.onclick = function(e){ if(e.target === m) m.remove(); };
-    el('bakClose').onclick = function(){ m.remove(); };
-    el('bakNow').onclick = function(){ snapshot('手动'); draw(); };
-    el('bakMerge').onclick = bakMergeCodex;
-    function draw(){
-      var list = readBaks().sort(function(a,b){ return b.ts - a.ts; });
-      var box = el('bakList');
-      if(!list.length){ box.innerHTML = '<div class="bkhint">还没有备份。</div>'; return; }
-      box.innerHTML = '';
-      list.forEach(function(b){
-        var row = document.createElement('div'); row.className = 'bkrow';
-        row.innerHTML = '<span class="t">' + fmtTs(b.ts) + '</span><span class="s">' + Math.max(1, Math.round(b.size / 1024)) + ' KB</span>' +
-          '<span class="r">' + (b.reason || '') + '</span><span class="bks"></span>';
-        var rs = document.createElement('button'); rs.textContent = '恢复'; rs.onclick = function(){ bakRestore(b.id); };
-        var dl = document.createElement('button'); dl.textContent = '下载'; dl.onclick = function(){ bakDownload(b.id); };
-        var rm = document.createElement('button'); rm.className = 'dbtn'; rm.textContent = '删除';
-        rm.onclick = function(){
-          confirmBox('删除这份备份？', function(){
-            writeBaks(readBaks().filter(function(x){ return x.id !== b.id; }));
-            draw();
-          });
-        };
-        var bks = row.querySelector('.bks') || row;
-        bks.appendChild(rs); bks.appendChild(dl); bks.appendChild(rm);
-        box.appendChild(row);
-      });
-    }
-    draw();
-  }
-  try{ var bakBtnEl = el('bakBtn'); if(bakBtnEl) bakBtnEl.onclick = bakPanel; }catch(e){ __caught(e); }
  /* ---------- 跨设备数据快照 ---------- */
   function bytesFromB64url(str){
     var s = String(str).replace(/-/g,'+').replace(/_/g,'/');
@@ -7977,6 +7845,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             ['spells','specs','races','effLib','summonLib'].forEach(function(k){
               if(Array.isArray(lo[k]) || Array.isArray(snap.char[k])) mergedChar[k] = applyTombstones(mergeById(lo[k], snap.char[k]), delMap, k);
             });
+            if(Array.isArray(lo.itemLib) || Array.isArray(snap.char.itemLib)) mergedChar.itemLib = applyTombstones(mergeById(lo.itemLib, snap.char.itemLib), delMap, 'items');
             ['purposes','specTypes'].forEach(function(k){
               if(Array.isArray(lo[k]) || Array.isArray(snap.char[k])) mergedChar[k] = unionStr(lo[k], snap.char[k]);
             });
@@ -8040,6 +7909,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return out;
   }
   try{ window.__mergeById = mergeById; }catch(e){ __caught(e); }
+  try{ window.__applySnap = applySnap; }catch(e){ __caught(e); }
   function mergeDelMaps(a, b){
     var out = {};
     [a, b].forEach(function(m){
@@ -8276,6 +8146,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       cloudPushSoon();
     }, 1500);
     setInterval(paintCloud, 8000);
+    setInterval(function(){ try{ snapshot('定时备份'); }catch(e){ __caught(e); } }, 20 * 60 * 1000);
   }
 
   migrateAdmin();
@@ -8361,11 +8232,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   #paneMap #mp-detail,#paneMap #mp-facDetail{padding:12px}
   #paneMap .rgrid{grid-template-columns:1fr}
   .authbox{width:min(92vw,360px);padding:18px 16px 14px}
-  #bakbox{width:92vw;padding:14px}
-  #bakbox .bkrow{flex-wrap:wrap;gap:6px 8px}
-  #bakbox .bkrow .t{width:auto}
-  #bakbox .bkrow .r{width:100%;flex:none;white-space:normal}
-  #bakbox .bkrow .bks{width:100%;justify-content:flex-end;margin-left:0}
   #paneTree #tt-dlg{width:92vw;padding:14px}
   #pick-mask .pickbox{width:min(92vw,540px)}
   .rowline{flex-wrap:wrap}
@@ -10750,3 +10616,4 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 </script>
 </body>
 </html>
+

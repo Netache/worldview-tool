@@ -3685,16 +3685,15 @@ function summonMainHtml(sm, admin){
   return '<div class="card"><h3>基础信息</h3><div class="grid">'+
       fld('名称','<input data-sm="name"'+dis+' value="'+esc(sm.name||'')+'">')+
       fld('体型(m³)','<input type="number" min="0.01" step="0.01" data-sm="size"'+dis+' value="'+(Number(sm.size)||0)+'">')+
-      fld('当前负重','<input type="number" min="0" step="0.1" data-sm="load"'+dis+' value="'+(Number(sm.load)||0)+'">')+
     '</div><div class="fld"><label>说明</label><textarea data-sm="desc" style="min-height:70px"'+dis+'>'+esc(sm.desc||'')+'</textarea></div></div>'+
     '<div class="card"><h3>一级属性</h3>'+
       PN.map(([k,n])=>'<div class="attrrow"><span>'+n+'</span><input type="number" data-sa="'+k+'"'+dis+' value="'+(Number(sm[k])||0)+'"><span class="ex">—</span><b>'+(Number(sm[k])||0)+'</b></div>').join('')+
     '</div>'+
-    '<div class="card"><h3>二级属性</h3><div id="sumStat">'+statRowsHtml(sm)+'</div></div>';
+    '<div class="card"><h3>二级属性</h3><div id="sumStat">'+statRowsHtml(sm, true)+'</div></div>';
 }
 function bindSummonMain(c, box, sm, admin){
   if(!admin) return;
-  const refresh = ()=>{ const el = box.querySelector('#sumStat'); if(el) el.innerHTML = statRowsHtml(sm); };
+  const refresh = ()=>{ const el = box.querySelector('#sumStat'); if(el) el.innerHTML = statRowsHtml(sm, true); };
   box.querySelectorAll('[data-sm]').forEach(el=>{
     el.oninput = ()=>{ sm[el.dataset.sm] = (el.type==='number') ? (Number(el.value)||0) : el.value; save(); refresh(); };
   });
@@ -4227,7 +4226,7 @@ function renderItemDetail(c, box, idx, opts){
   }
 }
 
-function statRowsHtml(c){
+function statRowsHtml(c, isSummon){
   const d = derived(c);
   const ex = equipBonuses(c);
   const F = finals(c);
@@ -4261,7 +4260,7 @@ function statRowsHtml(c){
     ['飞行高度','(壮硕+协调)×30', (z+x)*30],
     ['视野距离','协调×10×2^体型', x*10*len],
     ['最大发力','(壮硕+爆发+协调+精神)/2', (z+b+x+j)/2]
-  ];
+  ].filter(r=>!(isSummon && r[0]==='当前负重'));
   const fmt = v => (typeof v === 'number') ? Math.round(v*100)/100 : v;
   const rowHtml = r => {
     const nm = r[0], formula = r[1], base = r[2], post = r[3];

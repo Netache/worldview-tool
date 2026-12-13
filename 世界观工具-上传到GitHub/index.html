@@ -9623,7 +9623,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var u = {id:uid2(), name:sm.name || '召唤物', camp:camp, charId:sm.id, kind:'summon',
       owner:(ownerU && ownerU.owner) || '', ownerId:(ownerU && ownerU.id) || '', life:life, lifeMax:life,
       hp:s.hpMax, hpMax:s.hpMax, mp:s.mpMax, mpMax:s.mpMax,
-      ap:C.started ? 0 : s.apMax, apMax:s.apMax,
+      ap:s.apMax, apMax:s.apMax,
       init:Math.round(s.b), mid:!!C.started, joined:C.units.length,
       cds:{}, chgs:{}, st:[], effs:[], mods:{}, px:p.px, py:p.py,
       mv:0, mvAp:0, block:0, shield:0};

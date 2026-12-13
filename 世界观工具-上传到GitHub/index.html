@@ -5691,7 +5691,24 @@ setTab(['char','spells','specs','races','tree','map','fight'].indexOf(UI.tab)>=0
 window.__appInit = true;
 setInterval(function(){ try{ presenceBeat(); }catch(e){ __caught(e); } }, 6000);
 document.addEventListener('visibilitychange', function(){ if(!document.hidden){ try{ presenceBeat(); }catch(e){ __caught(e); } } });
-window.addEventListener('storage', function(ev){ if(ev && ev.key === 'wt_presence' && tab === 'online'){ try{ renderOnline(); }catch(e){ __caught(e); } } });
+window.addEventListener('storage', function(ev){
+  if(!ev) return;
+  if(ev.key === 'wt_presence' && tab === 'online'){ try{ renderOnline(); }catch(e){ __caught(e); } }
+  if(ev.key === 'wt_accounts' && tab === 'online'){ try{ renderOnline(); }catch(e){ __caught(e); } }
+  if(ev.key !== LSK.char || !ev.newValue) return;
+  try{
+    var next = load();
+    if(!next || !Array.isArray(next.chars)) return;
+    var sig = function(o){ return (o.chars||[]).map(function(c){ return c.id+':'+(c.name||'')+':'+(c.owner||''); }).join('|'); };
+    if(sig(next) === sig(S)) return;
+    var keep = S.currentId;
+    S = next;
+    if(keep && S.chars.some(function(c){ return c && c.id === keep; })) S.currentId = keep;
+    else if(!S.currentId || !S.chars.some(function(c){ return c && c.id === S.currentId; })) S.currentId = (S.chars[0] && S.chars[0].id) || '';
+    if(tab === 'char'){ renderRoster(); renderDetail('char'); }
+    if(tab === 'online'){ renderOnline(); }
+  }catch(e){ __caught(e); }
+});
 if(loadIssues.length){
   setTimeout(()=>toast('载入时有 '+loadIssues.length+' 处异常：'+loadIssues.join('；')), 400);
 }

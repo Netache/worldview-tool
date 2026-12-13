@@ -167,7 +167,7 @@ input,textarea,select{font:inherit;font-size:13px;padding:6px 8px;border:1px sol
 .authmsg{margin-top:10px;font-size:12px;color:var(--warn);min-height:16px}
 #acct{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.role-user #back,body.role-user #restoreChars,
-body.role-user #addItem,body.role-user #dupItem,body.role-user #delItemBtn,
+body.role-user #addItem,body.role-user .bt-dup,body.role-user .bt-del,
 body.role-user #tt-modeEdit,body.role-user #tt-addRoot,body.role-user #tt-relayout,
 body.role-user #tt-clear,body.role-user #tt-import,
 body.role-user #mp-addRoot,body.role-user #mp-addFac,
@@ -197,13 +197,6 @@ body.role-user #tabs button[data-t="online"]{display:none!important}
 #bakbox .bkrow .r{flex:1;min-width:0;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #bakbox .bkrow button{padding:2px 8px;font-size:11px}
 #bakbox .bkrow .bks{display:flex;gap:6px;margin-left:auto}
-#shmask{position:fixed;inset:0;background:rgba(10,14,20,.62);z-index:930;display:flex;align-items:flex-start;justify-content:center;padding:10vh 16px;overflow:auto}
-#shbox{width:min(560px,100%);max-height:76vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
-#shbox h3{font-size:15px;color:var(--ink)}
-#shbox .shhint{font-size:11px;color:var(--mut);line-height:1.75;margin-top:4px}
-#shbox textarea{width:100%}
-#shbox .rowline{margin-top:10px}
-/* 分享按钮对所有角色可见 */
 #bakbox .bkhint{font-size:11px;color:var(--mut);line-height:1.65;margin-top:10px}
 
 .attrrow .fx{font-style:normal;color:#aab4c3;font-size:11px;margin-left:6px}.toolgroup{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#242a34;box-shadow:0 1px 2px rgba(0,0,0,.04)}
@@ -334,7 +327,6 @@ button:hover{background:#2f3744;border-color:#4a5464}
 #paneMap .row:hover .nm{color:var(--ink)}
 #paneTree svg#tt-links path{stroke:#4a5464}
 #paneMap .tag{color:#fff}
-#mask{background:rgba(0,0,0,.55)}
 #tt-dlg .hint{color:var(--mut)}
 .statgrid .stat{background:var(--soft);color:var(--ink);border-color:var(--line)}
 .card h3,#paneTree #tt-dlg h3,#paneMap .rgroup .gtitle{color:#b9c1cd}
@@ -354,6 +346,8 @@ button:hover{background:#2f3744;border-color:#4a5464}
   <span class="sep"></span>
   <span id="tools"></span>
   <span class="spacer"></span>
+  <span id="netChip" class="chip" title="云存档状态">本机</span>
+  <button id="bakBtn" title="本机自动备份">备份</button>
   <button id="back" hidden>← 返回角色列表</button>
   <button id="undo" title="撤回上一步">撤回</button>
   <button id="redo" title="反撤回">反撤回</button>
@@ -395,7 +389,6 @@ button:disabled { opacity:.45;cursor:not-allowed }
 #paneTree .switch button { border:none;border-radius:0;padding:6px 14px;background:transparent;color:var(--mut);font-weight:600 }
 #paneTree .switch button.on { background:var(--pri);color:#fff }
 #paneTree .spacer { flex:1 }
-#paneTree #tt-spent { font-size:13px;color:var(--ok);font-weight:600 }
 #paneTree #tt-wrap { flex:1;position:relative;overflow:hidden;padding:40px;touch-action:none;overscroll-behavior:contain;
   background-color:#1b1f27;
   background-image:
@@ -429,7 +422,7 @@ button:disabled { opacity:.45;cursor:not-allowed }
 #paneTree .node button.mini { padding:2px 5px;font-size:11px;color:var(--mut) }
 #paneTree .node button.del-danger { color:var(--warn);border-color:#7f2d2d }
 #paneTree .node button.del-danger:hover { background:var(--warn);border-color:var(--warn);color:#fff }
-#paneTree /* modal */
+/* modal */
 #tt-mask { position:fixed;inset:0;background:rgba(15,23,42,.4);display:none;align-items:center;justify-content:center;z-index:20 }
 #paneTree #tt-mask.open { display:flex }
 #paneTree #tt-dlg { width:400px;max-height:86vh;overflow:auto;background:#242a34;border-radius:14px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.25) }
@@ -1780,11 +1773,12 @@ let allowEmptySave = false;   // 用户主动删掉最后一个角色时置真�
 /* 图鉴条目各自的最后改动时间，供多人合并时判断谁更新 */
 const __itemJson = Object.create(null);
 function stampCodexTs(){
-  ['spells','specs','races','effLib'].forEach(function(k){
+  const KEYS = {spells:'spells', specs:'specs', races:'races', effLib:'effLib', itemLib:'items', summonLib:'summonLib'};
+  Object.keys(KEYS).forEach(function(k){
     const arr = S[k]; if(!Array.isArray(arr)) return;
     arr.forEach(function(it){
       if(!it || !it.id) return;
-      const key = k + ':' + it.id;
+      const key = KEYS[k] + ':' + it.id;
       const j = JSON.stringify(it);
       if(__itemJson[key] === undefined){
         __itemJson[key] = j;
@@ -2041,7 +2035,7 @@ function charHpMp(c){
 }
 function hpNowText(c){
   const v = charHpMp(c);
-  return '当前 生命 <b>' + v.hNow + ' / ' + v.hMax + '</b> · 魔力 <b>' + v.mNow + ' / ' + v.mMax + '</b>　<span class="hint">战斗结束时写回；战斗外每过 1 小时恢复 10% 上限</span>';
+  return '当前 生命 <b>' + v.hNow + ' / ' + v.hMax + '</b> · 魔力 <b>' + v.mNow + ' / ' + v.mMax + '</b>';
 }
 /* 战斗外恢复：每满 1 小时 +10% 上限 + 生命/魔力恢复 */
 function healOutside(hours){
@@ -2296,8 +2290,42 @@ function confirmBox(msg, onYes, opt){
   document.addEventListener('keydown', onKey);
   setTimeout(function(){ try{ yes.focus(); }catch(e){ __caught(e); } }, 20);
 }
+/* ---------- 统一输入框：替代原生 prompt，不阻塞渲染，支持 Esc / Enter ---------- */
+function promptBox(msg, def, onOk, opt){
+  opt = opt || {};
+  var old = document.getElementById('pmMask'); if(old) old.remove();
+  var mask = document.createElement('div');
+  mask.id = 'pmMask';
+  mask.style.cssText = 'position:fixed;inset:0;background:rgba(8,10,14,.62);z-index:80;display:flex;align-items:center;justify-content:center;padding:18px';
+  var card = document.createElement('div');
+  card.style.cssText = 'background:#242a34;border:1px solid #3a424f;border-radius:12px;max-width:440px;width:100%;padding:16px 16px 12px;box-shadow:0 16px 40px rgba(0,0,0,.45)';
+  var m = document.createElement('div');
+  m.style.cssText = 'font-size:14px;line-height:1.75;color:#e6e8ec;white-space:pre-wrap';
+  m.textContent = msg;
+  var inp = document.createElement('input');
+  inp.type = 'text'; inp.value = (def == null ? '' : String(def));
+  inp.style.cssText = 'width:100%;margin-top:10px;box-sizing:border-box';
+  var row = document.createElement('div');
+  row.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;margin-top:14px';
+  var no = document.createElement('button'); no.textContent = opt.no || '取消';
+  var yes = document.createElement('button'); yes.textContent = opt.yes || '确定'; yes.className = 'primary';
+  row.appendChild(no); row.appendChild(yes);
+  card.appendChild(m); card.appendChild(inp); card.appendChild(row); mask.appendChild(card);
+  document.body.appendChild(mask);
+  var onKey = function(e){
+    if(e.key === 'Escape'){ e.preventDefault(); close(); }
+    else if(e.key === 'Enter'){ e.preventDefault(); ok(); }
+  };
+  function close(){ document.removeEventListener('keydown', onKey); var el = document.getElementById('pmMask'); if(el) el.remove(); }
+  function ok(){ var v = inp.value.trim(); close(); if(!v) return; try{ if(onOk) onOk(v); }catch(e){ toast('操作失败：' + ((e && e.message) || e)); } }
+  no.onclick = close;
+  yes.onclick = ok;
+  mask.onclick = function(e){ if(e.target === mask) close(); };
+  document.addEventListener('keydown', onKey);
+  setTimeout(function(){ try{ inp.focus(); inp.select(); }catch(e){ __caught(e); } }, 20);
+}
 /* 供脚本 2与脚本 3复用，避免各写一份 $ / esc / toast */
-window.__ui = { $, esc, toast, confirmBox };
+window.__ui = { $, esc, toast, confirmBox, promptBox };
 /* 三块脚本共用的存档读写：统一 try/catch 与上一版备份，键名由调用方给 */
 window.__store = {
   get(key, dft){
@@ -2413,6 +2441,7 @@ function facNames(c){
 
 /* ---------- 角色列表 ---------- */
 let charQ = '';
+let charOwnerF = '全部';
 function charsOfUser(u){ return S.chars.filter(c=>c && String(c.owner || '溪月') === String(u)); }
 function canMakeChar(){
   if(window.__perm && window.__perm.admin && window.__perm.admin()) return true;
@@ -2426,7 +2455,16 @@ function renderRoster(){
   const mineChars = S.chars.filter(function(c){ return isA || String(c.owner || '溪月') === myUser(); });
   const all = sortRows('char', mineChars.map((c,i)=>({it:c, i}))).map(x=>x.it);
   const q = charQ.trim().toLowerCase();
-  const list = q ? all.filter(c=>String(c.name||'').toLowerCase().includes(q)) : all;
+  const owners = [];
+  all.forEach(function(c){ var o = String(c.owner || '溪月'); if(owners.indexOf(o) < 0) owners.push(o); });
+  const flt = (c)=> charOwnerF === '全部' || String(c.owner || '溪月') === charOwnerF;
+  const list = all.filter(c=>flt(c) && (!q || String(c.name||'').toLowerCase().includes(q)));
+  const ownerRow = (isA && owners.length > 1)
+    ? '<div class="lrow"><span class="ltag">筛选</span>'+
+        ['全部'].concat(owners).map(function(o){
+          return '<span class="stab '+(charOwnerF===o?'on':'')+'" data-chown="'+esc(o)+'">'+esc(o)+'</span>';
+        }).join('')+'</div>'
+    : '';
 
   UI.foldBar = UI.foldBar || {};
   const rOpen = !!UI.foldBar.char;
@@ -2437,9 +2475,10 @@ function renderRoster(){
       (S.chars.length===0?'<button id="restoreChars" class="tg-btn">恢复存档</button>':'')+
     '</span>'+
     '<button type="button" id="rbarTg" class="lbar-tg">'+
-      '<span class="lbar-caret">'+(rOpen?'▾':'▸')+'</span><span>排序</span>'+
+      '<span class="lbar-caret">'+(rOpen?'▾':'▸')+'</span><span>筛选与排序</span>'+
     '</button></div>'+
     '<div class="lbar-body" id="rbarBody"'+(rOpen?'':' hidden')+'>'+
+      ownerRow+
       '<div class="lrow"><span class="ltag">排序</span>'+
         SORT_FIELDS.char.map(k=>'<span class="stab '+(LIST_SORT.char.k===k?'on':'')+'" data-chsort="'+esc(k)+'">'+esc(k)+'</span>').join('')+
         '<span class="sep" style="margin:0 4px"></span>'+
@@ -2449,7 +2488,7 @@ function renderRoster(){
       '<div class="lrow"><span class="ltag">结果</span><span class="hint">共 '+list.length+' 个角色'+(q?'，全部 '+all.length+' 个':'')+'</span></div>'+
     '</div></div>';
   if(list.length===0){
-    html += '<div class="hint" style="padding:24px">'+(q?'没有名字包含「'+esc(charQ)+'」的角色。':'还没有角色，点右上角「＋ 新建角色」开始。')+'</div>';
+    html += '<div class="hint" style="padding:24px">'+(q?'没有名字包含「'+esc(charQ)+'」的角色。':'还没有角色，点上方「＋ 角色」新建。')+'</div>';
   } else {
     html += '<div class="rlist">';
     for(const c of list){
@@ -2478,6 +2517,7 @@ function renderRoster(){
   if(rt) rt.onclick = ()=>{ UI.foldBar = UI.foldBar || {}; UI.foldBar.char = !UI.foldBar.char; saveUI(); renderRoster(); };
   box.querySelectorAll('[data-chsort]').forEach(b=>b.onclick=()=>{ LIST_SORT.char = {k:b.dataset.chsort, dir:LIST_SORT.char.dir}; saveUI(); renderRoster(); });
   box.querySelectorAll('[data-chdir]').forEach(b=>b.onclick=()=>{ LIST_SORT.char = {k:LIST_SORT.char.k, dir:Number(b.dataset.chdir)||1}; saveUI(); renderRoster(); });
+  box.querySelectorAll('[data-chown]').forEach(b=>b.onclick=()=>{ charOwnerF = b.dataset.chown; UI.foldBar.char = true; renderRoster(); });
   box.querySelectorAll('[data-open]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); enterChar(b.dataset.open); });
   box.querySelectorAll('[data-copy]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); copyChar(b.dataset.copy); });
   box.querySelectorAll('[data-del]').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); delChar(b.dataset.del); });
@@ -2698,6 +2738,7 @@ window.__favToggleFac = function(id){
   save(); return true;
 };
 function delCodex(kind){
+  if(!ADMIN()){ toast('只有管理员能删除图鉴条目'); return; }
   const arr = (kind==='items') ? (S.itemLib||[]) : S[kind], i = sel[kind];
   if(i<0 || !arr[i]) return;
   var warn = '';
@@ -2745,13 +2786,8 @@ function delCodex(kind){
     if(refundSum) toast('已退回 ' + refundSum + ' 天赋点');
   });
 }
-function bindDup(kind){
-  const b = $('#dupItem'); if(!b) return;
-  b.disabled = !(sel[kind]>=0 && S[kind][sel[kind]]);
- b.title = '复制选中的条目';
-  b.onclick = ()=>dupItem(kind);
-}
 function dupItem(kind){
+  if(!ADMIN()){ toast('只有管理员能复制图鉴条目'); return; }
   const arr = (kind==='items') ? (S.itemLib||[]) : S[kind]; const i = sel[kind];
   if(i<0 || !arr[i]){ toast('先在左侧选中一条'); return; }
   const copy = JSON.parse(JSON.stringify(arr[i]));
@@ -3302,7 +3338,7 @@ function renderBackground(c, box){
       fld('性别','<input data-f="gender">'),
       fld('位阶','<select data-f="rank">'+RANKS.map(r=>'<option>'+r+'</option>').join('')+'</select>'),
  fld('体型评级','<input type="number" min="0" max="8" step="1" data-f="size">'),
-    '</div><div class="hint">体型评级用于近战距离：体型²×0.3m + 武器体积，默认 2 = 1~2m 人形。</div></div>',
+    '</div></div>',
     '<div class="card"><h3>当前所处地点</h3>',
       (uni.length ? '<div class="grid5">'+
         fld('宇宙','<select id="loc-u">'+locSel(uni,c.loc.u)+'</select>')+
@@ -3315,7 +3351,7 @@ function renderBackground(c, box){
     '<div class="card"><h3>所属势力</h3>',
       (facs.length ? '<div class="chips" id="facChips">'+facs.map(f=>'<span class="chip '+((c.facs||[]).includes(f.id)?'on':'')+'" data-fac="'+f.id+'">'+esc(f.name)+'</span>').join('')+'</div>'
         : '<div class="hint">地图里还没有势力。</div>'),
-      '<div class="hint">可多选，势力与地图工具共用。</div></div>',
+      '</div>',
     '<div class="card"><h3>背景简介</h3><div class="fld"><textarea data-f="desc" style="min-height:160px"></textarea></div></div>'
   ].join('');
   bindFields(box, c);
@@ -3477,7 +3513,7 @@ function renderBag(c, box){
   box.innerHTML = [
     '<div class="card"><h3>背包</h3>',
       '<div class="hint" id="bagWeight">负重：'+ (Math.round(w*100)/100) + ' / ' + cap + '</div>',
-      '<div class="hint" id="bagVolume">体积：'+ (Math.round(vol*100)/100) + ' / ' + volCap + ' m³（携带 '+ (Math.round(carryVolume(c)*100)/100) +' + 装备 '+ (Math.round((volCap-carryVolume(c))*100)/100) +'）</div>',
+      '<div class="hint" id="bagVolume">体积：'+ (Math.round(vol*100)/100) + ' / ' + volCap + ' m³</div>',
       '<div class="lbar-head" style="margin-top:8px">'+
         '<input id="bagQ" class="bar-q" placeholder="搜索物品" value="'+esc(bagQ)+'">'+
         '<span class="lbar-tools"><button id="addItem" class="tg-main">＋ 获取物品</button></span>'+
@@ -3532,7 +3568,7 @@ function renderBag(c, box){
     if(!rows.length){ list.innerHTML = '<div class="hint">没有符合条件的物品。</div>'; return; }
     rows.forEach(({it,i:idx})=>{
       const row = document.createElement('div'); row.className='item'+(bagSel===idx?' sel':'');
-      row.innerHTML = '<div class="nm">'+esc(it.name||'未命名')+'</div><div class="sub">'+esc(it.cat||'')+' · 数量 '+(it.qty||1)+' · 重 '+(it.weight||0)+' 体积 '+(it.volume||0)+'</div>';
+      row.innerHTML = '<div class="nm">'+esc(it.name||'未命名')+'</div><div class="sub">'+esc(it.cat||'')+' · '+esc(itemLibSub(it))+' · 数量 '+(Number(it.qty)||1)+'</div>';
       row.onclick = ()=>{ bagSel = idx; drawItems(); renderItemDetail(c, box, idx); };
       list.appendChild(row);
     });
@@ -3727,12 +3763,15 @@ function bindSummonEquip(c, box, sm, admin, after){
     el.oninput = ()=>{ sm.gear = sm.gear || {}; sm.gear[el.dataset.gslot] = el.value; save(); };
   });
   box.querySelectorAll('[data-gadd]').forEach(b=>b.onclick=()=>{
-    const nm = prompt('新栏位名称');
-    if(!nm) return;
     const k = b.dataset.gadd;
     sm.slots[k] = sm.slots[k] || [];
-    if(sm.slots[k].includes(nm)) return;
-    sm.slots[k].push(nm); save(); done();
+    const pool = (slotPool()[k] || []).filter(x=>sm.slots[k].indexOf(x) < 0);
+    openPicker({
+      title:'选择栏位',
+      items:pool.map(x=>({id:x, name:x})),
+      emptyText:'装备栏位池里没有可加的栏位，先到图鉴的物品里增删',
+      onPick:(nm)=>{ if(sm.slots[k].indexOf(nm) < 0) sm.slots[k].push(nm); save(); done(); }
+    });
   });
   box.querySelectorAll('[data-gdel]').forEach(b=>b.onclick=()=>{
     const sl = b.dataset.gdel;
@@ -3822,8 +3861,7 @@ function renderLedger(c, box){
   tpHtml += tpBody;
 
   box.innerHTML = [
-    '<div class="card"><h3>天赋点收支</h3>'+tpHtml+
-      '<div class="hint">支出按该角色的天赋加点自动生成，不需要手动记；总天赋点在「天赋」页的编辑模式里改。「天赋点」也可以像货币一样在下面的「货币收支」里记收入/支出。</div></div>',
+    '<div class="card"><h3>天赋点收支</h3>'+tpHtml+'</div>',
     '<div class="card"><h3>货币收支</h3>',
       '<div class="rowline" style="margin-bottom:6px"><span class="hint">货币类型 / 当前持有</span><span class="spacer"></span>'+
         '<button id="ledAddType">＋ 添加货币类型</button></div>',
@@ -3844,7 +3882,7 @@ function renderLedger(c, box){
         '<span class="hint">未写明花费的排在最前</span></div>',
       '<div id="ledItems"></div>',
       '<div id="ledItemSum" class="hint" style="margin-top:10px"></div>',
- '<div class="hint">持有量只由本页收支记录算出；物品花费单独统计，不自动扣减。</div></div>'
+      '</div>'
   ].join('');
 
   const rowsBox = box.querySelector('#ledRows');
@@ -3967,11 +4005,11 @@ function renderLedger(c, box){
     save(); drawRows();
   };
   box.querySelector('#ledAddType').onclick = ()=>{
-    const nm = (prompt('新货币类型名称')||'').trim();
-    if(!nm) return;
-    if(moneyList(c).some(m=>m.name===nm)){ toast('已经有这个货币类型了'); return; }
-    c.money.push({name:nm, amount:0});
-    save(); drawCurSel(); drawTypes();
+    promptBox('新货币类型名称', '', (nm)=>{
+      if(moneyList(c).some(m=>m.name===nm)){ toast('已经有这个货币类型了'); return; }
+      c.money.push({name:nm, amount:0});
+      save(); drawCurSel(); drawTypes();
+    });
   };
 
   if(!(window.__perm && window.__perm.admin())){
@@ -4360,7 +4398,6 @@ function renderItemEditor(i){
     }
   });
 }/* 列表栏：筛选与排序各自独立、同时可用 */
-function isSubKind(kind){ return kind==='spells' || kind==='specs'; }
 function renderListBar(kind){
   const box = $('#subtabs');
   UI.foldBar = UI.foldBar || {};
@@ -4465,11 +4502,9 @@ function filterPaneHtml(kind){
       SPEC_RANKS.map(x=>'<option'+(filters.rank===x?' selected':'')+'>'+x+'</option>').join('')+'</select>';
   }
   html += '<span class="sep" style="margin:0 4px"></span>';
-  html += '<span class="hint" style="margin-right:2px">学习/收藏</span>';
-  const learnOpts = ['全部','已学会','未学会','仅收藏'].concat(kind==='spells' ? ['可使用'] : []);
-  html += '<select class="fsel" id="fLearn" style="width:104px" title="按当前角色筛「已学会 / 仅收藏」">'+
-    learnOpts.map(x=>'<option'+(filters.learn===x?' selected':'')+'>'+x+'</option>').join('')+'</select>';
-  if(!cur()) html += '<span class="hint">未选角色时这三项为空</span>';
+  const learnOpts = [['全部','全部状态'],['已学会','已学会'],['未学会','未学会'],['仅收藏','仅收藏']].concat(kind==='spells' ? [['可使用','可使用']] : []);
+  html += '<select class="fsel" id="fLearn" style="width:104px">'+
+    learnOpts.map(function(p){ return '<option value="'+p[0]+'"'+(filters.learn===p[0]?' selected':'')+'>'+p[1]+'</option>'; }).join('')+'</select>';
   return html;
 }
 function bindFilterPane(kind, box){
@@ -4526,18 +4561,25 @@ function bindFilterPane(kind, box){
     };
   };
   box.querySelectorAll('.x[data-del]').forEach(dropChip);
-  const bindF = (id, key)=>{ const el = box.querySelector('#'+id); if(el) el.onchange = ()=>{ filters[key]=el.value; renderList(kind); renderDetail(kind); }; };
+  const bindF = (id, key)=>{
+    const el = box.querySelector('#'+id);
+    if(!el) return;
+    el.onchange = ()=>{
+      if(key === 'learn' && el.value !== '全部' && !cur()){ toast('先在「角色」页选一个角色'); return; }
+      filters[key] = el.value; renderList(kind); renderDetail(kind);
+    };
+  };
   if(kind==='spells'){ bindF('fRing','ring'); bindF('fProf','prof'); }
   else { bindF('fRar','rar'); bindF('fRank','rank'); }
   bindF('fLearn','learn');
   box.querySelectorAll('.stab').forEach(el=>{
     if(el.dataset.add){
       el.onclick = ()=>{
-        const nm = prompt(kind==='spells'?'新用途名称':'新类型名称');
-        if(!nm) return;
-        const arr = (kind==='spells') ? S.purposes : S.specTypes;
-        if(!arr.includes(nm)) arr.push(nm);
-        save(); renderListBar(kind); renderList(kind); renderDetail(kind);
+        promptBox(kind==='spells'?'新用途名称':'新类型名称', '', (nm)=>{
+          const arr = (kind==='spells') ? S.purposes : S.specTypes;
+          if(!arr.includes(nm)) arr.push(nm);
+          save(); renderListBar(kind); renderList(kind); renderDetail(kind);
+        });
       };
       return;
     }
@@ -5005,7 +5047,6 @@ function isCombatSpec(it){ return specUseName(it) === '战斗'; }
 var OP_KINDS = [['dmg','造成伤害'],['stat','属性变化'],['res','资源变化'],['shield','给予护盾'],['apply','施加状态'],['sum','召唤']];
 var OP_OPS = [['=','='],['+','+'],['-','−'],['*','×'],['/','÷']];
 function opSignOf(o){ var s = String((o && o.op) || ''); if(s === '-' || s === '*' || s === '/' || s === '=') return s; return (Number(o && o.v) < 0) ? '-' : '+'; }
-function opAbs(o){ return Math.abs(Number(o && o.v) || 0); }
 function valText(o){ return (o && o.v != null) ? String(o.v) : ''; }
 function formulaNorm(s){
   return String(s == null ? '' : s)
@@ -5233,7 +5274,7 @@ function bindBlockHead(box, it, pre, opt){
 function specBlocksHtml(it){
   it.blocks = Array.isArray(it.blocks) ? it.blocks : [];
   let h = '<div class="card"><h3>触发时机 / 战斗效果</h3>';
-  if(!it.blocks.length) h += '<div class="hint">还没有时机块。战斗专长的效果按「时机 × 效果项」组合，和状态库是同一套模块。</div>';
+  if(!it.blocks.length) h += '<div class="hint">还没有时机块。</div>';
   const isActive = (it.types || []).indexOf('主动') >= 0;
   const trigs = isActive
     ? EFF_TRIGGERS.filter(function(t){ return t[0] !== 'always'; })
@@ -5241,10 +5282,7 @@ function specBlocksHtml(it){
   it.blocks.forEach(function(b, bi){
     b.ops = Array.isArray(b.ops) ? b.ops : [];
     h += '<div class="blockcard" data-bi="'+bi+'">';
-    h += blockHeadHtml('sp', bi, b, '＋ 效果项', {
-      always: '',
-      act: '主动专长点「使用」时结算这一段；被动专长由时机自动触发。'
-    }, trigs);
+    h += blockHeadHtml('sp', bi, b, '＋ 效果项', {}, trigs);
     b.ops.forEach(function(o, oi){
       h += opRowHtml('spop', bi, oi, o, {});
     });
@@ -5263,13 +5301,13 @@ function specDetailHtml(i){
       fld('名称','<input data-f="name">'),
  '<div class="fld"><label>类型</label><div class="chips" id="typeChips">'+
         S.specTypes.map(n=>'<span class="chip '+(types.includes(n)?'on':'')+'" data-t="'+esc(n)+'">'+esc(n)+'</span>').join('')+
-      '</div><div class="hint">至少要保留一个类型；多类型专长会同时出现在多个类型界面里。</div></div>',
+      '</div></div>',
       (((it.types||[]).indexOf('主动')>=0) ? '<div class="fld"><label>释放类型</label><div class="chips" id="specCastChips">'+
         CAST_TYPES.map(n=>'<span class="chip '+((it.castType||'主动')===n?'on':'')+'" data-ct="'+esc(n)+'">'+esc(n)+'</span>').join('')+
       '</div></div>' : '')+
       '<div class="fld"><label>用途</label><div class="chips" id="specUseChips">'+
         (S.purposes||['战斗','非战斗']).map(u=>'<span class="chip '+((specUseName(it)===u)?'on':'')+'" data-u="'+esc(u)+'">'+esc(u)+'</span>').join('')+
-      '</div><div class="hint">战斗专长会按「触发时机」在战斗里被动生效；非战斗专长只作为设定描述。</div></div>',
+      '</div></div>',
       '<div class="grid">',
         fld('稀有度','<select data-f="rarity">'+RARITY.map(r=>'<option>'+r+'</option>').join('')+'</select>'),
         fld('位阶','<select data-f="rank">'+SPEC_RANKS.map(r=>'<option>'+r+'</option>').join('')+'</select>'),
@@ -5567,7 +5605,7 @@ function renderDetailRaces(i){
   renderDists();
   const delCard = document.createElement('div');
   delCard.className = 'card';
-  delCard.innerHTML = '<button id="delRace" class="dbtn">删除此种族</button><span class="hint" style="margin-left:8px">删除后，角色与地图里已填的种族名会保留为文字，但不再出现在下拉选项里。</span>';
+  delCard.innerHTML = '<button id="delRace" class="dbtn">删除此种族</button>';
   box.appendChild(delCard);
   delCard.querySelector('#delRace').onclick = ()=>{
     confirmBox('删除种族「'+(it.name||'未命名')+'」？', function(){
@@ -5701,11 +5739,10 @@ window.addEventListener('storage', function(ev){
     if(!next || !Array.isArray(next.chars)) return;
     var sig = function(o){ return (o.chars||[]).map(function(c){ return c.id+':'+(c.name||'')+':'+(c.owner||''); }).join('|'); };
     if(sig(next) === sig(S)) return;
-    var keep = S.currentId;
+    var keep = S.currentId || '';
     S = next;
-    if(keep && S.chars.some(function(c){ return c && c.id === keep; })) S.currentId = keep;
-    else if(!S.currentId || !S.chars.some(function(c){ return c && c.id === S.currentId; })) S.currentId = (S.chars[0] && S.chars[0].id) || '';
-    if(tab === 'char'){ renderRoster(); renderDetail('char'); }
+    S.currentId = (keep && S.chars.some(function(c){ return c && c.id === keep; })) ? keep : '';
+    if(tab === 'char'){ if(cur()) renderProfile(); else renderRoster(); }
     if(tab === 'online'){ renderOnline(); }
   }catch(e){ __caught(e); }
 });
@@ -7441,7 +7478,6 @@ function saveDialog(){
 /* ---------- 存档 ---------- */
 function sync(){
   if(window.__hist) window.__hist.mark();
-  const spentEl = $('#tt-spent'); if(spentEl) spentEl.textContent = `已用 ${spent()} / ${poolMax}`;
   const pv = $('#tt-poolView');
   if(pv) pv.textContent = (poolMax - spent()) + ' / ' + poolMax;
   __store.backup(LSK.talent,'talenttree_prev');
@@ -7895,6 +7931,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }
     draw();
   }
+  try{ var bakBtnEl = el('bakBtn'); if(bakBtnEl) bakBtnEl.onclick = bakPanel; }catch(e){ __caught(e); }
  /* ---------- 跨设备数据快照 ---------- */
   function bytesFromB64url(str){
     var s = String(str).replace(/-/g,'+').replace(/_/g,'/');
@@ -8173,9 +8210,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       tag += ' · 点我连云存档';
       chip.style.cursor = 'pointer';
       chip.onclick = function(){
- var t = prompt('粘贴 GitHub 令牌');
-        if(t && t.trim().length > 20){ try{ LS.set(CLOUD_KEY, t.trim()); }catch(e){ __caught(e); } cloudPushSoon(); }
+        promptBox('粘贴 GitHub 令牌', '', function(t){
+          if(t.length > 20){ try{ LS.set(CLOUD_KEY, t); }catch(e){ __caught(e); } cloudPushSoon(); }
+          else toast('令牌太短，至少要 20 个字符');
+        });
       };
+    } else {
+      chip.onclick = null;
+      chip.style.cursor = 'default';
     }
     chip.textContent = tag;
     chip.title = cloud.msg || '';
@@ -8324,7 +8366,6 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   #bakbox .bkrow .t{width:auto}
   #bakbox .bkrow .r{width:100%;flex:none;white-space:normal}
   #bakbox .bkrow .bks{width:100%;justify-content:flex-end;margin-left:0}
-  #shbox{width:92vw;padding:14px;max-height:82vh}
   #paneTree #tt-dlg{width:92vw;padding:14px}
   #pick-mask .pickbox{width:min(92vw,540px)}
   .rowline{flex-wrap:wrap}
@@ -10432,10 +10473,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     };
     var ac = q('#fbAddCamp');
     if(ac) ac.onclick = function(){
-      var nm = prompt('新阵营名称'); if(!nm) return;
-      var colors = ['#5b8def', '#f87171', '#22c55e', '#eab308', '#a855f7', '#06b6d4'];
-      C.camps.push({id:'k' + Math.random().toString(36).slice(2, 7), name:nm, color:colors[C.camps.length % colors.length]});
-      commit();
+      window.__ui.promptBox('新阵营名称', '', function(nm){
+        var colors = ['#5b8def', '#f87171', '#22c55e', '#eab308', '#a855f7', '#06b6d4'];
+        C.camps.push({id:'k' + Math.random().toString(36).slice(2, 7), name:nm, color:colors[C.camps.length % colors.length]});
+        commit();
+      });
     };
     pane.querySelectorAll('[data-delcamp]').forEach(function(b){
       b.onclick = function(){

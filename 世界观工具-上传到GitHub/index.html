@@ -8794,7 +8794,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           if(o.k === 'sum'){
             var smnP = (S.summonLib || []).filter(function(x){ return x.id === o.sid; })[0];
             if(!smnP) return;
-            var nuP = addSummon(smnP, u.camp, u, turnsValOf(o, ctxP, 0, 0));
+            var nuP = addSummon(smnP, u.camp, u, turnsValOf(o, ctxP, 0, 0), true);
             log(u.name + ' 的专长「' + (it.name || '专长') + '」触发 ' + effTriggerName(at) + '：召唤「' + (smnP.name || '召唤物') + '」' + (nuP ? '' : '失败'));
             return;
           }
@@ -8848,7 +8848,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(o.k === 'sum'){
         var smnA = (S.summonLib || []).filter(function(x){ return x.id === o.sid; })[0];
         if(!smnA){ log(u.name + ' 的专长「' + (spec.name || '专长') + '」要召唤的召唤物已删除'); return; }
-        var nuA = addSummon(smnA, u.camp, u, turnsValOf(o, ctxA, 0, 0));
+        var nuA = addSummon(smnA, u.camp, u, turnsValOf(o, ctxA, 0, 0), true);
         log(u.name + ' 使用专长「' + (spec.name || '专长') + '」召唤「' + (smnA.name || '召唤物') + '」' + (nuA ? ('，主人 ' + (ownerNameOf(nuA) || u.name || '未指定') + (Number(nuA.life) > 0 ? '，持续 ' + nuA.life + ' 回合' : '')) : '失败'));
         return;
       }
@@ -8931,7 +8931,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           if(o.k === 'sum'){
             var smnE = (S.summonLib || []).filter(function(x){ return x.id === o.sid; })[0];
             if(!smnE) return;
-            var nuE = addSummon(smnE, u.camp, (u.kind === 'char' ? u : (inst.srcId ? unitById(inst.srcId) : null)), turnsValOf(o, ctxE, 0, 0));
+            var nuE = addSummon(smnE, u.camp, (u.kind === 'char' ? u : (inst.srcId ? unitById(inst.srcId) : null)), turnsValOf(o, ctxE, 0, 0), true);
             log(u.name + ' 的「' + (eff.name || '状态') + '」触发 ' + effTriggerName(at) + '：召唤「' + (smnE.name || '召唤物') + '」' + (nuE ? '' : '失败'));
             return;
           }
@@ -9423,7 +9423,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             ownU = tt;
           }
           if(ownU.kind === 'summon') ownU = unitById(ownU.ownerId) || ownU;
-          var nu = addSummon(smn, ownU.camp, ownU, turnsValOf(f, ctxF, 0, 0));
+          var nu = addSummon(smn, ownU.camp, ownU, turnsValOf(f, ctxF, 0, 0), true);
           extra += '；召唤「' + (smn.name || '召唤物') + '」' + (nu ? ('，主人 ' + (ownerNameOf(nu) || ownU.name || '未指定') + (Number(nu.life) > 0 ? '，持续 ' + nu.life + ' 回合' : '')) : '失败');
         } else if(f.k === 'eff'){
           var eff = effDef(f.eid);
@@ -9505,8 +9505,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return u;
   }
   /* 召唤物入场：独立单位，归属召唤者阵营，由召唤者操作 */
-  function addSummon(sm, campId, ownerU, turns){
+  function addSummon(sm, campId, ownerU, turns, viaEffect){
     if(!sm) return null;
+    if(!viaEffect) return null;   /* 召唤物只能由召唤效果带入战斗 */
     var has = C.units.filter(function(u){ return u.kind === 'summon' && u.charId === sm.id && (Number(u.hp) || 0) > 0; })[0];
     if(has) return has;
     C.units = C.units.filter(function(u){ return !(u.kind === 'summon' && u.charId === sm.id); });
@@ -10281,25 +10282,17 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(au) au.onclick = function(){
       var buildItems = function(){
         var joined = {};
-        C.units.forEach(function(u){ if(u.kind === 'char' || u.kind === 'summon') joined[u.charId] = 1; });
-        var out = S.chars.filter(function(c){ return !joined[c.id]; }).map(function(c){
+        C.units.forEach(function(u){ if(u.kind === 'char') joined[u.charId] = 1; });
+        return S.chars.filter(function(c){ return !joined[c.id]; }).map(function(c){
           var v = charHpMp(c);
           return {id:c.id, name:c.name || '未命名',
             meta:(c.race || '') + (c.rank ? ' · ' + c.rank : '') + ' · HP ' + v.hNow + '/' + v.hMax + ' · MP ' + v.mNow + '/' + v.mMax};
         });
-        (S.summonLib || []).forEach(function(sm){
-          if(joined[sm.id]) return;
-          var st = statsOf(sm);
-          out.push({id:sm.id, name:sm.name || '召唤物',
-            meta:'召唤物 · HP ' + st.hpMax + '/' + st.hpMax + ' · MP ' + st.mpMax + '/' + st.mpMax});
-        });
-        return out;
       };
-      openPicker({title:'选择加入战斗的单位', itemsFn:buildItems, clock:true, emptyText:'所有角色与召唤物都已在战斗中',
+      openPicker({title:'选择角色加入战斗', itemsFn:buildItems, clock:true, emptyText:'所有角色都已在战斗中',
         onPick:function(id){
           var u = null;
           S.chars.forEach(function(x){ if(x.id === id) u = addChar(x, q('#fbCamp').value); });
-          if(!u) (S.summonLib || []).forEach(function(sm){ if(sm.id === id && !u) u = addSummon(sm, q('#fbCamp').value, null); });
           if(u) selId = u.id;
           commit();
         }});

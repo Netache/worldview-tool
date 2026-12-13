@@ -7679,9 +7679,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function showAuth(show){ var b = el('auth'); if(b) b.hidden = !show; }
   function applyRole(user){
     curUser = user;
+    previewUser = false;
+    document.body.classList.remove('role-user');
     if(window.__authAPI) window.__authAPI.apply(user.role, user.charId || '', user.u);
     var a = el('acct');
     if(a) a.textContent = (user.role === 'admin' ? '管理员' : '用户') + '：' + user.u;
+    syncPermBtn();
   }
   function doLogin(){
     var u = el('auName').value.trim(), p = el('auPass').value;
@@ -7710,9 +7713,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     try{ LS.remove(K_SES); }catch(e){ __caught(e); }
     window.__perm.role = 'admin';
     document.body.classList.remove('role-user');
+    previewUser = false; curUser = null;
     var a = el('acct'); if(a) a.textContent = '';
     showAuth(true);
     msg('');
+    syncPermBtn();
     var pp = el('auPass'); if(pp) pp.value = '';
     var lu = null; try{ lu = LS.get(K_LAST); }catch(e){ __caught(e); }
     if(lu){ var un = el('auName'); if(un) un.value = lu; if(pp) pp.focus(); }
@@ -7740,12 +7745,39 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   el('arGo').onclick = doReg;
   el('auPass').addEventListener('keydown', function(e){ if(e.key === 'Enter') doLogin(); });
   el('arPass2').addEventListener('keydown', function(e){ if(e.key === 'Enter') doReg(); });
+  var previewUser = false, previewBackTab = 'char';
+  function syncPermBtn(){
+    var b = el('permBtn'); if(!b) return;
+    var isAdminAcc = !!(curUser && curUser.role === 'admin');
+    b.hidden = !isAdminAcc;
+    b.textContent = previewUser ? '管理员模式' : '用户模式';
+    b.classList.toggle('on', previewUser);
+  }
+  function togglePreview(){
+    if(!(curUser && curUser.role === 'admin')) return;
+    if(!previewUser) previewBackTab = (S.lastTab || 'char');
+    previewUser = !previewUser;
+    window.__perm.role = previewUser ? 'user' : 'admin';
+    document.body.classList.toggle('role-user', previewUser);
+    if(previewUser){
+      charSec = 'main';
+      setTab('char');
+    } else {
+      try{ syncAdminBinding(); }catch(e){ __caught(e); }
+      setTab(previewBackTab === 'online' ? 'online' : (previewBackTab || 'char'));
+    }
+    syncPermBtn();
+  }
+  try{ window.__preview = { on: function(){ return previewUser; }, toggle: togglePreview }; }catch(e){ __caught(e); }
   var bar = document.getElementById('bar');
   if(bar){
     var sp = document.createElement('span'); sp.id = 'acct'; sp.className = 'hint';
+    var pv = document.createElement('button'); pv.id = 'permBtn'; pv.hidden = true;
+    pv.textContent = '用户模式';
+    pv.onclick = togglePreview;
     var lo = document.createElement('button'); lo.id = 'logout'; lo.textContent = '退出登录';
     lo.onclick = doLogout;
-    bar.appendChild(sp); bar.appendChild(lo);
+    bar.appendChild(sp); bar.appendChild(pv); bar.appendChild(lo);
   }
 
   /* ---------- 本地备份 ---------- */
@@ -8188,6 +8220,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   #bar .switch button{flex:0 0 auto;padding:6px 12px;font-size:12px;white-space:nowrap}
   #bar .sep,#bar .spacer{display:none}
   #bar button{font-size:12px;padding:5px 9px}
+#bar button.on{background:var(--pri);border-color:var(--pri);color:#fff}
   #bar #tools{display:flex;flex-wrap:wrap;gap:6px;width:100%}
   #bar #acct{font-size:11px}
   #bar #back{order:-1}
@@ -9130,24 +9163,25 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   /* 命中判定：近战→壮硕+1D壮硕+1D爆发；远程→协调+2D协调；应对→2D反应+1D爆发 */
   function hitCheck(att, def, mode, luckN){
     var a = statsOfU(att), d = statsOfU(def);
+    var ja = battleAttrs(att).judge, jd = battleAttrs(def).judge;
     var n = Math.max(0, Math.floor(Number(luckN) || 0));
     var atk = -1, dtxt = '';
     for(var i = 0; i <= n; i++){
       var v, t;
       if(mode === 'melee'){
         var r1 = dside(a.F.zhuo), r2 = dside(a.F.bao);
-        v = a.F.zhuo + r1 + r2; t = '壮硕 ' + a.F.zhuo + '+1D' + r1 + '+1D' + r2;
+        v = a.F.zhuo + r1 + r2 + ja; t = '壮硕 ' + a.F.zhuo + '+1D' + r1 + '+1D' + r2 + (ja ? '+' + ja + '判定' : '');
       } else {
         var q1 = dside(a.F.xie), q2 = dside(a.F.xie);
-        v = a.F.xie + q1 + q2; t = '协调 ' + a.F.xie + '+2D' + q1 + '+' + q2;
+        v = a.F.xie + q1 + q2 + ja; t = '协调 ' + a.F.xie + '+2D' + q1 + '+' + q2 + (ja ? '+' + ja + '判定' : '');
       }
       if(v > atk){ atk = v; dtxt = t; }
     }
-    var e1 = dside(d.F.fan), e2 = dside(d.F.fan), e3 = dside(d.F.bao);
-    var dfn = e1 + e2 + e3;
+    var e1 = dside(d.F.fan), e2 = dside(d.F.bao);
+    var dfn = d.F.fan + e1 + e2 + jd;
     var ltxt = n > 0 ? '，幸运骰 ×' + n + ' 取优' : '';
     return {ok: atk >= dfn, atk: atk, dfn: dfn,
-      txt: (mode === 'melee' ? '近战' : '远程') + '判定 ' + dtxt + ' = ' + atk + ' vs 闪避 ' + dfn + ' · 2D反 ' + e1 + '+' + e2 + ' + 1D爆 ' + e3 + ltxt};
+      txt: (mode === 'melee' ? '近战' : '远程') + '判定 ' + dtxt + ' = ' + atk + ' vs 闪避 ' + dfn + ' · 反应 ' + d.F.fan + '+1D' + e1 + '+1D' + e2 + (jd ? '+' + jd + '判定' : '') + ltxt};
   }
   function r1(n){ return Math.round((Number(n) || 0) * 10) / 10; }
   /* 命中判定的期望出值：近战 壮硕+1D壮硕+1D爆发；远程 协调+2D协调 */
@@ -9606,8 +9640,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var lg = legendOf(s.F);
       var dh = Math.max(0, Math.round(Number(s.hpRec) || 0));
       var dm = Math.max(0, Math.round(Number(s.mpRec) || 0));
-      for(var q = 0; q < lg.zhuo; q++) dh += 1 + Math.floor(Math.random() * Math.max(1, Math.round(Number(s.F.zhuo) || 0)));   // 传奇壮硕：每点每回合 1d壮硕 回血
-      for(var q2 = 0; q2 < lg.jing; q2++) dm += 1 + Math.floor(Math.random() * Math.max(1, Math.round(Number(s.F.jing) || 0))); // 传奇精神：每点每回合 1d精神 回魔
+      for(var q = 0; q < lg.zhuo; q++) dh += D(Math.max(1, Math.round(Number(s.F.zhuo) || 0)));   // 传奇壮硕：每点每回合 1d壮硕 回血
+      for(var q2 = 0; q2 < lg.jing; q2++) dm += D(Math.max(1, Math.round(Number(s.F.jing) || 0))); // 传奇精神：每点每回合 1d精神 回魔
       var ah = 0, am = 0;
       if(dh && u.hp < u.hpMax){ ah = Math.min(u.hpMax - u.hp, dh); u.hp += ah; }
       if(dm && u.mp < u.mpMax){ am = Math.min(u.mpMax - u.mp, dm); u.mp += am; }
@@ -9631,6 +9665,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(u.mp > u.mpMax) u.mp = u.mpMax;
       if(!u.init) u.init = Math.round(s.b);
       u.mid = false; u.joined = C.units.indexOf(u); u.mv = 0; u.mvAp = 0;
+      u.usedSpecs = [];
       applySpecMods(u, true);
     });
     regenRound();
@@ -9744,7 +9779,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(v > atk) atk = v;
       }
       var dfn = 0;
-      if(counter === 'dodge') dfn = D(B.f) + D(B.f) + D(B.b) + jd;
+      if(counter === 'dodge') dfn = B.f + D(B.f) + D(B.b) + jd;
       else if(counter === 'block') dfn = (mode === 'ranged') ? (B.x + D(B.x) + D(B.x) + jd) : (B.z + D(B.z) + D(B.b) + jd);
       else if(counter === 'counter') dfn = B.x + D(B.x) + D(B.x) + jd;
       else { win++; continue; }
@@ -9801,8 +9836,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var jd = battleAttrs(def).judge;
     var dfn = 0, dfnTxt = '不应对';
     if(counter === 'dodge'){
-      dfn = D(B.f) + D(B.f) + D(B.b) + jd;
-      dfnTxt = '闪避 2D' + B.f + '+1D' + B.b + (jd ? '+' + jd + '判定' : '') + ' = ' + dfn;
+      dfn = B.f + D(B.f) + D(B.b) + jd;
+      dfnTxt = '闪避 反应 ' + B.f + '+1D' + B.f + '+1D' + B.b + (jd ? '+' + jd + '判定' : '') + ' = ' + dfn;
     } else if(counter === 'block'){
       if(mode === 'ranged'){ dfn = B.x + D(B.x) + D(B.x) + jd; dfnTxt = '防御(远程) 协调对抗 ' + B.x + '+2D' + B.x + ' = ' + dfn; }
       else { dfn = B.z + D(B.z) + D(B.b) + jd; dfnTxt = '防御(近战) 力量对抗 ' + B.z + '+1D' + B.z + '+1D' + B.b + ' = ' + dfn; }
@@ -10145,7 +10180,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       '<label>幸运骰<input id="fbLuck" type="number" step="1" min="0" value="0"><span class="fb-note" id="fbLuckTip"></span></label>' +
  '<button id="fbRoll" class="primary">掷骰结算 · 2 AP</button></div>' +
       '<div class="fb-pred" id="fbPred"></div>' +
- '<div class="fb-rule">命中：近战按力量对抗，远程按协调对抗，出值相同被动方胜。<br>应对：闪避为 2D反应+1D爆发，成功不受伤；防御按近战力量或远程协调，成功补满格挡；对攻按协调对抗，成功抵消，每小回合一次；主动承受吃满伤害，结算后返还 1 AP 做主动动作。<br>援护：同阵营、1×移速内可拦，0.3×移速内必成、0.6×移速内需敏捷对抗不低于对方 50%、更远需胜出；援护者只能防御或主动。<br>伤害 = 基础伤害 + 武器伤害 + 附加。</div>';
+ '<div class="fb-rule">命中：近战按力量对抗，远程按协调对抗，出值相同被动方胜。<br>应对：闪避为 反应+1D反应+1D爆发，成功不受伤；防御按近战力量或远程协调，成功补满格挡；对攻按协调对抗，成功抵消，每小回合一次；主动承受吃满伤害，结算后返还 1 AP 做主动动作。<br>援护：同阵营、1×移速内可拦，0.3×移速内必成、0.6×移速内需敏捷对抗不低于对方 50%、更远需胜出；援护者只能防御或主动。<br>伤害 = 基础伤害 + 武器伤害 + 附加。</div>';
   }
   function sideHtml(){
     var u = unitById(selId) || myUnit() || C.units[0];
@@ -10176,7 +10211,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var pane = document.getElementById('paneFight');
     if(!pane) return;
     C = C || loadCbt();
-    if(aim && (!C.started || !unitById(aim.uid) || (C.activeId && C.activeId !== aim.uid))) aim = null;
+    if(aim){
+      var aimU0 = unitById(aim.uid);
+      if(!aimU0 || turnLocked(aimU0) || (C.started && C.activeId && C.activeId !== aim.uid)) aim = null;
+    }
     var me = myUnit();
     var started = C.started;
     var h = '<div class="fb">' +
@@ -10509,11 +10547,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(turnLocked(u)){ toast(lockTip(u)); return; }
         var sp = null; (S.spells || []).forEach(function(s){ if(s.id === b.dataset.useSpell) sp = s; });
         if(!sp) return;
- /* 未开战 / 不能操作这个单位：保持原来的直接施放 */
-        if(!C.started || !canControl(u)){
-          if(castSpell(u, sp, null)){ aim = null; commit(); }
-          return;
-        }
+        if(!canControl(u)){ toast('只能操作自己的单位'); return; }
         if(!coolReady(u, sp)){ toast(coolToast(u, sp)); return; }
         aim = {spellId: sp.id, uid: u.id, mode: defaultHitMode(u)};
         toast('选一个交点作为「' + (sp.name || '魔法') + '」的落点，射程 ' + rangeText(sp) + '、范围 ' + areaText(sp));

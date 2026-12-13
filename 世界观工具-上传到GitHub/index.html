@@ -2904,6 +2904,44 @@ function itemSlots(it){
 function itemSpellIds(it){
   return (it && Array.isArray(it.spellIds)) ? it.spellIds.filter(x=>typeof x==='string') : [];
 }
+/* 背包物品与图鉴物品同步：背包里那一份挂 src 指向图鉴条目，定义字段两边一致 */
+const ITEM_DEF_KEYS = ['name','cat','weight','volume','slots','slot','base','special','effects','rating','origin','originUnknown','grade','rarity','mclass','quality','effect','costCur','costVal','spellIds','desc'];
+function itemClone(v){ try{ return JSON.parse(JSON.stringify(v)); }catch(e){ return v; } }
+function findLibItem(id){ return (S.itemLib || []).filter(function(x){ return x && x.id === id; })[0] || null; }
+function pullItemDef(inst){
+  const lib = inst && inst.src ? findLibItem(inst.src) : null;
+  if(!lib) return false;
+  ITEM_DEF_KEYS.forEach(function(k){ if(lib[k] !== undefined) inst[k] = itemClone(lib[k]); });
+  return true;
+}
+function pushItemDef(lib, skipInst){
+  if(!lib || !lib.id) return;
+  (S.chars || []).forEach(function(c){
+    (c.items || []).forEach(function(x){
+      if(!x || x.src !== lib.id || x === skipInst) return;
+      ITEM_DEF_KEYS.forEach(function(k){
+        if(lib[k] !== undefined) x[k] = itemClone(lib[k]);
+        else delete x[k];
+      });
+    });
+  });
+}
+function pushItemEdit(inst){
+  const lib = inst && inst.src ? findLibItem(inst.src) : null;
+  if(!lib) return false;
+  ITEM_DEF_KEYS.forEach(function(k){
+    if(inst[k] !== undefined) lib[k] = itemClone(inst[k]);
+    else delete lib[k];
+  });
+  pushItemDef(lib, inst);
+  return true;
+}
+function ensureBagLink(it){
+  if(!it) return;
+  if(it.src){ pullItemDef(it); return; }
+  const same = (S.itemLib || []).filter(function(x){ return x && x.name === it.name && x.cat === it.cat; });
+  if(same.length === 1){ it.src = same[0].id; pullItemDef(it); }
+}
 /* 已装备物品内置的魔法 */
 function gearSpellIds(c){
   const out = [];
@@ -3387,6 +3425,7 @@ function bagVolume(c){
 }
 function renderBag(c, box){
   c.items = Array.isArray(c.items) ? c.items : [];
+  c.items.forEach(ensureBagLink);
   const w = bagWeight(c), cap = derived(c).cap;
   const vol = bagVolume(c), volCap = bagVolumeCap(c);
   moneyList(c);
@@ -3498,7 +3537,7 @@ function openItemPicker(c, after){
       row.innerHTML = '<div class="nm">'+esc(it.name || '未命名')+'</div><div class="sub">'+esc(it.cat || '')+' · '+esc(itemLibSub(it))+'</div>';
       row.onclick = ()=>{
         const copy = JSON.parse(JSON.stringify(it));
-        copy.id = uid(); copy.qty = 1;
+        copy.id = uid(); copy.qty = 1; copy.src = it.id;   /* 背包这一份跟着图鉴条目走 */
         c.items.push(copy);
         save(); close();
         if(after) after();
@@ -3950,6 +3989,12 @@ function renderItemDetail(c, box, idx, opts){
   const it = c.items[idx];
   const d = box.querySelector('#itemDetail');
   opts = opts || {};
+  const isLib = !!opts.lib;
+  const touch = ()=>{
+    if(isLib) pushItemDef(it);
+    else pushItemEdit(it);
+    save();
+  };
   if(!d) return;
   if(it) saveUI();   // 记住背包里选中的那一件
   const rows = [
@@ -4003,7 +4048,7 @@ function renderItemDetail(c, box, idx, opts){
     el.addEventListener(ev, ()=>{
       it[el.dataset.i] = el.value;
       if(el.dataset.i==='slot' && el.value){ c.equip = c.equip||{}; c.equip[el.value] = it.id; }
-      save();
+      touch();
       if(opts.onRename && el.dataset.i==='name') opts.onRename(el.value);
       const bw = $('#bagWeight');
       if(bw) bw.textContent = '负重：'+(Math.round(bagWeight(c)*100)/100)+' / '+derived(c).cap;
@@ -4012,7 +4057,7 @@ function renderItemDetail(c, box, idx, opts){
   });
   d.querySelector('#delItem').onclick = ()=>{
     if(opts.onDelete){ opts.onDelete(); return; }
-    confirmBox('删除该物品？', ()=>{ Object.keys(c.equip||{}).forEach(k=>{ if(c.equip[k]===it.id) delete c.equip[k]; }); c.items.splice(idx,1); bagSel = -1; save(); renderBag(c, box); });
+    confirmBox('删除该物品？', ()=>{ Object.keys(c.equip||{}).forEach(k=>{ if(c.equip[k]===it.id) delete c.equip[k]; }); c.items.splice(idx,1); bagSel = -1; touch(); renderBag(c, box); });
   };
   d.querySelectorAll('[data-slot]').forEach(ch=>{
     ch.onclick = ()=>{
@@ -4029,16 +4074,16 @@ function renderItemDetail(c, box, idx, opts){
         }
       }
       it.slot = it.slots[0] || '';
-      save(); renderItemDetail(c, box, idx, opts);
+      touch(); renderItemDetail(c, box, idx, opts);
     };
   });
   const catSel = d.querySelector('[data-i="cat"]');
-  catSel.onchange = ()=>{ it.cat = catSel.value; save(); renderItemDetail(c, box, idx, opts); if(opts.onChange) opts.onChange(); };
+  catSel.onchange = ()=>{ it.cat = catSel.value; touch(); renderItemDetail(c, box, idx, opts); if(opts.onChange) opts.onChange(); };
 
   d.querySelectorAll('[data-isp]').forEach(ch=>{
     ch.onclick = ()=>{
       it.spellIds = itemSpellIds(it).filter(x=>x !== ch.dataset.isp);
-      save(); renderItemDetail(c, box, idx, opts);
+      touch(); renderItemDetail(c, box, idx, opts);
     };
   });
   const addIsp = d.querySelector('#addItemSpell');
@@ -4054,7 +4099,7 @@ function renderItemDetail(c, box, idx, opts){
       onPick:(id)=>{
         it.spellIds = itemSpellIds(it);
         if(it.spellIds.indexOf(id) < 0) it.spellIds.push(id);
-        save(); renderItemDetail(c, box, idx, opts);
+        touch(); renderItemDetail(c, box, idx, opts);
       }
     });
   };
@@ -4088,29 +4133,29 @@ function renderItemDetail(c, box, idx, opts){
           const p = from.indexOf(b); if(p>=0) from.splice(p,1);
           b.type = ATTR_GROUPS[k].list[0];
           (k===1 ? it.base : it.special).push(b);
-          save(); renderItemDetail(c, box, idx, opts);
+          touch(); renderItemDetail(c, box, idx, opts);
         };
 
         const sel = document.createElement('select'); sel.style.flex='1';
         const optsList = (g>=0) ? ATTR_GROUPS[g].list : [b.type];
         sel.innerHTML = optsList.map(x=>'<option'+(x===b.type?' selected':'')+'>'+typeLabel(x)+'</option>').join('');
-        sel.onchange = ()=>{ b.type = sel.value; save(); renderStatsInto(c); };
+        sel.onchange = ()=>{ b.type = sel.value; touch(); renderStatsInto(c); };
 
         const num = document.createElement('input'); num.type='number'; num.style.width='120px'; num.value = b.value||'';
-        num.oninput = ()=>{ b.value = num.value; save(); renderStatsInto(c); };
+        num.oninput = ()=>{ b.value = num.value; touch(); renderStatsInto(c); };
 
         const del = document.createElement('button'); del.className='dbtn'; del.textContent='删除';
         del.onclick = ()=>{
           const arr = (key==='base') ? it.base : it.special;
           const p = arr.indexOf(b); if(p>=0) arr.splice(p,1);
-          save(); renderItemDetail(c, box, idx, opts);
+          touch(); renderItemDetail(c, box, idx, opts);
         };
         row.append(gsel, sel, num, del);
         al.appendChild(row);
       });
     };
     drawAttr();
-    d.querySelector('#addAttr').onclick = ()=>{ it.base.push({type:ITEM_BASE[0], value:0}); save(); renderItemDetail(c, box, idx, opts); };
+    d.querySelector('#addAttr').onclick = ()=>{ it.base.push({type:ITEM_BASE[0], value:0}); touch(); renderItemDetail(c, box, idx, opts); };
 
     const el = d.querySelector('#effList');
     const drawEff = ()=>{
@@ -4119,24 +4164,24 @@ function renderItemDetail(c, box, idx, opts){
         const row = document.createElement('div'); row.className='rowline costrow'; row.style.marginBottom='6px';
         const k = document.createElement('select'); k.style.flex='1';
         k.innerHTML = EFF_KINDS.map(x=>'<option'+(x===e.kind?' selected':'')+'>'+x+'</option>').join('');
-        k.onchange = ()=>{ e.kind = k.value; save(); };
+        k.onchange = ()=>{ e.kind = k.value; touch(); };
         const g = document.createElement('select'); g.style.width='90px';
         g.innerHTML = SPEC_RANKS.map(x=>'<option'+(x===e.grade?' selected':'')+'>'+x+'</option>').join('');
-        g.onchange = ()=>{ e.grade = g.value; save(); };
+        g.onchange = ()=>{ e.grade = g.value; touch(); };
         const r = document.createElement('select'); r.style.width='90px';
         r.innerHTML = RARITY.map(x=>'<option'+(x===e.rarity?' selected':'')+'>'+x+'</option>').join('');
-        r.onchange = ()=>{ e.rarity = r.value; save(); };
+        r.onchange = ()=>{ e.rarity = r.value; touch(); };
         const t = document.createElement('input'); t.placeholder='具体效果'; t.style.flex='1'; t.value = e.detail||'';
-        t.oninput = ()=>{ e.detail = t.value; save(); };
+        t.oninput = ()=>{ e.detail = t.value; touch(); };
         const del = document.createElement('button'); del.className='dbtn'; del.textContent='删除';
-        del.onclick = ()=>{ it.effects.splice(i,1); save(); renderItemDetail(c, box, idx, opts); };
+        del.onclick = ()=>{ it.effects.splice(i,1); touch(); renderItemDetail(c, box, idx, opts); };
         row.append(k, g, r, t, del);
         el.appendChild(row);
       });
       if(!(it.effects||[]).length) el.innerHTML = '<div class="hint">无。</div>';
     };
     drawEff();
-    d.querySelector('#addEff').onclick = ()=>{ it.effects = it.effects||[]; it.effects.push({kind:'附魔', grade:'E', rarity:'N'}); save(); renderItemDetail(c, box, idx, opts); };
+    d.querySelector('#addEff').onclick = ()=>{ it.effects = it.effects||[]; it.effects.push({kind:'附魔', grade:'E', rarity:'N'}); touch(); renderItemDetail(c, box, idx, opts); };
   }
 }
 
@@ -4258,6 +4303,7 @@ function renderItemEditor(i){
   box.innerHTML = '<div id="itemDetail"></div>';
   const holder = {items: arr, slots: slotPool(), equip: {}};
   renderItemDetail(holder, box, i, {
+    lib:true,
     onDelete(){
       confirmBox('删除图鉴里的「' + (it.name || '未命名物品') + '」？已经复制到背包里的那一份不受影响。', () => {
         const idx = (S.itemLib || []).indexOf(it);

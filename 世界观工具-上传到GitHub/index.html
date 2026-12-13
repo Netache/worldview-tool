@@ -1760,8 +1760,22 @@ function saveUI(){
 let allowEmptySave = false;   // 用户主动删掉最后一个角色时置真，允许写空
 /* 图鉴条目各自的最后改动时间，供多人合并时判断谁更新 */
 const __itemJson = Object.create(null);
+let __tsReady = false;
 function stampCodexTs(){
   const KEYS = {spells:'spells', specs:'specs', races:'races', effLib:'effLib', itemLib:'items', summonLib:'summonLib'};
+  /* 第一次保存时用磁盘上的旧数据作基线：本次会话里的首次修改才能正确刷新 _ts */
+  if(!__tsReady){
+    __tsReady = true;
+    try{
+      const raw = LS.get(LSK.char);
+      const o = raw ? JSON.parse(raw) : null;
+      if(o) Object.keys(KEYS).forEach(function(k){
+        (Array.isArray(o[k]) ? o[k] : []).forEach(function(it){
+          if(it && it.id) __itemJson[KEYS[k] + ':' + it.id] = JSON.stringify(it);
+        });
+      });
+    }catch(e){ __caught(e); }
+  }
   Object.keys(KEYS).forEach(function(k){
     const arr = S[k]; if(!Array.isArray(arr)) return;
     arr.forEach(function(it){
@@ -3118,7 +3132,6 @@ function equipBonuses(c){
   const ex = {};
   const eq = c.equip || {};
   const ids = new Set(Object.values(eq).filter(Boolean));
-  (c.items||[]).forEach(it=>{ const ss=itemSlots(it); if(it.cat==='装备' && ss.length && ss.every(sl=>!eq[sl])) ids.add(it.id); });
   ids.forEach(id=>{
     const it = (c.items||[]).find(x=>x.id===id);
     if(!it) return;
@@ -3477,7 +3490,6 @@ function bagVolumeCap(c){
   let v = carryVolume(c);
   const eq = c.equip || {};
   const ids = new Set(Object.values(eq).filter(Boolean));
-  (c.items||[]).forEach(it=>{ const ss=itemSlots(it); if(it.cat==='装备' && ss.length && ss.every(sl=>!eq[sl])) ids.add(it.id); });
   ids.forEach(id=>{
     const it = (c.items||[]).find(x=>x.id===id);
     if(!it) return;
@@ -4267,9 +4279,9 @@ function statRowsHtml(c, isSummon){
     ['行动力上限 AP','3+⌊基础协调/15⌋+⌊附加协调/25⌋+传奇协调', 3+Math.floor((Number(c.xie)||0)/15)+Math.floor(Math.max(0,x-(Number(c.xie)||0))/25)+lg.xie],
     ['基础伤害','爆发+精神+传奇爆发×爆发', b+j+lg.bao*b],
     ['基础防御','(反应+壮硕+协调)/2', (fq+z+x)/2],
- ['减伤','0，靠装备与状态增加', 0],
- ['生命恢复', lg.zhuo > 0 ? ('传奇壮硕 '+lg.zhuo+'d'+z) : '0', lg.zhuo > 0 ? (lg.zhuo+'d'+z) : 0],
- ['魔力恢复', lg.jing > 0 ? ('传奇精神 '+lg.jing+'d'+j) : '0', lg.jing > 0 ? (lg.jing+'d'+j) : 0],
+ ['减伤','装备与状态叠加', Math.round((n(ex['减伤']))*100)/100],
+ ['生命恢复', (lg.zhuo > 0 ? ('传奇壮硕 '+lg.zhuo+'d'+z) : '0') + (n(ex['生命恢复']) ? (' + 装备 '+n(ex['生命恢复'])) : ''), (lg.zhuo > 0 ? (lg.zhuo+'d'+z) : '0') + (n(ex['生命恢复']) ? ('+'+n(ex['生命恢复'])) : '')],
+ ['魔力恢复', (lg.jing > 0 ? ('传奇精神 '+lg.jing+'d'+j) : '0') + (n(ex['魔力恢复']) ? (' + 装备 '+n(ex['魔力恢复'])) : ''), (lg.jing > 0 ? (lg.jing+'d'+j) : '0') + (n(ex['魔力恢复']) ? ('+'+n(ex['魔力恢复'])) : '')],
     ['近战距离','体型²×0.3+武器体积', meleeReach(c)],
     ['全判定加成','⌊幸运/3⌋', Math.floor(k/3)],
     ['幸运骰', '传奇幸运，每天可用次数', luckLeft(c)+' / '+luckMaxOf(c)]
@@ -7924,7 +7936,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(!x || !x.id) return;
       var old = map[x.id];
       if(!old){ order.push(x.id); map[x.id] = x; return; }
-      if((Number(x._ts) || 0) >= (Number(old._ts) || 0)) map[x.id] = x;
+      if((Number(x._ts) || 0) > (Number(old._ts) || 0)) map[x.id] = x;
     }
     (a || []).forEach(put);
     (b || []).forEach(put);
@@ -8679,7 +8691,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var lg = (typeof legendOf === 'function') ? legendOf(F) : {zhuo:0,bao:0,xie:0,fan:0,jing:0,xing:0};
     return {
       F:F, z:F.zhuo, b:F.bao, x:F.xie, f:F.fan, j:F.jing, k:F.xing,
-      hpMax:s.hpMax, mpMax:s.mpMax, apMax:s.apMax + lg.xie,
+      hpMax:s.hpMax, mpMax:s.mpMax, apMax:s.apMax,
       dmg:Math.round(F.bao + F.jing + lg.bao * F.bao),
       def:Math.round((F.fan + F.zhuo + F.xie) / 2 * 100) / 100,
       dr:Math.round(more.jian * 100) / 100,
@@ -8745,6 +8757,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       old.perm = perm;
       old.stacks = stk;
       old.turns = perm ? 0 : Math.max(Number(old.turns) || 0, t);
+      if(!perm && C && C.started && C.activeId === u.id) old.grace = 1;
       old.name = eff.name || '状态';
       if(srcU && srcU.id) old.srcId = srcU.id;
       if(deltas && deltas.blk) u.block = Math.max(Number(u.block) || 0, shieldCap(u));
@@ -8753,7 +8766,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       return;
     }
     Object.keys(deltas).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) + deltas[k]; });
-    u.effs.push({eid:eff.id, name:eff.name || '状态', turns:t, deltas:deltas, srcId:(srcU && srcU.id) || '', perm:perm, stacks:stk});
+    u.effs.push({eid:eff.id, name:eff.name || '状态', turns:t, deltas:deltas, srcId:(srcU && srcU.id) || '', perm:perm, stacks:stk,
+      grace:(!perm && C && C.started && C.activeId === u.id) ? 1 : 0});
     if(deltas && deltas.blk) u.block = Math.max(Number(u.block) || 0, shieldCap(u));
     grantShield(u, eff, stk);
  log(u.name + ' 获得状态「' + (eff.name || '状态') + '」' + (perm ? '' : '，' + t + ' 回合') + (stk > 1 ? '，' + stk + ' 层' : ''));
@@ -9032,6 +9046,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var keep = [];
     u.effs.forEach(function(inst){
       if(inst.perm){ keep.push(inst); return; }
+      if(inst.grace){ inst.grace = 0; keep.push(inst); return; }
       inst.turns = (Number(inst.turns) || 0) - 1;
       if(inst.turns > 0){ keep.push(inst); return; }
       var d = inst.deltas || {};
@@ -9180,7 +9195,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var e1 = dside(d.F.fan), e2 = dside(d.F.bao);
     var dfn = d.F.fan + e1 + e2 + jd;
     var ltxt = n > 0 ? '，幸运骰 ×' + n + ' 取优' : '';
-    return {ok: atk >= dfn, atk: atk, dfn: dfn,
+    return {ok: atk > dfn, atk: atk, dfn: dfn,
       txt: (mode === 'melee' ? '近战' : '远程') + '判定 ' + dtxt + ' = ' + atk + ' vs 闪避 ' + dfn + ' · 反应 ' + d.F.fan + '+1D' + e1 + '+1D' + e2 + (jd ? '+' + jd + '判定' : '') + ltxt};
   }
   function r1(n){ return Math.round((Number(n) || 0) * 10) / 10; }
@@ -9449,7 +9464,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           extra += '；' + o.name + ' ' + cc.txt + ' → ' + (cc.ok ? '命中' : '未命中');
           if(cc.ok) keptC.push(o);
         });
-        if(spellLuck > 0 && keptC.length) spendLuck(u, spellLuck);
+        if(spellLuck > 0 && hit.length) spendLuck(u, spellLuck);
         hit = keptC;
       } else {
         extra += '；必中，无需判定';
@@ -9766,26 +9781,63 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     });
     return out;
   }
-  /* 主动方成功率预测：与 rollAttack 同一套公式，蒙特卡洛取频率 */
+  /* 主动方成功率预测：与 rollAttack 同一套公式，按骰面精确枚举（不再抽样，避免百分比抖动） */
+  function pmfDie(side){
+    var s = Math.max(1, Math.round(Number(side) || 1));
+    var p = new Array(s + 1);
+    for(var i = 0; i <= s; i++) p[i] = i ? 1 / s : 0;
+    return p;
+  }
+  function pmfConv(a, b){
+    var out = new Array(a.length + b.length - 1);
+    for(var i = 0; i < out.length; i++) out[i] = 0;
+    for(var i2 = 0; i2 < a.length; i2++){
+      if(!a[i2]) continue;
+      for(var j = 0; j < b.length; j++) if(b[j]) out[i2 + j] += a[i2] * b[j];
+    }
+    return out;
+  }
+  function pmfShift(a, c){
+    c = Math.round(Number(c) || 0);
+    if(c <= 0) return a.slice();
+    var out = new Array(a.length + c);
+    for(var i = 0; i < out.length; i++) out[i] = 0;
+    for(var i2 = 0; i2 < a.length; i2++) out[i2 + c] = a[i2];
+    return out;
+  }
+  function pmfMaxOf(a, m){
+    if(m <= 1) return a.slice();
+    var cdf = [], acc = 0;
+    for(var i = 0; i < a.length; i++){ acc += a[i]; cdf.push(acc); }
+    var out = new Array(a.length), prev = 0;
+    for(var k = 0; k < a.length; k++){
+      var cur = Math.pow(cdf[k], m);
+      out[k] = cur - prev; prev = cur;
+    }
+    return out;
+  }
+  function pmfBelow(p, v){
+    var s = 0;
+    for(var i = 0; i < v && i < p.length; i++) s += p[i];
+    return s;
+  }
   function predictAttack(att, def, mode, counter, luckN){
     var A = statsOfU(att), B = statsOfU(def);
     var ja = battleAttrs(att).judge, jd = battleAttrs(def).judge;
     var n = Math.max(0, Math.floor(Number(luckN) || 0));
-    var N = 2400, win = 0;
-    for(var i = 0; i < N; i++){
-      var atk = -1;
-      for(var r = 0; r <= n; r++){
-        var v = (mode === 'ranged') ? (A.x + D(A.x) + D(A.x) + ja) : (A.z + D(A.z) + D(A.b) + ja);
-        if(v > atk) atk = v;
-      }
-      var dfn = 0;
-      if(counter === 'dodge') dfn = B.f + D(B.f) + D(B.b) + jd;
-      else if(counter === 'block') dfn = (mode === 'ranged') ? (B.x + D(B.x) + D(B.x) + jd) : (B.z + D(B.z) + D(B.b) + jd);
-      else if(counter === 'counter') dfn = B.x + D(B.x) + D(B.x) + jd;
-      else { win++; continue; }
-      if(atk > dfn) win++;
-    }
-    return win / N;
+    var atk, dfn;
+    if(mode === 'ranged') atk = pmfShift(pmfConv(pmfDie(A.x), pmfDie(A.x)), A.x + ja);
+    else atk = pmfShift(pmfConv(pmfDie(A.z), pmfDie(A.b)), A.z + ja);
+    if(counter === 'dodge') dfn = pmfShift(pmfConv(pmfDie(B.f), pmfDie(B.b)), B.f + jd);
+    else if(counter === 'block'){
+      dfn = (mode === 'ranged') ? pmfShift(pmfConv(pmfDie(B.x), pmfDie(B.x)), B.x + jd)
+                                : pmfShift(pmfConv(pmfDie(B.z), pmfDie(B.b)), B.z + jd);
+    } else if(counter === 'counter') dfn = pmfShift(pmfConv(pmfDie(B.x), pmfDie(B.x)), B.x + jd);
+    else return 1;
+    if(n > 0) atk = pmfMaxOf(atk, n + 1);
+    var win = 0;
+    for(var v = 0; v < atk.length; v++) if(atk[v]) win += atk[v] * pmfBelow(dfn, v);
+    return Math.max(0, Math.min(1, win));
   }
   function luckNow(u){
     var src = srcOf(u);
@@ -10452,7 +10504,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var cn0 = q('#fbCounter') ? q('#fbCounter').value : 'dodge';
       var p0 = predictAttack(att, def, md0, cn0, 0);
       var p1 = predictAttack(att, def, md0, cn0, n);
-      predEl.innerHTML = '主动方命中率 <b>' + Math.round(p0 * 100) + '%</b>' +
+      predEl.innerHTML = (cn0 === 'dodge' ? '主动方命中率 ' : cn0 === 'active' ? '主动方命中率 ' : cn0 === 'block' ? '突破防御率 ' : '突破对攻率 ') + '<b>' + Math.round(p0 * 100) + '%</b>' +
         (n > 0 ? '　投 ' + n + ' 颗幸运骰后 <b>' + Math.round(p1 * 100) + '%</b>' : '　投幸运骰可提升');
     }
     if(tgtSel) tgtSel.onchange = function(){ refreshModeLimit(); fillGuard(); updPred(); };

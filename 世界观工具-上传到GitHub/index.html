@@ -1164,6 +1164,7 @@ function sanitizeEffLib(list){
     e.name = e.name || '未命名状态';
     e.rank = effRankName(e);
     e.polar = effPolarKey(e);
+    e.excl = String(e.excl || '');
     e.blocks = Array.isArray(e.blocks) ? e.blocks.filter(function(b){ return b && typeof b==='object'; }) : [];
     e.blocks.forEach(function(b){
       if(!b.id) b.id = uid();
@@ -5525,6 +5526,7 @@ function renderDetailEff(i){
     fld('名称','<input data-f="name">')+
     fld('位阶','<select data-f="rank">'+EFF_RANKS.slice().reverse().map(function(r){ return '<option value="'+r+'"'+(it.rank===r?' selected':'')+'>'+r+'</option>'; }).join('')+'</select>')+
  '</div>'+fld('类别','<select data-f="polar">'+EFF_POLAR.map(function(x){ return '<option value="'+x[0]+'"'+((it.polar||'spec')===x[0]?' selected':'')+'>'+x[1]+'</option>'; }).join('')+'</select>')+
+ fld('互斥组','<input data-f="excl" placeholder="多个用逗号分隔">')+
  '<div class="fld"><label>持续</label><div class="chips" id="permChips">'+
    '<span class="chip '+((typeof it.perm === 'boolean' ? it.perm : effPermanent(it))?'on':'')+'" data-perm="1">常驻</span>'+
    '<span class="chip '+((typeof it.perm === 'boolean' ? it.perm : effPermanent(it))?'':'on')+'" data-perm="0">限时</span>'+
@@ -8415,11 +8417,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .vnode::after{content:'';width:2px;height:2px;border-radius:50%;background:transparent}
 #paneFight .vnode:hover{box-shadow:0 0 0 1px rgba(159,208,255,.5)}
 #paneFight .vnode.aim::after{background:rgba(106,155,255,.85);width:4px;height:4px}
+#paneFight .vnode.halfaim::after{background:rgba(106,155,255,.38);width:4px;height:4px}
 #paneFight .vnode.aim:hover::after{background:#cfe3ff;width:6px;height:6px}
 #paneFight .fb-h{position:absolute;top:-15px;left:50%;transform:translateX(-50%);font-style:normal;font-size:8px;color:#8fb7e6;pointer-events:none}
 #paneFight .fb-obs{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:5px;display:flex;align-items:center;justify-content:center;z-index:4;background:rgba(90,100,115,.55);border:1px solid #bac4d4;color:#fff;font-size:10px;font-weight:700;overflow:hidden}
 #paneFight .fb-obs.half{background:rgba(120,120,120,.35);border-style:dashed}
 #paneFight .fb-obs i{position:absolute;left:0;bottom:0;height:3px;background:#e06b6b}
+#paneFight .fb-ground{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:1px dashed rgba(110,190,150,.65);background:rgba(80,170,120,.18);z-index:1;pointer-events:none}
 #paneFight .vnode.inarea::after{background:rgba(240,138,138,.9);width:7px;height:7px;box-shadow:0 0 6px rgba(240,138,138,.55)}
 #paneFight #fbRing{position:absolute;transform:translate(-50%,-50%);border:1px dashed #5b8def;border-radius:50%;background:rgba(91,141,239,.10);pointer-events:none;z-index:1}
 #paneFight .fb-tok{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700;border:2px solid transparent;z-index:3;cursor:pointer}
@@ -8598,9 +8602,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(r.hmap.length !== (r.gw + 1) * (r.gh + 1)){ var hm = []; for(var hi = 0; hi <= r.gh; hi++) for(var hj = 0; hj <= r.gw; hj++) hm[hi * (r.gw + 1) + hj] = Number(r.hmap[hi * (r.gw + 1) + hj]) || 0; r.hmap = hm; }
     r.obs = Array.isArray(o.obs) ? o.obs.filter(function(x){ return x && Number.isFinite(Number(x.x)) && Number.isFinite(Number(x.y)); }).map(function(x){
       return {id:x.id || ('o' + Math.random().toString(36).slice(2, 7)), x:Math.round(Number(x.x)), y:Math.round(Number(x.y)),
-        cover:x.cover === 'half' ? 'half' : 'full', hp:Math.max(0, Number(x.hp) || 30), hpMax:Math.max(1, Number(x.hpMax) || 30)};
+        cover:x.cover === 'half' ? 'half' : 'full', hp:Math.max(0, Number(x.hp) || 30), hpMax:Math.max(1, Number(x.hpMax) || 30),
+        onHit:String(x.onHit || ''), onDie:String(x.onDie || '')};
     }) : [];
-    r.ground = Array.isArray(o.ground) ? o.ground.filter(function(x){ return x && x.eid; }) : [];
+    r.ground = Array.isArray(o.ground) ? o.ground.filter(function(x){ return x && x.eid; }).map(function(x){
+      return {id:x.id || ('g' + Math.random().toString(36).slice(2, 7)), x:Math.round(Number(x.x) || 0), y:Math.round(Number(x.y) || 0),
+        r:Math.max(0, Number(x.r) || 1), eid:String(x.eid)};
+    }) : [];
     r.fled = Array.isArray(o.fled) ? o.fled.filter(function(x){ return typeof x === 'string'; }) : [];
     r.units.forEach(function(u){
       u.px = Math.max(0, Math.min(r.gw, Math.round(u.px)));
@@ -8774,6 +8782,24 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var deltas = statDeltaOf(stk);
     var perm = effPermanent(eff);
     var t = perm ? 0 : Math.max(1, Number(turns) || 2);
+    var groups = String(eff.excl || '').split(/[,，]/).map(function(s){ return s.trim(); }).filter(Boolean);
+    if(groups.length && stk > 0){
+      u.effs.slice().forEach(function(x){
+        if(stk <= 0 || x.eid === eff.id) return;
+        var xe = effDef(x.eid); if(!xe) return;
+        var xg = String(xe.excl || '').split(/[,，]/).map(function(s){ return s.trim(); }).filter(Boolean);
+        if(!groups.some(function(g){ return xg.indexOf(g) >= 0; })) return;
+        var os = Math.max(1, Number(x.stacks) || 1), ann = Math.min(stk, os);
+        var xd = x.deltas || {};
+        Object.keys(xd).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) - xd[k] * ann / os; if(!u.mods[k]) delete u.mods[k]; });
+        stk -= ann;
+        if(ann >= os){ u.effs.splice(u.effs.indexOf(x), 1); }
+        else { x.stacks = os - ann; }
+        log(u.name + ' 的「' + (eff.name || '状态') + '」与「' + (xe.name || '状态') + '」互斥湮灭 ' + ann + ' 层');
+      });
+      if(stk <= 0) return;
+      deltas = statDeltaOf(stk);
+    }
     var old = null;
     u.effs.forEach(function(x){ if(x.eid === eff.id) old = x; });
     if(old){
@@ -9184,13 +9210,22 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     });
     return found;
   }
-  function hitObstacle(o, raw){
+  function hitObstacle(o, raw, attacker){
     if(!o || (Number(o.hp) || 0) <= 0) return {txt:'障碍已被破坏'};
     var dmg = Math.max(0, Math.round(Number(raw) || 0));
     o.hp = Math.max(0, o.hp - dmg);
     var broke = '';
+    if(o.onHit && attacker){
+      var he = effDef(o.onHit); if(he) attachEff(attacker, he, 2, null, 1);
+    }
     if(o.cover === 'full' && o.hp > 0 && o.hp <= o.hpMax * 2 / 3){ o.cover = 'half'; broke = '，已降为半遮挡'; }
-    if(o.hp <= 0){ broke = '，障碍被摧毁'; }
+    if(o.hp <= 0){
+      broke = '，障碍被摧毁';
+      if(o.onDie){
+        var de = effDef(o.onDie);
+        if(de){ (C.units || []).forEach(function(x){ if(Math.sqrt(Math.pow(o.x - x.px, 2) + Math.pow(o.y - x.py, 2)) * C.cellMeters <= C.cellMeters * 1.5) attachEff(x, de, 2, null, 1); }); }
+      }
+    }
     log('障碍物受到 ' + dmg + ' 伤害，剩余 ' + o.hp + broke);
     return {txt:'障碍 ' + dmg + broke};
   }
@@ -9552,12 +9587,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
             fireHitTrigger(u, 'pick'); fireHitTrigger(o, 'targeted');
             var d1 = dmgRoll(o);
             if(ob && ob.cover === 'full'){
-              var oh = hitObstacle(ob, d1.raw);
+              var oh = hitObstacle(ob, d1.raw, u);
               extra += '；矢量被全遮挡障碍拦截，' + oh.txt + '，' + o.name + ' 未受影响';
               return;
             }
             if(ob && ob.cover === 'half'){
-              var oh2 = hitObstacle(ob, Math.round(d1.raw / 2));
+              var oh2 = hitObstacle(ob, Math.round(d1.raw / 2), u);
               var m2 = applyStrike(o, Math.round(d1.raw / 2));
               extra += '；半遮挡分摊，' + oh2.txt + '；对 ' + o.name + ' 造成 ' + m2.fin + ' 伤害，剩余 HP ' + o.hp;
               return;
@@ -9848,6 +9883,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     fireEff(u, 'turnStart');
     takeSnap();
     commit();
+  }
+  function applyGround(u){
+    if(!u || (Number(u.hp) || 0) <= 0) return;
+    (C.ground || []).forEach(function(g){
+      var d = Math.sqrt(Math.pow(g.x - u.px, 2) + Math.pow(g.y - u.py, 2));
+      if(d > g.r + 1e-9) return;
+      var eff = effDef(g.eid); if(!eff) return;
+      attachEff(u, eff, 1, null, 1);
+      log(u.name + ' 受到地面「' + (eff.name || '效果') + '」影响');
+    });
   }
   function canFlee(camp){
     var mine = alive().filter(function(u){ return u.camp === camp; });
@@ -10256,17 +10301,18 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     h += '</svg>';
     for(var y = 0; y <= gh; y++){
       for(var x = 0; x <= gw; x++){
-        var inAim = false;
+        var inAim = false, halfAim = false;
         if(aimU && aimR !== null && aimR >= 0){
           var dhA = heightAt(x, y) - heightAt(aimU.px, aimU.py);
           inAim = Math.sqrt(Math.pow(x - aimU.px, 2) + Math.pow(y - aimU.py, 2) + dhA * dhA) <= aimR + 1e-9;
           if(inAim && aimSp && (aimSp.prop || 'vector') !== 'phantom'){
             var obA = obstacleBetween(aimU.px, aimU.py, x, y);
             if(obA && obA.cover === 'full') inAim = false;
+            else if(obA && obA.cover === 'half') halfAim = true;
           }
         }
         var hh = heightAt(x, y);
-        h += '<span class="vnode' + (inAim ? ' aim' : '') + '" data-cx="' + x + '" data-cy="' + y + '" style="left:' + (x / gw * 100) + '%;top:' + (y / gh * 100) + '%">' +
+        h += '<span class="vnode' + (inAim ? ' aim' : '') + (halfAim ? ' halfaim' : '') + '" data-cx="' + x + '" data-cy="' + y + '" style="left:' + (x / gw * 100) + '%;top:' + (y / gh * 100) + '%">' +
           (hh ? '<i class="fb-h">' + hh + '</i>' : '') + '</span>';
       }
     }
@@ -10274,6 +10320,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var hpPct = Math.max(0, Math.min(100, (Number(o.hp) || 0) / Math.max(1, Number(o.hpMax) || 1) * 100));
       h += '<span class="fb-obs ' + (o.cover === 'half' ? 'half' : 'full') + '" data-obs="' + o.id + '" title="' + (o.cover === 'half' ? '半遮挡' : '全遮挡') + ' · HP ' + o.hp + '/' + o.hpMax + '" style="left:' + (o.x / gw * 100) + '%;top:' + (o.y / gh * 100) + '%">' +
         '<b>' + (o.cover === 'half' ? '半' : '全') + '</b><i style="width:' + hpPct + '%"></i></span>';
+    });
+    (C.ground || []).forEach(function(g){
+      var en = effDef(g.eid);
+      h += '<span class="fb-ground" title="' + esc(en ? (en.name || '地面效果') : '地面效果') + '" style="left:' + (g.x / gw * 100) + '%;top:' + (g.y / gh * 100) + '%;width:' + ((g.r * 2 + 0.6) / gw * 100) + '%;height:' + ((g.r * 2 + 0.6) / gh * 100) + '%"></span>';
     });
     C.units.forEach(function(u){
       var sel = (u.id === selId) ? ' sel' : '';
@@ -10416,7 +10466,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!canControl(u) && !isAdmin()) return '';
     if(turnLocked(u)) return '';
     var rows = C.units.filter(function(x){ return (Number(x.hp) || 0) > 0; }).map(function(x){
- return '<option value="' + x.id + '">' + esc(x.name) + ' · ' + esc(campName(x.camp)) + '</option>';
+ return '<option value="' + x.id + '">' + esc(x.name) + ' · ' + esc(campName(x.camp)) + ' · HP ' + Math.max(0, Number(x.hp) || 0) + '/' + Math.max(1, Number(x.hpMax) || 1) + '</option>';
     }).join('');
     return '<div class="fb-ct">攻击 / 判定</div>' +
       '<div class="fb-att">' +
@@ -10491,7 +10541,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         (started && sameCampPending().length && (isAdmin() || canControl(actingUnit())) ? '<button id="fbSwitch">换人</button>' : '') +
         (C.snap ? '<button id="fbSnap">回到回合开始</button>' : '') +
         (aim ? '<button id="fbAimCancel" class="primary">取消施法</button>' : '') +
-        (isAdmin() ? '<label class="fb-num">高度<input id="fbH" type="number" step="0.5" value="1.5" style="width:56px"></label><button id="fbBrush">高度刷</button><select id="fbObsKind"><option value="">不放置障碍</option><option value="full">全遮挡</option><option value="half">半遮挡</option></select>' : '') +
+        (isAdmin() ? '<label class="fb-num">高度<input id="fbH" type="number" step="0.5" value="1.5" style="width:56px"></label><button id="fbBrush">高度刷</button><button id="fbClearH">平高度</button><select id="fbObsKind"><option value="">不放置障碍</option><option value="full">全遮挡</option><option value="half">半遮挡</option></select><label class="fb-num">障碍HP<input id="fbObsHp" type="number" min="1" step="1" value="30" style="width:52px"></label><select id="fbObsHit"><option value="">受击无效果</option>' + (S.effLib || []).map(function(e){ return '<option value="' + e.id + '">受击·' + esc(e.name || '状态') + '</option>'; }).join('') + '</select><select id="fbObsDie"><option value="">死亡无效果</option>' + (S.effLib || []).map(function(e){ return '<option value="' + e.id + '">死亡·' + esc(e.name || '状态') + '</option>'; }).join('') + '</select><button id="fbClearObs">清障碍</button><select id="fbGround"><option value="">不铺地面</option>' + (S.effLib || []).map(function(e){ return '<option value="' + e.id + '">地面·' + esc(e.name || '状态') + '</option>'; }).join('') + '</select><label class="fb-num">半径<input id="fbGroundR" type="number" min="0" step="0.5" value="1" style="width:48px"></label><button id="fbClearGround">清地面</button>' : '') +
         (isAdmin() ? '<button id="fbReset" class="dbtn">清空战斗</button>' : '') +
         '<label class="fb-num">格宽<input id="fbCell" type="number" min="0.5" step="0.5" value="' + C.cellMeters + '">米</label>' +
       '</div>' +
@@ -10518,6 +10568,20 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var q = function(s){ return pane.querySelector(s); };
     pane.querySelectorAll('[data-u]').forEach(function(el){
       el.onclick = function(){ selId = el.dataset.u; render(); };
+    });
+    pane.querySelectorAll('[data-obs]').forEach(function(el){
+      el.onclick = function(e){
+        e.stopPropagation();
+        if(!isAdmin()) return;
+        var o = (C.obs || []).filter(function(x){ return x.id === el.dataset.obs; })[0];
+        if(!o) return;
+        window.__ui.promptBox('障碍物 HP（0 为移除）', String(o.hp), function(v){
+          var n = Math.max(0, Math.floor(Number(v) || 0));
+          if(n <= 0){ C.obs = C.obs.filter(function(x){ return x !== o; }); }
+          else { o.hp = n; o.hpMax = Math.max(o.hpMax, n); }
+          commit();
+        });
+      };
     });
     var castAimAt = function(cx, cy){
       var u = actingUnit();
@@ -10558,11 +10622,23 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(turnLocked(u)){ toast(lockTip(u)); return; }
         var x = Number(cell.dataset.cx), y = Number(cell.dataset.cy);
         if(brushArmed){ return; }
+        var gid = (document.getElementById('fbGround') || {}).value;
+        if(gid && isAdmin()){
+          if(C.units.some(function(o){ return o.px === x && o.py === y; })){ toast('这一格站着单位，不能铺地面'); return; }
+          C.ground = C.ground || [];
+          var gr = Math.max(0, Number((document.getElementById('fbGroundR') || {}).value) || 1);
+          C.ground.push({id:'g' + Math.random().toString(36).slice(2, 7), x:x, y:y, r:gr, eid:gid});
+          log('铺设地面效果 (' + x + ',' + y + ')，半径 ' + gr + ' 格');
+          commit(); return;
+        }
         var obsKind = (document.getElementById('fbObsKind') || {}).value;
         if(obsKind && isAdmin()){
           C.obs = C.obs || [];
           if(C.obs.some(function(o){ return o.x === x && o.y === y; })){ toast('这一格已经有障碍物'); return; }
-          C.obs.push({id:'o' + Math.random().toString(36).slice(2, 7), x:x, y:y, cover:obsKind, hp:30, hpMax:30});
+          if(C.units.some(function(o){ return o.px === x && o.py === y; })){ toast('这一格站着单位，不能放障碍物'); return; }
+          var hpV = Math.max(1, Number((document.getElementById('fbObsHp') || {}).value) || 30);
+          C.obs.push({id:'o' + Math.random().toString(36).slice(2, 7), x:x, y:y, cover:obsKind, hp:hpV, hpMax:hpV,
+            onHit:(document.getElementById('fbObsHit') || {}).value || '', onDie:(document.getElementById('fbObsDie') || {}).value || ''});
           log('放置' + (obsKind === 'half' ? '半遮挡' : '全遮挡') + '障碍物 (' + x + ',' + y + ')');
           commit(); return;
         }
@@ -10615,6 +10691,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           }
           u.px = x; u.py = y;
           fireEff(u, 'move');
+          applyGround(u);
           log(u.name + (crossed ? ' 跃过 ' + crossed.name + ' 移动到 ' : ' 移动到 ') + '(' + x + ',' + y + ')' +
             (C.started ? '，直线 ' + r1(lineCells) + ' 格 / ' + metersText(meters) + '，AP −' + need + '，本回合累计 ' + metersText(u.mv) : ''));
           commit();
@@ -10730,6 +10807,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       br.classList.toggle('primary', brushArmed);
       toast(brushArmed ? '高度刷已开启：拖一个矩形区域' : '高度刷已关闭');
     };
+    var ch = q('#fbClearH'); if(ch) ch.onclick = function(){ C.hmap = []; commit(); };
+    var co = q('#fbClearObs'); if(co) co.onclick = function(){ C.obs = []; commit(); };
+    var cg = q('#fbClearGround'); if(cg) cg.onclick = function(){ C.ground = []; commit(); };
     var sel = q('#fbTgt');
     if(sel && C.units.length){
       var own = unitById(selId) || myUnit();
@@ -10772,6 +10852,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var p1 = predictAttack(att, def, md0, cn0, n);
       predEl.innerHTML = (cn0 === 'dodge' ? '主动方命中率 ' : cn0 === 'active' ? '主动方命中率 ' : cn0 === 'block' ? '突破防御率 ' : '突破对攻率 ') + '<b>' + Math.round(p0 * 100) + '%</b>' +
         (n > 0 ? '　投 ' + n + ' 颗幸运骰后 <b>' + Math.round(p1 * 100) + '%</b>' : '　投幸运骰可提升');
+      try{
+        var AA = statsOfU(att), BB = statsOfU(def);
+        var est = Math.max(0, Math.round(AA.dmg)) + Math.max(0, Number(q('#fbWeapon') ? q('#fbWeapon').value : 0)) + Math.max(0, Number(q('#fbExtra') ? q('#fbExtra').value : 0));
+        var net = Math.max(0, est - Math.round(BB.def) - Math.round(BB.dr) - Math.max(0, Number(def.block) || 0) - Math.max(0, Number(def.shield) || 0));
+        predEl.innerHTML += '　预计净伤 <b>' + net + '</b>，剩余 HP ' + Math.max(0, (Number(def.hp) || 0) - net);
+      }catch(e){ __caught(e); }
     }
     if(tgtSel) tgtSel.onchange = function(){ refreshModeLimit(); fillGuard(); updPred(); };
     var mcSel = q('#fbCounter'); if(mcSel) mcSel.onchange = updPred;

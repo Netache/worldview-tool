@@ -8513,6 +8513,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 
   function blank(){
     return {v:1, started:false, round:0, activeId:'', cellMeters:1.5, gw:12, gh:9,
+      ff:false, surprise:[], snap:null,
       camps:[{id:'k1', name:'蓝方', color:'#5b8def'}, {id:'k2', name:'红方', color:'#f87171'}],
       units:[], log:[]};
   }
@@ -8541,6 +8542,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         st:Array.isArray(u.st) ? u.st.filter(function(s){ return s && s.name; }) : [],
         px:Number(u.px) || 0, py:Number(u.py) || 0, block:Number(u.block) || 0, shield:Number(u.shield) || 0, specShield:Number(u.specShield) || 0,
         mv:Number(u.mv) || 0, mvAp:Number(u.mvAp) || 0,
+        bonusUsed:Number(u.bonusUsed) || 0, reactUsed:Number(u.reactUsed) || 0, acted:Number(u.acted) || 0,
         effs:Array.isArray(u.effs) ? u.effs.filter(function(x){ return x && x.eid; }).map(function(x){
           return {eid:x.eid, name:String(x.name || '状态'), turns:Math.max(0, Number(x.turns) || 0),
             deltas:(x.deltas && typeof x.deltas === 'object') ? x.deltas : {},
@@ -8575,6 +8577,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     r.cellMeters = Number(r.cellMeters) || 1.5;
     r.gw = Math.max(4, Math.min(30, Number(r.gw) || 12));
     r.gh = Math.max(4, Math.min(30, Number(r.gh) || 9));
+    r.ff = !!o.ff;
+    r.surprise = Array.isArray(o.surprise) ? o.surprise.filter(function(x){ return typeof x === 'string'; }) : [];
+    r.snap = (o.snap && Array.isArray(o.snap.units)) ? o.snap : null;
     r.units.forEach(function(u){
       u.px = Math.max(0, Math.min(r.gw, Math.round(u.px)));
       u.py = Math.max(0, Math.min(r.gh, Math.round(u.py)));
@@ -8595,25 +8600,27 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function persist(){
     var LIMIT = 3200000;
     var s = '';
-    try{ s = JSON.stringify(C); }catch(e){ return; }
+    var out = {};
+    if(C) Object.keys(C).forEach(function(k){ if(k !== 'snap') out[k] = C[k]; });
+    try{ s = JSON.stringify(out); }catch(e){ return; }
     if(s.length > LIMIT){
-      var i = C.log.length - 1, guard = 0;
+      var i = out.log.length - 1, guard = 0;
       while(s.length > LIMIT && i >= 0 && guard < 40){
         var stripped = 0;
         for(var k = 0; k < 60 && i >= 0; k++, i--){
-          if(C.log[i] && C.log[i].snap){ delete C.log[i].snap; stripped++; }
+          if(out.log[i] && out.log[i].snap){ delete out.log[i].snap; stripped++; }
         }
         if(!stripped) break;
         guard++;
-        try{ s = JSON.stringify(C); }catch(e){ return; }
+        try{ s = JSON.stringify(out); }catch(e){ return; }
       }
     }
     try{ LS.set(K, s); }
     catch(err){
       /* 还是写不进去：全部丢快照再试一次，最后兜底只留文字 */
       try{
-        C.log.forEach(function(l){ if(l) delete l.snap; });
-        LS.set(K, JSON.stringify(C));
+        out.log.forEach(function(l){ if(l) delete l.snap; });
+        LS.set(K, JSON.stringify(out));
       }catch(e2){ __caught(e2); }
     }
   }
@@ -9484,6 +9491,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
               txt: (f.v || '0') + (stk > 1 ? ' ×' + stk + ' 层' : '') + (useOwn ? '，按目标属性' : '') + ' → ' + r.detail};
           };
           hit.forEach(function(o){
+            if(!C.ff && o.camp === u.camp && o.id !== u.id){ extra += '；友伤关闭，跳过 ' + o.name; return; }
             fireHitTrigger(u, 'pick'); fireHitTrigger(o, 'targeted');
             var d1 = dmgRoll(o);
             var m = applyStrike(o, d1.raw);
@@ -9667,7 +9675,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function startBattle(){
     if(C.started) return;
     if(!C.units.length){ toast('先加入至少一个单位'); return; }
-    C.started = true; C.round = 1;
+    C.started = true;
+    var sneaky = (C.surprise || []).filter(function(id){ return alive().some(function(u){ return u.camp === id; }); });
+    C.surprise = sneaky;
+    C.round = sneaky.length ? 0 : 1;
     refillChgs();
     /* 新一场战斗：只留下开战前的「加入战斗」记录，上一场的过程清掉 */
     C.log = (C.log || []).filter(function(l){ return l && l.pre; });
@@ -9681,26 +9692,33 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(!u.init) u.init = Math.round(s.b);
       u.mid = false; u.joined = C.units.indexOf(u); u.mv = 0; u.mvAp = 0;
       u.usedSpecs = [];
+      u.bonusUsed = 0; u.reactUsed = 0; u.acted = 0;
       applySpecMods(u, true);
     });
     regenRound();
     var o = alive();
+    if(C.round === 0) o = o.filter(function(x){ return sneaky.indexOf(x.camp) >= 0; });
     C.activeId = o.length ? o[0].id : '';
     if(o.length){
       selId = o[0].id;
       o[0].mv = 0; o[0].mvAp = 0; o[0].instUsed = 0; o[0].instTgt = [];
       fireEff(o[0], 'turnStart');
+      takeSnap();
     }
-    log('战斗开始：第 1 回合，先攻第一 ' + (o.length ? o[0].name : '—'));
+    if(C.round === 0) log('突袭轮开始：' + sneaky.map(campName).join('、') + ' 先行动，' + (o.length ? '首个 ' + o[0].name : '暂无可行动单位'));
+    else log('战斗开始：第 1 回合，先攻第一 ' + (o.length ? o[0].name : '—'));
     commit();
   }
   function nextTurn(){
     var o = alive(); if(!o.length){ toast('没有可行动的单位了'); return; }
+    if(C.round === 0) o = o.filter(function(x){ return (C.surprise || []).indexOf(x.camp) >= 0; });
+    if(!o.length){ C.round = 1; o = alive(); }
     var prev = C.activeId ? unitById(C.activeId) : null;
-    if(prev){ fireEff(prev, 'turnEnd'); tickEff(prev); }
+    if(prev){ prev.acted = C.round + 1; fireEff(prev, 'turnEnd'); tickEff(prev); }
     var i = -1;
     for(var k = 0; k < o.length; k++) if(o[k].id === C.activeId) i = k;
     i++;
+    while(i < o.length && (Number(o[i].acted) || 0) === C.round + 1) i++;
     if(i >= o.length){
       C.units.forEach(function(x){ fireEff(x, 'roundEnd'); });
       i = 0; C.round++;
@@ -9716,10 +9734,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         C.units = C.units.filter(function(x){ return gone.indexOf(x) < 0; });
         gone.forEach(function(x){ log('「' + x.name + '」持续时间结束，离场'); });
         o = alive();
+        if(C.round === 0) o = o.filter(function(x){ return (C.surprise || []).indexOf(x.camp) >= 0; });
         if(!o.length){ C.activeId = ''; commit(); return; }
       }
       C.units.forEach(function(u){
         u.ap = u.apMax; u.mv = 0; u.mvAp = 0; u.block = 0;
+        u.bonusUsed = 0; u.reactUsed = 0; u.acted = 0;
         if(u.cds) Object.keys(u.cds).forEach(function(k){
           var n = (Number(u.cds[k]) || 0) - 1;
           if(n > 0) u.cds[k] = n; else delete u.cds[k];
@@ -9728,16 +9748,81 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       C.units.forEach(function(x){ x.instUsed = 0; x.instTgt = []; });
       C.units.forEach(function(x){ fireEff(x, 'roundStart'); });
       regenRound();
-      log('第 ' + C.round + ' 回合开始，全体 AP 重置，格挡清零，CD −1');
+      log(C.round === 1 && (C.surprise || []).length ? '突袭轮结束，第 1 回合开始' : ('第 ' + C.round + ' 回合开始，全体 AP 重置，格挡清零，CD −1'));
+      o = alive();
+      if(!o.length){ C.activeId = ''; commit(); return; }
     }
     C.activeId = o[i].id;
     var u = o[i];
     if(!C.started) C.started = true;
     selId = u.id;
-    u.mv = 0; u.mvAp = 0; u.instUsed = 0; u.instTgt = [];
+    u.mv = 0; u.mvAp = 0; u.instUsed = 0; u.instTgt = []; u.bonusUsed = 0;
     log('轮到 ' + u.name + ' 行动');
     fireEff(u, 'turnStart');
+    takeSnap();
     commit();
+  }
+  /* 同阵营连续轮次内，可自由切到本阵营尚未行动的单位 */
+  function sameCampPending(){
+    var u = actingUnit(); if(!u) return [];
+    return alive().filter(function(x){ return x.camp === u.camp && x.id !== u.id && (Number(x.acted) || 0) !== C.round + 1; });
+  }
+  function switchTurn(){
+    var list = sameCampPending();
+    if(!list.length){ toast('本阵营没有可切换的单位'); return; }
+    var prev = actingUnit();
+    if(prev){ prev.acted = C.round + 1; fireEff(prev, 'turnEnd'); tickEff(prev); }
+    var u = list[0];
+    C.activeId = u.id; selId = u.id;
+    u.mv = 0; u.mvAp = 0; u.instUsed = 0; u.instTgt = []; u.bonusUsed = 0;
+    log('切换行动：' + u.name);
+    fireEff(u, 'turnStart');
+    takeSnap();
+    commit();
+  }
+  function canFlee(camp){
+    var mine = alive().filter(function(u){ return u.camp === camp; });
+    if(!mine.length) return false;
+    return mine.every(function(m){
+      return !alive().some(function(e){
+        return e.camp !== camp && distMeters(e, m) <= battleAttrs(e).melee + 1e-9;
+      });
+    });
+  }
+  function fleeCamp(camp){
+    if(!canFlee(camp)){ toast('本阵营还有单位在敌方近战范围内，不能逃跑'); return; }
+    confirmBox('让「' + campName(camp) + '」全阵营撤出战斗？撤出后本场不再行动。', function(){
+      var ids = {};
+      C.units.forEach(function(u){ if(u.camp === camp) ids[u.id] = 1; });
+      var owners = {};
+      C.units.forEach(function(u){ if(ids[u.id]) owners[u.id] = 1; });
+      C.units = C.units.filter(function(u){ return !ids[u.id] && !(u.kind === 'summon' && owners[u.ownerId]); });
+      log('「' + campName(camp) + '」脱离战斗');
+      if(!C.units.some(function(u){ return u.id === C.activeId; })){
+        var o = alive();
+        C.activeId = o.length ? o[0].id : '';
+        if(o.length) selId = o[0].id;
+      }
+      commit();
+    });
+  }
+
+  function takeSnap(){
+    try{
+      C.snap = {round:C.round, activeId:C.activeId, logLen:(C.log || []).length,
+        units:JSON.parse(JSON.stringify(C.units)), surprise:(C.surprise || []).slice()};
+    }catch(e){ C.snap = null; }
+  }
+  function restoreSnap(){
+    if(!C.snap || !Array.isArray(C.snap.units)){ toast('还没有可回退的回合快照'); return; }
+    confirmBox('回到本回合开始时？当前回合内的移动、伤害、状态都会撤销。', function(){
+      C.units = JSON.parse(JSON.stringify(C.snap.units));
+      C.round = C.snap.round; C.activeId = C.snap.activeId; C.surprise = (C.snap.surprise || []).slice();
+      C.log = (C.log || []).slice(0, C.snap.logLen);
+      selId = C.activeId; C.snap = null;
+      log('已回到第 ' + C.round + ' 回合开始');
+      commit();
+    });
   }
  /* 清空战斗：先把 HP / MP 写回角色数据，再把战场整个清掉 */
   function writeBackHpMp(){
@@ -9848,6 +9933,36 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!n) return;
     var src = srcOf(u); if(!src || !src.obj) return;
     try{ luckSpend(src.obj, n); }catch(e){ __caught(e); }
+  }
+  /* 反应：离开近战范围时，敌方可用一次反应换一次借机攻击 */
+  function opportunityAttackers(mover, nx, ny){
+    var out = [];
+    C.units.forEach(function(e){
+      if(e.id === mover.id || e.camp === mover.camp) return;
+      if((Number(e.hp) || 0) <= 0 || (Number(e.reactUsed) || 0) > 0) return;
+      var reach = battleAttrs(e).melee;
+      var d0 = Math.sqrt(Math.pow((Number(mover.px) || 0) - e.px, 2) + Math.pow((Number(mover.py) || 0) - e.py, 2)) * C.cellMeters;
+      var d1 = Math.sqrt(Math.pow(nx - e.px, 2) + Math.pow(ny - e.py, 2)) * C.cellMeters;
+      if(d0 <= reach + 1e-9 && d1 > reach + 1e-9) out.push(e);
+    });
+    return out;
+  }
+  function reactionAttack(e, tgt){
+    if(!e || !tgt || (Number(e.hp) || 0) <= 0 || (Number(tgt.hp) || 0) <= 0) return;
+    var A = statsOfU(e), B = statsOfU(tgt);
+    var atk = A.z + D(A.z) + D(A.b);
+    var dfn = B.f + D(B.f) + D(B.b);
+    var note = '';
+    if(dfn >= atk){ note = '闪避成功，未命中'; }
+    else {
+      var dmg = Math.max(0, Math.round(A.dmg));
+      var m = applyStrike(tgt, dmg);
+      if(m.fin > 0){ fireHitTrigger(e, 'deal'); fireHitTrigger(tgt, 'take'); }
+      note = '命中，伤害 ' + dmg + hitText(m) + ' → 实扣 ' + m.fin + '，剩余 HP ' + tgt.hp;
+    }
+    e.reactUsed = 1;
+    fireEff(e, 'act');
+    log('反应·借机攻击：' + e.name + ' → ' + tgt.name + '，力量对抗 ' + atk + ' vs 闪避 ' + dfn + '，' + note);
   }
   function rollAttack(att, def, mode, counter, weapon, extra, guardId, luckN){
     var a = srcOf(att), d = srcOf(def);
@@ -10241,6 +10356,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var visible = sameSide(u);
     var h = '<div class="fb-card"><div class="fb-ct">' + esc(u.name) + '<span class="fb-sub">' + esc(campName(u.camp)) + '</span></div>';
     h += '<div class="fb-meta">先攻 ' + u.init + ' · ' + (u.mid ? '中途加入' : '开战前加入') + (u.kind === 'summon' ? ' · 主人 ' + esc(ownerNameOf(u) || '未指定') : '') + (u.kind === 'summon' && Number(u.life) > 0 ? ' · 剩 ' + u.life + ' 回合' : '') + (canControl(u) ? ' · 可操作' : '') + '</div>';
+    h += '<div class="fb-meta">附赠 ' + (Number(u.bonusUsed) > 0 ? '已用' : '可用') + ' · 反应 ' + (Number(u.reactUsed) > 0 ? '已用' : '可用') + '</div>';
     if(!src){ h += '<div class="fb-empty">找不到对应的角色数据。</div></div>'; return h; }
     if(visible){
       h += statTable(src.obj, u);
@@ -10253,6 +10369,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(isAdmin()){
         h += '<div class="rowline" style="margin:8px 0"><select id="fbMvCamp">' + C.camps.map(function(c){ return '<option value="' + c.id + '"' + (c.id === u.camp ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>' +
           '<button id="fbMvCampGo">换阵营</button><button id="fbDelUnit" class="dbtn">移出战斗</button></div>';
+      }
+      if(C.started){
+        var fleeOk = canFlee(u.camp);
+        h += '<div class="rowline" style="margin:8px 0"><button id="fbFlee"' + (fleeOk ? '' : ' disabled') + '>本阵营逃跑</button></div>';
       }
       h += attackHtml(u);
     }
@@ -10272,16 +10392,22 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var h = '<div class="fb">' +
       '<div class="fb-bar">' +
         '<b class="fb-title">战斗</b>' +
-        '<span class="fb-state">' + (started ? '第 ' + C.round + ' 回合' : '未开战') + '</span>' +
+        '<span class="fb-state">' + (started ? (C.round === 0 ? '突袭轮' : '第 ' + C.round + ' 回合') : '未开战') + '</span>' +
         '<span class="fb-sub"' + ((started && !isAdmin() && myUnit() && !myTurn()) ? ' style="color:#e0b34d"' : '') + '>' +
           (C.activeId ? (((started && !isAdmin() && myUnit() && !myTurn()) ? '等待：' : '当前：') + esc((unitById(C.activeId) || {}).name || '')) : '') + '</span>' +
         '<span class="fb-sp"></span>' +
+        (isAdmin() && !started ? '<span class="fb-sub">突袭</span>' + C.camps.map(function(c){
+          return '<label class="fb-num"><input type="checkbox" data-amb="' + c.id + '"' + ((C.surprise || []).indexOf(c.id) >= 0 ? ' checked' : '') + '>' + esc(c.name) + '</label>';
+        }).join('') : '') +
+        (isAdmin() ? '<label class="fb-num"><input id="fbFF" type="checkbox"' + (C.ff ? ' checked' : '') + '>友伤</label>' : '') +
         '<select id="fbCamp">' + C.camps.map(function(c){ return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('') + '</select>' +
         (me ? '<button id="fbJoin" disabled>已在战斗中</button>' : '<button id="fbJoin" class="primary">加入战斗</button>') +
         (isAdmin() ? '<button id="fbAddUnit">选择单位加入</button>' : '') +
         (isAdmin() ? '<button id="fbAddCamp">＋ 阵营</button>' : '') +
         (isAdmin() && !started ? '<button id="fbStart" class="primary">开始战斗</button>' : '') +
         (started ? '<button id="fbNext"' + (canEndTurn() ? ' class="primary"' : ' disabled title="还没轮到你"') + '>结束回合</button>' : '') +
+        (started && sameCampPending().length && (isAdmin() || canControl(actingUnit())) ? '<button id="fbSwitch">换人</button>' : '') +
+        (C.snap ? '<button id="fbSnap">回到回合开始</button>' : '') +
         (aim ? '<button id="fbAimCancel" class="primary">取消施法</button>' : '') +
         (isAdmin() ? '<button id="fbReset" class="dbtn">清空战斗</button>' : '') +
         '<label class="fb-num">格宽<input id="fbCell" type="number" min="0.5" step="0.5" value="' + C.cellMeters + '">米</label>' +
@@ -10378,27 +10504,39 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           }
         }
         var need = 0;
-        if(C.started){
- if(ba.ok && ba.kind === 'char' && ba.spd <= 0 && !isAdmin()){ toast('移速为 0，走不动'); return; }
- var perAp = ba.perAp > 0 ? ba.perAp : C.cellMeters; /* 1 AP = 移速 */
-          var mv0 = Number(u.mv) || 0, spent0 = Number(u.mvAp) || 0;
-          var totalNeed = Math.ceil((mv0 + meters) / perAp - 1e-9);
-          need = Math.max(0, totalNeed - spent0);
-          if(need > u.ap){
-            var leftM = Math.max(0, (spent0 + u.ap) * perAp - mv0);
-            toast('直线 ' + r1(lineCells) + ' 格 · ' + metersText(meters) + '，要 ' + need + ' AP，现在只剩 ' + u.ap + ' AP；本回合还能走 ' + metersText(leftM) + '，1 AP = 移速 ' + metersText(perAp));
-            return;
+        var finishMove = function(){
+          if(C.started){
+            if(ba.ok && ba.kind === 'char' && ba.spd <= 0 && !isAdmin()){ toast('移速为 0，走不动'); return; }
+            var perAp = ba.perAp > 0 ? ba.perAp : C.cellMeters; /* 1 AP = 移速 */
+            var mv0 = Number(u.mv) || 0, spent0 = Number(u.mvAp) || 0;
+            var totalNeed = Math.ceil((mv0 + meters) / perAp - 1e-9);
+            need = Math.max(0, totalNeed - spent0);
+            if(need > u.ap){
+              var leftM = Math.max(0, (spent0 + u.ap) * perAp - mv0);
+              toast('直线 ' + r1(lineCells) + ' 格 · ' + metersText(meters) + '，要 ' + need + ' AP，现在只剩 ' + u.ap + ' AP；本回合还能走 ' + metersText(leftM) + '，1 AP = 移速 ' + metersText(perAp));
+              return;
+            }
+            u.ap -= need;
+            u.mvAp = spent0 + need;
+            u.mv = mv0 + meters;
+            if(need > 0) fireEff(u, 'costAP');
           }
-          u.ap -= need;
-          u.mvAp = spent0 + need;
-          u.mv = mv0 + meters;
-          if(need > 0) fireEff(u, 'costAP');
+          u.px = x; u.py = y;
+          fireEff(u, 'move');
+          log(u.name + (crossed ? ' 跃过 ' + crossed.name + ' 移动到 ' : ' 移动到 ') + '(' + x + ',' + y + ')' +
+            (C.started ? '，直线 ' + r1(lineCells) + ' 格 / ' + metersText(meters) + '，AP −' + need + '，本回合累计 ' + metersText(u.mv) : ''));
+          commit();
+        };
+        var opp = C.started ? opportunityAttackers(u, x, y) : [];
+        if(opp.length){
+          confirmBox('「' + opp[0].name + '」可借机攻击一次，是否让其消耗反应？', function(){
+            reactionAttack(opp[0], u);
+            if((Number(u.hp) || 0) <= 0){ commit(); return; }
+            finishMove();
+          }, {yes:'借机攻击', no:'放过'});
+          return;
         }
-        u.px = x; u.py = y;
-        fireEff(u, 'move');
-        log(u.name + (crossed ? ' 跃过 ' + crossed.name + ' 移动到 ' : ' 移动到 ') + '(' + x + ',' + y + ')' +
-          (C.started ? '，直线 ' + r1(lineCells) + ' 格 / ' + metersText(meters) + '，AP −' + need + '，本回合累计 ' + metersText(u.mv) : ''));
-        commit();
+        finishMove();
       };
     });
     var j = q('#fbJoin');
@@ -10456,6 +10594,18 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       }, 700);
     }
     var st = q('#fbStart'); if(st) st.onclick = startBattle;
+    pane.querySelectorAll('[data-amb]').forEach(function(cb){
+      cb.onchange = function(){
+        var id = cb.dataset.amb, cur = (C.surprise || []).slice();
+        var at = cur.indexOf(id);
+        if(cb.checked && at < 0) cur.push(id);
+        if(!cb.checked && at >= 0) cur.splice(at, 1);
+        C.surprise = cur; commit();
+      };
+    });
+    var ff = q('#fbFF'); if(ff) ff.onchange = function(){ C.ff = !!ff.checked; commit(); };
+    var sw = q('#fbSwitch'); if(sw) sw.onclick = switchTurn;
+    var sn = q('#fbSnap'); if(sn) sn.onclick = restoreSnap;
     var nx = q('#fbNext');
     if(nx) nx.onclick = function(){ if(nx.disabled) return; nextTurn(); };
     var rs = q('#fbReset'); if(rs) rs.onclick = resetBattle;
@@ -10549,6 +10699,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(!C.units.length){ C.started = false; C.round = 0; C.activeId = ''; C.log = []; }
         log(u.name + ' 离开战斗'); commit();
       });
+    };
+    var fl = q('#fbFlee');
+    if(fl) fl.onclick = function(){
+      var u = unitById(selId) || myUnit(); if(!u) return;
+      fleeCamp(u.camp);
     };
     pane.querySelectorAll('[data-delleff]').forEach(function(i){
       i.onclick = function(e){

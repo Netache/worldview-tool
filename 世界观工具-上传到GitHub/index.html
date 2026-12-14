@@ -10277,7 +10277,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(aimU){ (S.spells || []).forEach(function(sp){ if(sp.id === aim.spellId) aimSp = sp; }); }
     var aimR = aimSp ? spellRange(aimSp) : -2;
     var gw = C.gw, gh = C.gh;
-    var h = '<div class="fb-card fb-gridcard"><div class="fb-ct">战场<span class="fb-sub">交点移动 · 1 格 = ' + C.cellMeters + ' 米 · ' + gw + '×' + gh + (aimSp ? ' · 施法中：' + esc(aimSp.name || '魔法') + ' · ' + rangeText(aimSp) + '、' + areaText(aimSp) : '') + '</span></div>';
+    var h = '<div class="fb-card fb-gridcard"><div class="fb-ct">战场<span class="fb-sub">交点移动 · 1 格 = ' + C.cellMeters + ' 米 · ' + gw + '×' + gh + ' · 障碍 ' + (C.obs || []).length + ' · 地面 ' + (C.ground || []).length + (aimSp ? ' · 施法中：' + esc(aimSp.name || '魔法') + ' · ' + rangeText(aimSp) + '、' + areaText(aimSp) : '') + '</span></div>';
 
     if(aimSp && aimSp.hit === 'roll' && aimU){
       var mlSel = battleAttrs(aimU).melee;
@@ -10672,6 +10672,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           }
         }
         var need = 0;
+        var obMove = obstacleBetween(u.px, u.py, x, y);
+        if(obMove && !(ba.ok && ba.jump >= meters)){
+          toast('路线被' + (obMove.cover === 'half' ? '半遮挡' : '全遮挡') + '障碍物挡住，跳跃距离不足');
+          return;
+        }
         var finishMove = function(){
           if(C.started){
             if(ba.ok && ba.kind === 'char' && ba.spd <= 0 && !isAdmin()){ toast('移速为 0，走不动'); return; }

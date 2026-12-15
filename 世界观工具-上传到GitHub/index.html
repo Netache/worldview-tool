@@ -849,6 +849,12 @@ const CAST_TYPES = ['主动','瞬发','强制瞬发'];
 const HIT_ATTRS = [['zhuo','壮硕'],['bao','爆发'],['xie','协调'],['fan','反应'],['jing','精神'],['xing','幸运']];
 const SEC_OF = {'秒':1,'分':60,'时':3600,'日':86400,'月':2592000,'年':31104000};
 const DEFAULT_EFFECTS = ['无'];
+/* 元素反应示例：a/b 为状态库中的 eid，consume 为反应后被移除的状态，gain 为反应后附加的状态，dmg 为对目标自身造成的伤害公式 */
+const DEFAULT_REACTIONS = [
+  {id:'rex1', name:'爆燃（示例）', a:'', b:'', consume:[], gain:[], dmg:'2d6', note:'把 a、b 分别选为两种元素状态后生效：目标受到伤害。'},
+  {id:'rex2', name:'导电（示例）', a:'', b:'', consume:[], gain:[], dmg:'', note:'示例：把 a 选为「潮湿」、b 选为「带电」，目标附加麻痹。'},
+  {id:'rex3', name:'熄灭（示例）', a:'', b:'', consume:[], gain:[], dmg:'', note:'示例：把 a 选为「燃烧」、b 选为「潮湿」，移除两种状态不附加。'}
+];
 /* ===== 图鉴·状态库：时机 + 状态项 ===== */
 const EFF_TRIGGERS = [
  ['always','常驻'],
@@ -1088,7 +1094,7 @@ function blankChar(){
     ledger:[], tpPaid:{}, template:{name:'', members:[], bonus:''}};
 }
 function defaults(){
-  return {clock:{y:1,m:1,d:1,h:0,mi:0,s:0}, chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], effLib:[], itemLib:[], summonLib:[], cdxDel:{}, charDel:{},
+  return {clock:{y:1,m:1,d:1,h:0,mi:0,s:0}, chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], effLib:[], itemLib:[], summonLib:[], reactions:DEFAULT_REACTIONS.slice(), cdxDel:{}, charDel:{},
     purposes:SPELL_USES.slice(),
     specTypes:['被动','主动','特殊'],
     effects:DEFAULT_EFFECTS.slice()};
@@ -1285,6 +1291,17 @@ window.__hist = (function(){
 function sanitizeLists(d){
   if(!d) return d;
   d.effLib = sanitizeEffLib(d.effLib);
+  /* 元素反应表：老存档没有该键时补示例；有数组时按规则规整（含清空） */
+  d.reactions = Array.isArray(d.reactions) ? d.reactions.filter(function(r){ return r && typeof r === 'object' && !Array.isArray(r); }).map(function(r){
+    r.id = r.id || uid();
+    r.name = r.name || '未命名反应';
+    r.a = r.a || ''; r.b = r.b || '';
+    r.consume = Array.isArray(r.consume) ? r.consume.filter(function(x){ return typeof x === 'string'; }) : [];
+    r.gain = Array.isArray(r.gain) ? r.gain.filter(function(g){ return g && g.eid; }) : [];
+    r.dmg = (r.dmg === undefined || r.dmg === null) ? '' : String(r.dmg);
+    r.note = r.note || '';
+    return r;
+  }) : DEFAULT_REACTIONS.slice();
   /* 图鉴·物品库：只留对象，分类非法归到「道具」，缺 id 补一个 */
   d.summonLib = Array.isArray(d.summonLib) ? d.summonLib.filter(function(it){ return it && typeof it === 'object' && !Array.isArray(it); }).map(normalizeSummon) : [];
   /* 老存档：角色自带的召唤物并进图鉴召唤物库，角色侧改存伙伴 id */
@@ -1438,6 +1455,7 @@ function loadInner(){
       d.effLib = Array.isArray(o.effLib) ? o.effLib : [];
       d.itemLib = Array.isArray(o.itemLib) ? o.itemLib : [];
   d.summonLib = Array.isArray(o.summonLib) ? o.summonLib : [];
+      d.reactions = Array.isArray(o.reactions) ? o.reactions : d.reactions;
       d.purposes = SPELL_USES.slice();
       d.specTypes = Array.isArray(o.specTypes) ? o.specTypes : d.specTypes;
       d.cdxDel = (o.cdxDel && typeof o.cdxDel === 'object' && !Array.isArray(o.cdxDel)) ? o.cdxDel : {};
@@ -1531,7 +1549,7 @@ if(sub.spells !== '全部' && SPELL_USES.indexOf(sub.spells) < 0) sub.spells = '
 let filters = {ring:'全部', prof:'全部', rar:'全部', rank:'全部', learn:'全部', polar:'全部'};
 let itemF = {cat:'全部', sub:'全部'};
 let raceFilter = {tier:'全部'};
-let sel = {spells:-1, specs:-1, effLib:-1, items:-1, summonLib:-1};
+let sel = {spells:-1, specs:-1, effLib:-1, items:-1, summonLib:-1, reactions:-1};
 let qText = {spells:'', specs:'', races:'', effLib:'', items:'', summonLib:''};
 
 /* ---------- 列表排序 ----------
@@ -1545,6 +1563,7 @@ let LIST_SORT = {
   effLib:{k:'名称', dir:1},
   items:{k:'名称', dir:1},
   summonLib:{k:'名称', dir:1},
+  reactions:{k:'名称', dir:1},
   bag:{k:'名称', dir:1},
   char:{k:'地图', dir:1}
 };
@@ -1556,6 +1575,7 @@ const SORT_FIELDS = {
   effLib:['名称','位阶','类别','时机数'],
   items:['名称','位阶','稀有度'],
   summonLib:['名称','体型','生命'],
+  reactions:['名称'],
   bag:['名称','稀有度','位阶','数量'],
   char:['名称','地图','势力','种族']
 };
@@ -1589,6 +1609,9 @@ const SORT_KEYS = {
     '名称':it=>String(it.name||''),
     '体型':it=>Number(it.size)||0,
     '生命':it=>derived(it).hp
+  },
+  reactions:{
+    '名称':it=>String(it.name||'')
   },
   bag:{
     '名称':it=>String(it.name||''),
@@ -1696,6 +1719,7 @@ LIST_SORT = {
   effLib:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.effLib) || {}),
   items:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.items) || {}),
   summonLib:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.summonLib) || {}),
+  reactions:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.reactions) || {}),
   bag:Object.assign({k:'名称',dir:1}, (UI && UI.listSort && UI.listSort.bag) || {}),
   char:Object.assign({k:'地图',dir:1}, (UI && UI.listSort && UI.listSort.char) || {})
 };
@@ -1715,9 +1739,9 @@ function loadCharUI(id){
       filters.ring = filters.prof = filters.rar = filters.rank = filters.learn = filters.polar = '全部';
       itemF.cat = '全部'; itemF.sub = '全部';
       raceFilter.tier = '全部';
-      sel.spells = sel.specs = sel.effLib = sel.items = sel.summonLib = -1;
-      ['spells','specs','races','effLib','items','summonLib','bag'].forEach(function(k){ LIST_SORT[k] = {k:'名称', dir:1}; });
-      qText = {spells:'', specs:'', races:'', effLib:'', items:'', summonLib:''};
+      sel.spells = sel.specs = sel.effLib = sel.items = sel.summonLib = sel.reactions = -1;
+      ['spells','specs','races','effLib','items','summonLib','reactions','bag'].forEach(function(k){ LIST_SORT[k] = {k:'名称', dir:1}; });
+      qText = {spells:'', specs:'', races:'', effLib:'', items:'', summonLib:'', reactions:''};
     }catch(e){ __caught(e); }
     return;
   }
@@ -1735,7 +1759,7 @@ function loadCharUI(id){
   }catch(e){ __caught(e); }
   /* 正在看图鉴页时立刻按这个角色的记忆重画筛选栏与列表 */
   try{
-    if(tab && ['spells','specs','races','effLib','items','summonLib'].indexOf(tab) >= 0 && !$('#subtabs').hidden){
+    if(tab && ['spells','specs','races','effLib','items','summonLib','reactions'].indexOf(tab) >= 0 && !$('#subtabs').hidden){
       renderListBar(tab); renderList(tab); renderDetail(tab);
     }
   }catch(e){ __caught(e); }
@@ -1750,7 +1774,7 @@ function saveUI(){
     UI.itemF = {cat:itemF.cat, sub:itemF.sub};
     UI.raceFilter = {tier:raceFilter.tier};
     UI.listSort = JSON.parse(JSON.stringify(LIST_SORT));
-    UI.sel = {spells:sel.spells, specs:sel.specs, effLib:sel.effLib, items:sel.items};
+    UI.sel = {spells:sel.spells, specs:sel.specs, effLib:sel.effLib, items:sel.items, summonLib:sel.summonLib, reactions:sel.reactions};
     if(typeof bagSel === 'number') UI.bagSel = bagSel;
     UI.byChar = UI.byChar || {};
     if(UI.charId) UI.byChar[UI.charId] = uiSnapshot();   // 筛选排序状态绑定角色
@@ -1763,7 +1787,7 @@ let allowEmptySave = false;   // 用户主动删掉最后一个角色时置真�
 const __itemJson = Object.create(null);
 let __tsReady = false;
 function stampCodexTs(){
-  const KEYS = {spells:'spells', specs:'specs', races:'races', effLib:'effLib', itemLib:'items', summonLib:'summonLib'};
+  const KEYS = {spells:'spells', specs:'specs', races:'races', effLib:'effLib', itemLib:'items', summonLib:'summonLib', reactions:'reactions'};
   /* 第一次保存时用磁盘上的旧数据作基线：本次会话里的首次修改才能正确刷新 _ts */
   if(!__tsReady){
     __tsReady = true;
@@ -2567,11 +2591,11 @@ function delChar(id){
 
 /* ---------- 标签 ---------- */
 const SUB_GROUPS = {
-  codex:  [['map','地图'],['fac','势力'],['races','种族'],['effLib','状态'],['items','物品'],['summonLib','召唤物']],
+  codex:  [['map','地图'],['fac','势力'],['races','种族'],['effLib','状态'],['items','物品'],['summonLib','召唤物'],['reactions','反应']],
   ability:[['spells','魔法'],['specs','专长']]
 };
 function groupOf(t){
-  if(t==='codex' || t==='map' || t==='fac' || t==='races' || t==='effLib' || t==='items' || t==='summonLib') return 'codex';
+  if(t==='codex' || t==='map' || t==='fac' || t==='races' || t==='effLib' || t==='items' || t==='summonLib' || t==='reactions') return 'codex';
   if(t==='ability' || t==='spells' || t==='specs') return 'ability';
   return t;
 }
@@ -2588,7 +2612,7 @@ function renderSubTabs(){
     b.onclick = function(){ setTab(b.dataset.s); };
   });
 }
-var PAGE_LABEL = {char:'角色',items:'图鉴·物品',map:'地图',fac:'势力',races:'种族',effLib:'状态',summonLib:'召唤物',spells:'魔法',specs:'专长',fight:'战斗',tree:'天赋',online:'在线'};
+var PAGE_LABEL = {char:'角色',items:'图鉴·物品',map:'地图',fac:'势力',races:'种族',effLib:'状态',summonLib:'召唤物',reactions:'反应',spells:'魔法',specs:'专长',fight:'战斗',tree:'天赋',online:'在线'};
 function presenceRead(){ try{ var o = JSON.parse(LS.get('wt_presence') || '{}'); return (o && typeof o === 'object') ? o : {}; }catch(e){ return {}; } }
 function presenceBeat(){
   var uname = '';
@@ -3112,7 +3136,7 @@ function renderProfile(){
   const pane = $('#paneProfile');
   const sec = charSec;
   pane.innerHTML = '<div class="ppane"><aside class="pnav">'+
-    [['bg','背景信息'],['main','主要数据'],['equip','装备'],['ability','能力'],['bag','背包'],['ledger','账单'],['summon','伙伴']].map(x=>
+    [['bg','背景信息'],['main','主要数据'],['equip','装备'],['ability','能力'],['bag','背包'],['ledger','账单'],['summon','伙伴'],['battlelog','战斗记录']].map(x=>
       '<button class="pnavbtn'+(sec===x[0]?' on':'')+'" data-sec="'+x[0]+'">'+x[1]+'</button>').join('')+
     '</aside><section class="pcontent" id="pcontent"></section></div>';
   pane.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{ charSec=b.dataset.sec; closePicker(); renderProfile(); });
@@ -3125,7 +3149,27 @@ function renderProfile(){
   else if(sec==='ability') renderAbility(c, box);
   else if(sec==='ledger') renderLedger(c, box);
   else if(sec==='summon') renderSummon(c, box);
+  else if(sec==='battlelog') renderBattleLog(c, box);
   else renderBag(c, box);
+}
+function renderBattleLog(c, box){
+  c.battleLogs = Array.isArray(c.battleLogs) ? c.battleLogs : [];
+  if(!c.battleLogs.length){
+    box.innerHTML = '<div class="card"><h3>战斗记录</h3><p style="color:#8b96a8">还没有战斗记录。参加战斗并结束后，这里会按时间倒序保存战报。</p></div>';
+    return;
+  }
+  var h = '<div class="card"><h3>战斗记录<span style="color:#8b96a8;font-size:12px"> ' + c.battleLogs.length + ' 条</span></h3>';
+  c.battleLogs.forEach(function(b){
+    var d = b.t ? (new Date(b.t)).toLocaleString() : '';
+    h += '<div class="rowline" style="flex-direction:column;align-items:stretch;gap:4px;margin-bottom:6px">' +
+      '<div><b style="color:' + (b.won ? '#7dd3a0' : '#f0a0a0') + '">' + esc(b.txt || '战斗记录') + '</b>' +
+      (b.enemies ? '<span style="color:#8b96a8"> · 敌方：' + esc(b.enemies) + '</span>' : '') +
+      '<span style="color:#8b96a8"> · 剩余 HP ' + Math.max(0, Number(b.hpLeft) || 0) + '</span></div>' +
+      (d ? '<div style="color:#6b7688;font-size:11px">' + esc(d) + '</div>' : '') +
+      '</div>';
+  });
+  h += '</div>';
+  box.innerHTML = h;
 }
 
 /* ---------- 主要数据 ---------- */
@@ -4361,7 +4405,7 @@ function bindTemplate(c, specs){
 /* ---------- 图鉴：魔法 / 专长 / 种族 / 物品 ---------- */
 function renderPane(kind){
   const isSub = (kind==='spells' || kind==='specs');
-  const hasBar = isSub || kind==='races' || kind==='effLib' || kind==='items' || kind==='summonLib';
+  const hasBar = isSub || kind==='races' || kind==='effLib' || kind==='items' || kind==='summonLib' || kind==='reactions';
   $('#subtabs').hidden = !hasBar;
   if(hasBar) renderListBar(kind);
   renderList(kind);
@@ -4452,7 +4496,7 @@ function renderListBar(kind){
   saveUI();
 }
 function toolBtnsHtml(kind){
-  const nm = {spells:'魔法', specs:'专长', races:'种族', effLib:'状态', items:'物品', summonLib:'召唤物'}[kind];
+  const nm = {spells:'魔法', specs:'专长', races:'种族', effLib:'状态', items:'物品', summonLib:'召唤物', reactions:'反应'}[kind];
   if(!nm) return '';
   let h = '<button type="button" class="tg-main bt-add">＋ '+nm+'</button>';
   if(kind!=='races') h += '<button type="button" class="tg-btn bt-dup">复制</button>';
@@ -4650,7 +4694,7 @@ function renderList(kind){
     items = sortRows(kind, items);
   }
   if(items.length===0){
-    const nmE = {spells:'魔法', specs:'专长', races:'种族', effLib:'状态', items:'物品', summonLib:'召唤物'}[kind] || '条目';
+    const nmE = {spells:'魔法', specs:'专长', races:'种族', effLib:'状态', items:'物品', summonLib:'召唤物', reactions:'反应'}[kind] || '条目';
     box.innerHTML = '<div class="hint" style="padding:10px">'+(arr.length ? '没有符合筛选条件的条目。' : ('图鉴里还没有' + nmE + '，点上方「＋ ' + nmE + '」新建。'))+'</div>';
     if(kind==='spells'||kind==='specs'||kind==='effLib') renderTools();
     return;
@@ -4703,6 +4747,11 @@ function subInfo(kind, it){
   if(kind==='items') return (it.cat||'道具')+' · '+itemLibSub(it);
   if(kind==='races') return (it.tier||'青铜种')+(it.pop?' · 人口 '+(it.pop):'');
   if(kind==='effLib') return '[' + effRankName(it) + '] ' + (effPermanent(it) ? '常驻 · ' : '') + effSummary(it);
+  if(kind==='reactions'){
+    var na = (S.effLib||[]).filter(function(e){ return e.id === it.a; })[0];
+    var nb = (S.effLib||[]).filter(function(e){ return e.id === it.b; })[0];
+    return (na ? (na.name||'状态') : '未选状态') + ' + ' + (nb ? (nb.name||'状态') : '未选状态') + (it.dmg ? ' → 伤害 ' + it.dmg : '');
+  }
   return specUseName(it)+(isCombatSpec(it) ? ' · '+(((it.blocks||[]).length) ? (it.blocks.length+' 个时机') : '未设效果') : ' · '+(it.effect||''))
     +' · '+(it.rarity||'N')+' · '+(it.rank||'E')+' · '+((it.types||[]).join('/'));
 }
@@ -4724,6 +4773,8 @@ function addItem(kind){
     return;
   } else if(kind==='races'){
     it = {id:uid(), name:'新种族', tier:'青铜种', trait:'', pop:'', dists:[]};
+  } else if(kind==='reactions'){
+    it = {id:uid(), name:'新反应', a:'', b:'', consume:[], gain:[], dmg:'', note:''};
   } else if(kind==='items'){
     const cat = (itemF.cat==='全部') ? '道具' : itemF.cat;
     it = newItem(); it.cat = cat; it.name = '新' + cat;
@@ -5416,6 +5467,7 @@ function renderDetail(kind){
   }
   if(kind==='races'){ renderDetailRaces(sel.races); return; }
   if(kind==='effLib'){ renderDetailEff(sel.effLib); return; }
+  if(kind==='reactions'){ renderDetailReactions(); return; }
   if(kind==='summonLib'){ renderSummonLibDetail(sel.summonLib, box); return; }
   if(kind==='items'){ renderItemEditor(sel.items); return; }
   const i = sel.specs;
@@ -5427,6 +5479,93 @@ function renderDetail(kind){
   box.innerHTML = html;
   if(i>=0 && S.specs[i]) bindSpecDetail(i);
   bindEffects();
+}
+function reactionStateOpts(cur){
+  var opts = (S.effLib||[]).map(function(e){ return '<option value="' + e.id + '"' + (e.id === cur ? ' selected' : '') + '>' + esc(e.name || '未命名') + '</option>'; }).join('');
+  if(cur && !(S.effLib||[]).some(function(e){ return e.id === cur; })) opts += '<option value="' + esc(cur) + '" selected>状态已删除</option>';
+  if(!opts) opts = '<option value="">请先在图鉴「状态」里创建状态</option>';
+  return opts;
+}
+function loadReactionExamples(){
+  S.reactions = Array.isArray(S.reactions) ? S.reactions : [];
+  DEFAULT_REACTIONS.forEach(function(ex){
+    if(S.reactions.some(function(r){ return r.id === ex.id; })) return;
+    S.reactions.push(JSON.parse(JSON.stringify(ex)));
+  });
+  sel.reactions = S.reactions.length - 1;
+  save(); renderList('reactions'); renderDetail('reactions');
+}
+function renderDetailReactions(){
+  const box = $('#detail');
+  const i = sel.reactions;
+  if(i<0 || !(S.reactions||[])[i]){
+    box.innerHTML = '<div class="hint" style="padding:20px">在左侧选择一条反应，或点上方「＋ 反应」新建；也可载入示例反应。</div>' +
+      '<div class="card"><button id="rxEx">载入示例反应</button></div>';
+    const ex = box.querySelector('#rxEx'); if(ex) ex.onclick = loadReactionExamples;
+    return;
+  }
+  const r = S.reactions[i];
+  r.consume = Array.isArray(r.consume) ? r.consume : [];
+  r.gain = Array.isArray(r.gain) ? r.gain : [];
+  let h = '<div class="card"><h3>元素反应</h3>' +
+    fld('名称','<input data-r="name" value="'+esc(r.name||'')+'">') +
+    fld('状态 A','<select data-r="a">'+reactionStateOpts(r.a)+'</select>') +
+    fld('状态 B','<select data-r="b">'+reactionStateOpts(r.b)+'</select>') +
+    fld('反应后移除','<div class="chips" id="rxConsume"></div>') +
+    fld('伤害公式','<input data-r="dmg" value="'+esc(r.dmg||'')+'" placeholder="如 2d6+3，留空则不造成伤害"><span class="pv">'+esc(diceExprText(r.dmg, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span>') +
+    fld('附加状态','<div id="rxGain"></div><button id="rxAddGain">＋ 附加状态</button>') +
+    fld('说明','<textarea data-r="note" style="min-height:64px">'+esc(r.note||'')+'</textarea>') +
+    '</div>';
+  box.innerHTML = h;
+  bindReactionEditor(r);
+}
+function bindReactionEditor(r){
+  const box = $('#detail');
+  box.querySelectorAll('[data-r]').forEach(function(el){
+    const k = el.dataset.r;
+    el.oninput = function(){ r[k] = el.value; save(); renderList('reactions'); };
+    el.onchange = el.oninput;
+  });
+  function paintConsume(){
+    const cbox = box.querySelector('#rxConsume'); if(!cbox) return;
+    r.consume = Array.isArray(r.consume) ? r.consume : [];
+    if(!(S.effLib||[]).length){ cbox.innerHTML = '<span class="hint">先在图鉴「状态」里创建状态，才能勾选移除。</span>'; return; }
+    cbox.innerHTML = (S.effLib||[]).map(function(e){
+      const on = r.consume.indexOf(e.id) >= 0;
+      return '<span class="stab'+(on?' on':'')+'" data-rxc="'+e.id+'">'+esc(e.name||'未命名')+'</span>';
+    }).join('');
+    cbox.querySelectorAll('[data-rxc]').forEach(function(el){
+      el.onclick = function(){
+        const id = el.dataset.rxc;
+        const at = r.consume.indexOf(id);
+        if(at >= 0) r.consume.splice(at, 1); else r.consume.push(id);
+        save(); paintConsume();
+      };
+    });
+  }
+  function paintGain(){
+    const gbox = box.querySelector('#rxGain'); if(!gbox) return;
+    r.gain = Array.isArray(r.gain) ? r.gain : [];
+    if(!r.gain.length){ gbox.innerHTML = '<span class="hint">没有附加状态。</span>'; return; }
+    gbox.innerHTML = r.gain.map(function(g, x){
+      g = g || {}; g.eid = g.eid || '';
+      return '<div class="oprow">' +
+        '<select data-rg="eid" data-rgi="'+x+'">'+reactionStateOpts(g.eid)+'</select>' +
+        '<span class="fxnum"><input data-rg="turns" data-rgi="'+x+'" value="'+esc(g.turns==null?2:g.turns)+'" style="width:72px"><i>回合</i></span>' +
+        '<span class="fxnum"><input type="number" min="1" step="1" data-rg="stacks" data-rgi="'+x+'" value="'+(Number(g.stacks)||1)+'" style="width:56px"><i>层</i></span>' +
+        '<button class="dbtn" data-rgx="'+x+'">×</button></div>';
+    }).join('');
+    gbox.querySelectorAll('[data-rg]').forEach(function(el){
+      const x = Number(el.dataset.rgi), k = el.dataset.rg;
+      el.onchange = function(){ r.gain[x] = r.gain[x] || {}; r.gain[x][k] = el.value; save(); };
+    });
+    gbox.querySelectorAll('[data-rgx]').forEach(function(el){
+      el.onclick = function(){ r.gain.splice(Number(el.dataset.rgx), 1); save(); paintGain(); };
+    });
+  }
+  paintConsume(); paintGain();
+  const add = box.querySelector('#rxAddGain');
+  if(add) add.onclick = function(){ r.gain.push({eid:'', turns:2, stacks:1}); save(); paintGain(); };
 }
 
 function pathOfNode(id){
@@ -5735,7 +5874,7 @@ window.__softReload = function(){
       if(typeof UI.sel.spells === 'number') sel.spells = UI.sel.spells;
       if(typeof UI.sel.specs === 'number') sel.specs = UI.sel.specs;
     }
-    if(UI.charSec && ['main','equip','ability','bag','ledger','bg','summon'].indexOf(UI.charSec)>=0) charSec = UI.charSec;
+    if(UI.charSec && ['main','equip','ability','bag','ledger','bg','summon','battlelog'].indexOf(UI.charSec)>=0) charSec = UI.charSec;
     if(UI.charId && S.chars.some(c=>c.id===UI.charId)){ S.currentId = UI.charId; loadCharUI(UI.charId); }
     ['spells','specs'].forEach(k=>{
       if(sel[k]>=0 && !(S[k]||[])[sel[k]]) sel[k] = -1;
@@ -8417,6 +8556,8 @@ details.fb-ring[open]>summary{margin-bottom:6px}
 #paneFight .fb-crow{display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0}
 #paneFight .fb-crow .fb-cn{flex:1}
 #paneFight .fb-log{font-size:11px;line-height:1.75;color:#aab4c3;max-height:320px;overflow:auto}
+#paneFight .fb-replay{display:flex;gap:6px;padding:0 10px 8px}
+#paneFight .fb-replay button{flex:0 0 auto}
 #paneFight .fb-logrow{cursor:pointer;border-radius:6px;padding:1px 5px;margin:0 -5px}
 #paneFight .fb-logrow:hover{background:#2b333f;color:#dce8f8}
 #paneFight .fb-logrow.nosnap{cursor:default}
@@ -8586,7 +8727,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
   function blank(){
     return {v:1, started:false, round:0, activeId:'', cellMeters:1.5, gw:12, gh:9,
       ff:false, surprise:[], snap:null, hmap:[], obs:[], ground:[], fled:[], dodge:[],
-      rein:[], ai:[], fow:false, hnum:1, aiManual:false, aiLevel:0, queue:[], form:null,
+      rein:[], ai:[], fow:false, hnum:1, aiManual:false, aiLevel:0, queue:[], form:null, result:null,
       camps:[{id:'k1', name:'蓝方', color:'#5b8def'}, {id:'k2', name:'红方', color:'#f87171'}],
       units:[], log:[]};
   }
@@ -8887,6 +9028,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
       if(deltas && deltas.blk) u.block = Math.max(Number(u.block) || 0, shieldCap(u));
       grantShield(u, eff, stk);
       log(u.name + ' 的状态「' + (eff.name || '状态') + '」刷新，' + (perm ? '常驻' : '剩余 ' + old.turns + ' 回合') + (old.stacks > 1 ? '，' + old.stacks + ' 层' : ''));
+      runReactions(u);
       return;
     }
     Object.keys(deltas).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) + deltas[k]; });
@@ -8895,6 +9037,48 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     if(deltas && deltas.blk) u.block = Math.max(Number(u.block) || 0, shieldCap(u));
     grantShield(u, eff, stk);
  log(u.name + ' 获得状态「' + (eff.name || '状态') + '」' + (perm ? '' : '，' + t + ' 回合') + (stk > 1 ? '，' + stk + ' 层' : ''));
+    runReactions(u);
+  }
+  function detachEff(u, idx){
+    var x = u.effs[idx]; if(!x) return;
+    var d = x.deltas || {};
+    Object.keys(d).forEach(function(k){ u.mods[k] = (Number(u.mods[k]) || 0) - d[k]; if(!u.mods[k]) delete u.mods[k]; });
+    u.effs.splice(idx, 1);
+  }
+  function removeEffByEid(u, eid){
+    for(var i = (u.effs || []).length - 1; i >= 0; i--) if(u.effs[i].eid === eid) detachEff(u, i);
+  }
+  function runReactions(u){
+    if(!u || reactChain >= 8) return;
+    var rxns = (S.reactions || []).filter(function(r){ return r && r.a && r.b; });
+    if(!rxns.length) return;
+    var effs = Array.isArray(u.effs) ? u.effs : [];
+    for(var i = 0; i < rxns.length; i++){
+      var r = rxns[i];
+      var hasA = effs.some(function(e){ return e.eid === r.a; });
+      var hasB = effs.some(function(e){ return e.eid === r.b; });
+      if(!hasA || !hasB) continue;
+      var removed = (r.consume || []).filter(function(eid){ return effs.some(function(e){ return e.eid === eid; }); });
+      if(!removed.length) return;
+      reactChain++;
+      try{
+        removed.forEach(function(eid){ removeEffByEid(u, eid); });
+        var dmg = String(r.dmg || '').trim();
+        if(dmg){
+          var ctx = {}; try{ ctx = formulaCtxOf(statsOfU(u)); }catch(e){ ctx = {}; }
+          var v = Math.max(0, Math.round(Number(evalFormula(dmg, ctx)) || 0));
+          if(v > 0){ u.hp = Math.max(0, (Number(u.hp) || 0) - v); log(u.name + ' 触发反应「' + (r.name || '元素反应') + '」，受 ' + v + ' 点伤害'); floatTxt(u.px, u.py, '-' + v, 'red'); }
+          else log(u.name + ' 触发反应「' + (r.name || '元素反应') + '」');
+        } else {
+          log(u.name + ' 触发反应「' + (r.name || '元素反应') + '」');
+        }
+        (r.gain || []).forEach(function(g){
+          var ge = effDef(g.eid); if(!ge) return;
+          attachEff(u, ge, Number(g.turns) || 2, null, Number(g.stacks) || 1);
+        });
+      } finally { reactChain--; }
+      return;
+    }
   }
   function combatSpecsOf(u){
     var src = srcOf(u); if(!src || src.kind !== 'char') return [];
@@ -9933,6 +10117,37 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     toast('已回溯到：' + e.txt);
     commit();
   }
+  function replayEntries(){
+    var out = [];
+    (C.log || []).forEach(function(l, i){ if(l && l.snap) out.push({l:l, i:i}); });
+    out.sort(function(a, b){ return (Number(a.l.t) || 0) - (Number(b.l.t) || 0); });
+    return out;
+  }
+  function replayStepTo(n){
+    var list = replayEntries();
+    if(!list.length) return;
+    replayIdx = Math.max(0, Math.min(list.length - 1, n));
+    rewindLog(list[replayIdx].i);
+  }
+  function replayNext(){ replayStepTo(replayIdx < 0 ? 0 : replayIdx + 1); }
+  function replayPrev(){ replayStepTo(replayIdx < 0 ? 0 : replayIdx - 1); }
+  function replayPlay(){
+    if(replayTimer){ replayStop(); return; }
+    var list = replayEntries();
+    if(!list.length){ toast('没有可回放的状态'); return; }
+    if(replayIdx < 0) replayIdx = 0;
+    replayTimer = setInterval(function(){
+      if(replayIdx >= list.length - 1){ replayStop(); return; }
+      replayIdx++;
+      rewindLog(list[replayIdx].i);
+    }, Math.max(120, Math.round(600 / replaySpeed)));
+    render();
+  }
+  function replayStop(){
+    clearInterval(replayTimer); replayTimer = null;
+    if(document.getElementById('paneFight')) render();
+  }
+  function replaySetSpeed(v){ replaySpeed = v; if(replayTimer){ replayPlay(); } else render(); }
 
   /* ---------- 战斗流程 ---------- */
  /* 每回合恢复：来源是「生命恢复 / 魔力恢复」二级属性 */
@@ -9991,7 +10206,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     commit();
   }
   /* ---------- 视野、潜行、最佳覆盖点、援军、AI、时间轴 ---------- */
-  var VIS_R = 8, aiBusy = false, floatTexts = [];
+  var VIS_R = 8, aiBusy = false, floatTexts = [], replayIdx = -1, replayTimer = null, replaySpeed = 1, reactChain = 0;
   function floatTxt(x, y, txt, color){
     if(!txt) return;
     floatTexts.push({x:x, y:y, txt:txt, color:color || 'red', t:Date.now()});
@@ -10223,10 +10438,56 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     }
     return out;
   }
+  function resultHtml(){
+    if(!C.result) return '';
+    var w = C.result.winner;
+    var myC = myUnit() ? myUnit().camp : null;
+    var won = w && myC === w;
+    return '<div class="fb-card fb-result"><div class="fb-ct">战斗结束</div>' +
+      '<div class="fb-result-body">第 ' + C.result.round + ' 回合 · ' + (w ? (campName(w) + ' 获胜') : '无存活单位') + (myC ? (won ? '（你方获胜）' : '（你方战败）') : '') + '</div>' +
+      '<div class="fb-row"><button id="fbResultClose">知道了</button>' + (isAdmin() ? '<button id="fbResultReset">清空战场</button>' : '') + '</div></div>';
+  }
+  function checkBattleEnd(){
+    if(!C || !C.started) return false;
+    var campsAlive = {};
+    C.units.forEach(function(u){ if((Number(u.hp) || 0) > 0) campsAlive[u.camp] = 1; });
+    var ids = Object.keys(campsAlive);
+    if(ids.length > 1) return false;
+    var winner = ids.length === 1 ? ids[0] : '';
+    C.started = false;
+    C.activeId = '';
+    C.result = { winner: winner, round: C.round, t: Date.now() };
+    log('战斗结束' + (winner ? ('，' + campName(winner) + ' 获胜') : '，无存活单位'));
+    writeBattleReport(winner);
+    writeBackHpMp();
+    commit();
+    return true;
+  }
+  function writeBattleReport(winner){
+    var n = 0;
+    (C.units || []).forEach(function(u){
+      if(u.kind !== 'char' || !u.charId) return;
+      var src = srcOf(u);
+      if(!src || src.kind !== 'char' || !src.obj) return;
+      src.obj.battleLogs = Array.isArray(src.obj.battleLogs) ? src.obj.battleLogs : [];
+      var won = u.camp === winner;
+      src.obj.battleLogs.unshift({
+        t: Date.now(), round: C.round, won: won,
+        enemies: C.camps.filter(function(c){ return c.id !== u.camp; }).map(function(c){ return c.name; }).join('、'),
+        hpLeft: Math.max(0, Math.round(Number(u.hp) || 0)),
+        txt: '第 ' + C.round + ' 回合 ' + (won ? '获胜' : '战败')
+      });
+      if(src.obj.battleLogs.length > 50) src.obj.battleLogs.length = 50;
+      n++;
+    });
+    if(n && typeof save === 'function') save();
+    return n;
+  }
   function nextTurn(){
-    var o = alive(); if(!o.length){ toast('没有可行动的单位了'); return; }
     flushDodge();
     spawnRein();
+    if(checkBattleEnd()) return;
+    var o = alive(); if(!o.length){ toast('没有可行动的单位了'); return; }
     if(C.round === 0) o = o.filter(function(x){ return (C.surprise || []).indexOf(x.camp) >= 0; });
     if(!o.length){ C.round = 1; o = alive(); }
     var prev = C.activeId ? unitById(C.activeId) : null;
@@ -10680,6 +10941,15 @@ details.fb-ring[open]>summary{margin-bottom:6px}
           return '<div class="fb-tlrow"><b>' + esc(x.u.name) + '</b><em>第 ' + x.round + ' 回合</em><em>HP ' + Math.max(0, Number(x.u.hp) || 0) + '</em><em>上限输出 ' + Math.round(ba.dmg || 0) + '</em></div>';
         }).join('') + '</div></div>';
     }
+    if(C.started && (C.rein || []).length){
+      var reinUp = C.rein.filter(function(g){ return Number(g.round) >= Number(C.round || 0); }).sort(function(a, b){ return (Number(a.round) || 0) - (Number(b.round) || 0); });
+      if(reinUp.length){
+        h += '<div class="fb-card"><div class="fb-ct">援军时间轴</div><div class="fb-tl">' +
+          reinUp.map(function(g){
+            return '<div class="fb-tlrow"><b>' + esc(campName(g.camp)) + '</b><em>第 ' + g.round + ' 回合</em><em>' + (g.charIds || []).length + ' 人</em></div>';
+          }).join('') + '</div></div>';
+      }
+    }
     return h;
   }
   function logHtml(){
@@ -10704,8 +10974,11 @@ details.fb-ring[open]>summary{margin-bottom:6px}
         return '<span class="stab' + (logF === k[0] ? ' on' : '') + '" data-logf="' + k[0] + '">' + k[1] + '</span>';
       }).join('') + '</div>' +
       '<input id="fbLogQ" class="bar-q" placeholder="搜索记录" value="' + esc(logQ) + '" style="margin:0 10px 8px;width:calc(100% - 20px)">' +
+      (any ? '<div class="fb-replay"><button data-rep="play"' + (replayTimer ? ' class="primary"' : '') + '>' + (replayTimer ? '暂停' : '回放') + '</button>' +
+        '<button data-rep="prev">上一步</button><button data-rep="next">下一步</button>' +
+        '<button data-rep="spd">' + replaySpeed + '×</button></div>' : '') +
       '<div class="fb-log">' + rows + '</div>' +
-      (any ? '<div class="fb-loghint">点任意一条回到当时状态，记录不会消失</div>' : '') + '</div>';
+      (any ? '<div class="fb-loghint">回放会按时间顺序自动推进，可加速；点任意一条也可手动回到当时状态</div>' : '') + '</div>';
   }
   function gridHtml(){
     var aimU = aim ? unitById(aim.uid) : null;
@@ -11153,7 +11426,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     if(dodgeAim !== null && !(C.dodge || [])[dodgeAim]) dodgeAim = null;
     var me = myUnit();
     var started = C.started;
-    var h = '<div class="fb">' +
+    var h = '<div class="fb">' + (C.result ? resultHtml() : '') +
       '<div class="fb-bar">' +
         '<b class="fb-title">战斗</b>' +
         '<span class="fb-state">' + (started ? (C.round === 0 ? '突袭轮' : '第 ' + C.round + ' 回合') : '未开战') + '</span>' +
@@ -11538,6 +11811,8 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     var nx = q('#fbNext');
     if(nx) nx.onclick = function(){ if(nx.disabled) return; nextTurn(); };
     var rs = q('#fbReset'); if(rs) rs.onclick = resetBattle;
+    var rc = q('#fbResultClose'); if(rc) rc.onclick = function(){ C.result = null; commit(); };
+    var rr = q('#fbResultReset'); if(rr) rr.onclick = function(){ C.result = null; resetBattle(); };
     pane.querySelectorAll('[data-logi]').forEach(function(el){
       el.onclick = function(){ rewindLog(Number(el.dataset.logi)); };
     });
@@ -11549,6 +11824,15 @@ details.fb-ring[open]>summary{margin-bottom:6px}
       lq.oninput = function(){ logQ = lq.value; logFocus = true; render(); };
       lq.onblur = function(){ logFocus = false; };
     }
+    pane.querySelectorAll('[data-rep]').forEach(function(el){
+      el.onclick = function(){
+        var a = el.dataset.rep;
+        if(a === 'play') replayPlay();
+        else if(a === 'prev') replayPrev();
+        else if(a === 'next') replayNext();
+        else if(a === 'spd'){ replaySpeed = replaySpeed >= 4 ? 1 : replaySpeed * 2; if(replayTimer){ replayPlay(); } else render(); }
+      };
+    });
     pane.querySelectorAll('[data-zoom]').forEach(function(b){
       b.onclick = function(e){
         e.stopPropagation();

@@ -856,8 +856,11 @@ const DEFAULT_REACTIONS = [
   {id:'rex3', name:'熄灭（示例）', a:'', b:'', consume:[], gain:[], dmg:'', note:'示例：把 a 选为「燃烧」、b 选为「潮湿」，移除两种状态不附加。'}
 ];
 /* 版本与更新日志：每次更新版号 +0.1，并写出实现的功能 */
-const APP_VERSION = '4.1';
+const APP_VERSION = '4.2';
 const APP_CHANGELOG = [
+  {v:'4.2', d:'2026-12-15', items:[
+    '「反应」页签并入「状态」内部，改为状态/反应二级翻页'
+  ]},
   {v:'4.1', d:'2026-12-15', items:[
     '目标框按阵营分组并显示距离',
     '移动落点提示距离与所需 AP',
@@ -1593,6 +1596,7 @@ let itemF = {cat:'全部', sub:'全部'};
 let raceFilter = {tier:'全部'};
 let sel = {spells:-1, specs:-1, effLib:-1, items:-1, summonLib:-1, reactions:-1};
 let qText = {spells:'', specs:'', races:'', effLib:'', items:'', summonLib:''};
+let effPage = 'eff';   /* 状态页内部翻页：eff=状态 / reactions=元素反应 */
 
 /* ---------- 列表排序 ----------
  每张列表一套：排序类型 + 排序方式。
@@ -1801,8 +1805,8 @@ function loadCharUI(id){
   }catch(e){ __caught(e); }
   /* 正在看图鉴页时立刻按这个角色的记忆重画筛选栏与列表 */
   try{
-    if(tab && ['spells','specs','races','effLib','items','summonLib','reactions'].indexOf(tab) >= 0 && !$('#subtabs').hidden){
-      renderListBar(tab); renderList(tab); renderDetail(tab);
+    if(tab && ['spells','specs','races','effLib','items','summonLib'].indexOf(tab) >= 0 && !$('#subtabs').hidden){
+      renderPane(tab);
     }
   }catch(e){ __caught(e); }
 }
@@ -2633,7 +2637,7 @@ function delChar(id){
 
 /* ---------- 标签 ---------- */
 const SUB_GROUPS = {
-  codex:  [['map','地图'],['fac','势力'],['races','种族'],['effLib','状态'],['items','物品'],['summonLib','召唤物'],['reactions','反应'],['settings','快捷设置']],
+  codex:  [['map','地图'],['fac','势力'],['races','种族'],['effLib','状态'],['items','物品'],['summonLib','召唤物'],['settings','快捷设置']],
   ability:[['spells','魔法'],['specs','专长']]
 };
 function groupOf(t){
@@ -2742,6 +2746,7 @@ function renderOnline(){
 }
 function setTab(t){
   if(t === 'online' && !ADMIN()) return;
+  if(t === 'reactions'){ t = 'effLib'; effPage = 'reactions'; }
   if(t === 'codex') t = (tab==='map'||tab==='fac'||tab==='races'||tab==='effLib'||tab==='items'||tab==='summonLib') ? tab : 'map';
   if(t === 'ability') t = (tab==='spells'||tab==='specs') ? tab : 'spells';
   tab = t;
@@ -4453,8 +4458,17 @@ function renderPane(kind){
     saveUI();
     return;
   }
+  if(kind==='effLib'){
+    const real = effPage === 'reactions' ? 'reactions' : 'effLib';
+    $('#subtabs').hidden = false;
+    renderListBar(real);
+    renderList(real);
+    renderDetail(real);
+    saveUI();   // 记住图鉴页签 + 子分类 + 筛选 / 排序
+    return;
+  }
   const isSub = (kind==='spells' || kind==='specs');
-  const hasBar = isSub || kind==='races' || kind==='effLib' || kind==='items' || kind==='summonLib' || kind==='reactions';
+  const hasBar = isSub || kind==='races' || kind==='items' || kind==='summonLib';
   $('#subtabs').hidden = !hasBar;
   if(hasBar) renderListBar(kind);
   renderList(kind);
@@ -4559,7 +4573,14 @@ function renderListBar(kind){
   const box = $('#subtabs');
   UI.foldBar = UI.foldBar || {};
   const open = !!UI.foldBar[kind];              /* 默认收起，点一下才展开 */
-  box.innerHTML =
+  let pageBar = '';
+  if(tab === 'effLib'){
+    pageBar = '<div class="eff-pagebar" style="display:flex;gap:6px;padding:8px 10px 2px">' +
+      '<span class="stab' + (effPage === 'eff' ? ' on' : '') + '" data-effpage="eff">状态</span>' +
+      '<span class="stab' + (effPage === 'reactions' ? ' on' : '') + '" data-effpage="reactions">反应</span>' +
+      '</div>';
+  }
+  box.innerHTML = pageBar +
     '<div class="lbar-head">'+
       '<input id="barQ" class="bar-q" type="text" placeholder="搜索名称" value="'+esc(qText[kind]||'')+'">'+
       toolBtnsHtml(kind)+
@@ -4597,6 +4618,13 @@ function renderListBar(kind){
   if(bd){ bd.disabled = !hasSel(); bd.onclick = ()=>dupItem(kind); }
   const bx = box.querySelector('.bt-del');
   if(bx){ bx.disabled = !hasSel(); bx.onclick = ()=>delCodex(kind); }
+  box.querySelectorAll('[data-effpage]').forEach(function(el){
+    el.onclick = function(){
+      effPage = el.dataset.effpage === 'reactions' ? 'reactions' : 'eff';
+      saveUI();
+      renderPane('effLib');
+    };
+  });
   saveUI();
 }
 function toolBtnsHtml(kind){

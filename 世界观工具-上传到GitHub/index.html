@@ -172,7 +172,6 @@ body.role-user #mp-restore,body.role-user #mp-importMaid,
 body.role-user #undo,
 body.role-user #redo,
 body.role-user #ledAddType,body.role-user #ledAdd{display:none!important}
-body.role-user #tabs button[data-t="online"]{display:none!important}
 #paneOnline{background:#1b1f27;min-height:100%;padding:14px;box-sizing:border-box}
 #paneOnline .card{background:#242a34;border:1px solid #3a424f;border-radius:12px;padding:12px}
 #paneOnline h3{margin:0 0 10px;font-size:15px;color:#e9ebf0}
@@ -184,6 +183,17 @@ body.role-user #tabs button[data-t="online"]{display:none!important}
 #paneOnline .onst.on{color:#4ade80}
 #paneOnline .onpg{color:#9fd0ff}
 #paneOnline select{font:inherit;font-size:12px;padding:4px 7px;border:1px solid #3a424f;border-radius:7px;background:#242a34;color:#e9ebf0;width:100%}
+#paneOnline .tlrow{padding:9px 4px;font-size:13px;color:#cbd5e1}
+#paneOnline .tlrow + .tlrow{border-top:1px solid #2e3542;margin-top:2px}
+#paneOnline .tlt{color:#e9ebf0;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#paneOnline .tlt .hint{font-weight:400}
+#paneOnline .tlc{color:#aab4c3;font-size:12px;line-height:1.7;margin-top:4px;white-space:pre-wrap}
+#paneOnline .tlrow.tl-gm{background:#2a2433;border-radius:8px;padding-left:10px;padding-right:10px}
+#paneOnline .tlrow .dbtn{margin-top:6px}
+#paneOnline button{font:inherit;font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid #3a424f;background:#242a34;color:#e9ebf0;cursor:pointer}
+#paneOnline button:hover{background:#2f3744}
+#paneOnline button.primary{background:#5b8def;border-color:#5b8def;color:#fff}
+#paneOnline button.dbtn{color:#f87171;border-color:#5b3030;background:transparent}
 
 .attrrow .fx{font-style:normal;color:#aab4c3;font-size:11px;margin-left:6px}.toolgroup{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#242a34;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .toolgroup button{border:none;border-right:1px solid var(--line);border-radius:0;padding:7px 14px;font-size:13px;background:#242a34;color:var(--ink);cursor:pointer}
@@ -853,8 +863,13 @@ const DEFAULT_REACTIONS = [
   {id:'rex3', name:'熄灭（示例）', a:'', b:'', consume:[], gain:[], dmg:'', note:'示例：把 a 选为「燃烧」、b 选为「潮湿」，移除两种状态不附加。'}
 ];
 /* 版本与更新日志：每次更新版号 +0.1，并写出实现的功能 */
-const APP_VERSION = '4.3';
+const APP_VERSION = '4.4';
 const APP_CHANGELOG = [
+  {v:'4.4', d:'2026-12-15', items:[
+    '战斗界面按钮按开战前后分阶段显示，开战后隐藏地图编辑与配置按钮',
+    '存战升级为遭遇准备板，可填写开场描述与 GM 备注，读战列表显示摘要',
+    '在线页新增事件时间线，GM 记录事件并按世界时间排序，支持全体/仅GM可见'
+  ]},
   {v:'4.3', d:'2026-12-15', items:[
     '魔法详情：删除「分类」分组，效果/原理改为独立字段，与其他字段布局对齐'
   ]},
@@ -1139,7 +1154,7 @@ function blankChar(){
     ledger:[], tpPaid:{}, template:{name:'', members:[], bonus:''}};
 }
 function defaults(){
-  return {clock:{y:1,m:1,d:1,h:0,mi:0,s:0}, chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], effLib:[], itemLib:[], summonLib:[], reactions:DEFAULT_REACTIONS.slice(), cdxDel:{}, charDel:{},
+  return {clock:{y:1,m:1,d:1,h:0,mi:0,s:0}, chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], effLib:[], itemLib:[], summonLib:[], reactions:DEFAULT_REACTIONS.slice(), timeline:[], cdxDel:{}, charDel:{},
     purposes:SPELL_USES.slice(),
     specTypes:['被动','主动','特殊'],
     effects:DEFAULT_EFFECTS.slice()};
@@ -1501,6 +1516,7 @@ function loadInner(){
       d.itemLib = Array.isArray(o.itemLib) ? o.itemLib : [];
   d.summonLib = Array.isArray(o.summonLib) ? o.summonLib : [];
       d.reactions = Array.isArray(o.reactions) ? o.reactions : d.reactions;
+      d.timeline = Array.isArray(o.timeline) ? o.timeline : [];
       d.purposes = SPELL_USES.slice();
       d.specTypes = Array.isArray(o.specTypes) ? o.specTypes : d.specTypes;
       d.cdxDel = (o.cdxDel && typeof o.cdxDel === 'object' && !Array.isArray(o.cdxDel)) ? o.cdxDel : {};
@@ -2397,8 +2413,65 @@ function promptBox(msg, def, onOk, opt){
   document.addEventListener('keydown', onKey);
   setTimeout(function(){ try{ inp.focus(); inp.select(); }catch(e){ __caught(e); } }, 20);
 }
+/* ---------- 统一多字段表单：风格同 promptBox，支持 textarea ---------- */
+function promptFormBox(fields, onOk, opt){
+  opt = opt || {};
+  var old = document.getElementById('pfMask'); if(old) old.remove();
+  var mask = document.createElement('div');
+  mask.id = 'pfMask';
+  mask.style.cssText = 'position:fixed;inset:0;background:rgba(8,10,14,.62);z-index:80;display:flex;align-items:center;justify-content:center;padding:18px';
+  var card = document.createElement('div');
+  card.style.cssText = 'background:#242a34;border:1px solid #3a424f;border-radius:12px;max-width:460px;width:100%;padding:16px 16px 12px;box-shadow:0 16px 40px rgba(0,0,0,.45)';
+  var inputs = [];
+  fields.forEach(function(f){
+    var lab = document.createElement('div');
+    lab.style.cssText = 'font-size:12px;color:#aab4c3;margin-top:10px';
+    lab.textContent = f.label || '';
+    card.appendChild(lab);
+    var el;
+    if(f.type === 'textarea'){
+      el = document.createElement('textarea');
+      el.rows = f.rows || 3;
+      el.style.cssText = 'width:100%;margin-top:4px;box-sizing:border-box;resize:vertical;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #3a424f;border-radius:7px;background:#1b1f27;color:#e9ebf0';
+      el.value = (f.val == null ? '' : String(f.val));
+    }else if(f.type === 'select'){
+      el = document.createElement('select');
+      el.style.cssText = 'width:100%;margin-top:4px;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #3a424f;border-radius:7px;background:#1b1f27;color:#e9ebf0';
+      (f.opts || []).forEach(function(op){
+        var o = document.createElement('option'); o.value = op.v; o.textContent = op.t;
+        if(op.v === f.val) o.selected = true;
+        el.appendChild(o);
+      });
+    }else{
+      el = document.createElement('input');
+      el.type = 'text';
+      el.style.cssText = 'width:100%;margin-top:4px;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #3a424f;border-radius:7px;background:#1b1f27;color:#e9ebf0';
+      el.value = (f.val == null ? '' : String(f.val));
+    }
+    card.appendChild(el);
+    inputs.push(el);
+  });
+  var row = document.createElement('div');
+  row.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;margin-top:14px';
+  var no = document.createElement('button'); no.textContent = opt.no || '取消';
+  var yes = document.createElement('button'); yes.textContent = opt.yes || '确定'; yes.className = 'primary';
+  row.appendChild(no); row.appendChild(yes);
+  card.appendChild(row); mask.appendChild(card);
+  document.body.appendChild(mask);
+  var onKey = function(e){
+    if(e.key === 'Escape'){ e.preventDefault(); close(); }
+    else if(e.key === 'Enter' && e.target && e.target.tagName !== 'TEXTAREA'){ e.preventDefault(); ok(); }
+  };
+  function close(){ document.removeEventListener('keydown', onKey); var el = document.getElementById('pfMask'); if(el) el.remove(); }
+  function ok(){ var vals = inputs.map(function(el){ return el.value; }); close(); try{ if(onOk) onOk(vals); }catch(e){ toast('操作失败：' + ((e && e.message) || e)); } }
+  no.onclick = close;
+  yes.onclick = ok;
+  mask.onclick = function(e){ if(e.target === mask) close(); };
+  document.addEventListener('keydown', onKey);
+  setTimeout(function(){ try{ inputs[0].focus(); inputs[0].select(); }catch(e){ __caught(e); } }, 20);
+}
 /* 供脚本 2与脚本 3复用，避免各写一份 $ / esc / toast */
-window.__ui = { $, esc, toast, confirmBox, promptBox };
+window.__ui = { $, esc, toast, confirmBox, promptBox, promptFormBox };
 /* 三块脚本共用的存档读写：统一 try/catch 与上一版备份，键名由调用方给 */
 window.__store = {
   get(key, dft){
@@ -2697,9 +2770,31 @@ function charNameOf(id){
   var c = (S.chars || []).filter(function(x){ return x && x.id === id; })[0];
   return c ? (c.name || '未命名') : '';
 }
+function timelineKey(e){
+  return (((((Number(e.y)||1)*12 + (Number(e.m)||1))*32 + (Number(e.d)||1))*24 + (Number(e.h)||0))*60 + (Number(e.mi)||0))*60 + (Number(e.s)||0);
+}
+function timelineText(e){
+  return (Number(e.y)||1) + '年' + (Number(e.m)||1) + '月' + (Number(e.d)||1) + '日 ' + (Number(e.h)||0) + '时' + (Number(e.mi)||0) + '分';
+}
+function timelineHtml(isAdmin){
+  var tl = (S.timeline || []).slice().sort(function(a, b){ return timelineKey(a) - timelineKey(b); });
+  if(!isAdmin) tl = tl.filter(function(e){ return e.vis === 'pl'; });
+  var h = '<div class="card"><h3>事件时间线</h3>';
+  if(isAdmin) h += '<button id="tlAdd">记录事件</button>';
+  if(!tl.length) h += '<div class="hint">还没有事件。</div>';
+  tl.forEach(function(e){
+    h += '<div class="tlrow' + (e.vis === 'gm' ? ' tl-gm' : '') + '">' +
+      '<div class="tlt">' + esc(e.title || '未命名') + '<span class="hint">' + esc(timelineText(e)) + '</span>' + (e.vis === 'gm' ? '<span class="hint">仅GM</span>' : '') + '</div>' +
+      '<div class="tlc">' + esc(e.content || '') + '</div>' +
+      (isAdmin ? '<button data-tldel="' + esc(e.id) + '" class="dbtn">删</button>' : '') +
+      '</div>';
+  });
+  h += '</div>';
+  return h;
+}
 function renderOnline(){
   var box = $('#paneOnline'); if(!box) return;
-  if(!ADMIN()){ box.innerHTML = '<div class="hint" style="padding:20px">只有管理员能查看在线状态。</div>'; return; }
+  if(!ADMIN()){ box.innerHTML = timelineHtml(false); return; }
   syncAdminBinding();
   var p = presenceRead(), now = Date.now(), users = accountsList();
   var uname = '';
@@ -2724,6 +2819,7 @@ function renderOnline(){
       bindCell + '</div>';
   });
   h += '</div>';
+  h += timelineHtml(true);
   box.innerHTML = h;
   box.querySelectorAll('[data-onchar]').forEach(function(sel){
     sel.onchange = function(){ setAccountChar(sel.dataset.onchar, sel.value); toast('已更新 ' + sel.dataset.onchar + ' 的角色绑定'); };
@@ -2743,9 +2839,30 @@ function renderOnline(){
     toast('时间推进到 ' + r.text);
     renderOnline();
   };
+  var ta = box.querySelector('#tlAdd');
+  if(ta) ta.onclick = function(){
+    var c = clockObj();
+    window.__ui.promptFormBox([
+      {label:'标题', val:''},
+      {label:'内容（可空）', val:'', type:'textarea', rows:3},
+      {label:'可见性', val:'pl', type:'select', opts:[{v:'pl', t:'全体可见'}, {v:'gm', t:'仅GM可见'}]}
+    ], function(vals){
+      var title = String(vals[0] || '').trim();
+      if(!title){ toast('标题不能为空'); return; }
+      S.timeline = S.timeline || [];
+      S.timeline.push({id:'tl' + Date.now(), y:c.y, m:c.m, d:c.d, h:c.h, mi:c.mi, s:c.s, title:title, content:String(vals[1] || '').trim(), vis:(vals[2] === 'gm' ? 'gm' : 'pl')});
+      save(); renderOnline(); toast('已记录事件');
+    });
+  };
+  box.querySelectorAll('[data-tldel]').forEach(function(b){
+    b.onclick = function(){
+      var id = b.dataset.tldel;
+      S.timeline = (S.timeline || []).filter(function(e){ return e.id !== id; });
+      save(); renderOnline();
+    };
+  });
 }
 function setTab(t){
-  if(t === 'online' && !ADMIN()) return;
   if(t === 'reactions'){ t = 'effLib'; effPage = 'reactions'; }
   if(t === 'codex') t = (tab==='map'||tab==='fac'||tab==='races'||tab==='effLib'||tab==='items'||tab==='summonLib') ? tab : 'map';
   if(t === 'ability') t = (tab==='spells'||tab==='specs') ? tab : 'spells';
@@ -8628,6 +8745,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight{--bg:#1b1f27;--card:#242a34;--line:#3a424f;--ink:#e9ebf0;--mut:#aab4c3;--pri:#5b8def;--pri-d:#3f6fd8;--warn:#f87171;--ok:#4ade80;background:#1b1f27;color:#e9ebf0}
 #paneFight .fb{display:flex;flex-direction:column;height:100%;min-height:0}
 #paneFight .fb-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:#242a34;border-bottom:1px solid #3a424f}
+#paneFight .fb-intro{padding:10px 14px;background:#1f252e;border-bottom:1px solid #3a424f;color:#dfe5ee;font-size:13px;line-height:1.7;white-space:pre-wrap}
+#paneFight .fb-note{padding:8px 14px;background:#2a2433;border-bottom:1px solid #4a3d5e;color:#c9b8e0;font-size:12px;line-height:1.6;white-space:pre-wrap}
 #paneFight .fb-title{font-size:15px;color:#e9ebf0}
 #paneFight .fb-state{font-size:12px;color:#9fd0ff;background:#22303f;border:1px solid #34506b;border-radius:999px;padding:2px 9px}
 #paneFight .fb-sub{font-size:11px;color:#aab4c3}
@@ -8861,7 +8980,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     return {v:1, started:false, round:0, activeId:'', cellMeters:1.5, gw:12, gh:9,
       ff:false, surprise:[], snap:null, hmap:[], obs:[], ground:[], fled:[], dodge:[],
       rein:[], ai:[], fow:false, hnum:1, aiManual:false, aiLevel:0, queue:[], form:null, result:null,
-      snapGrid:true, showGrid:true,
+      snapGrid:true, showGrid:true, intro:'', note:'',
       camps:[{id:'k1', name:'蓝方', color:'#5b8def'}, {id:'k2', name:'红方', color:'#f87171'}],
       units:[], log:[]};
   }
@@ -11633,6 +11752,8 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     var me = myUnit();
     var started = C.started;
     var h = '<div class="fb">' + (C.result ? resultHtml() : '') +
+      (C.intro ? '<div class="fb-intro">' + esc(C.intro) + '</div>' : '') +
+      (C.note && isAdmin() ? '<div class="fb-note">GM备注：' + esc(C.note) + '</div>' : '') +
       '<div class="fb-bar">' +
         '<b class="fb-title">战斗</b>' +
         '<span class="fb-state">' + (started ? (C.round === 0 ? '突袭轮' : '第 ' + C.round + ' 回合') : '未开战') + '</span>' +
@@ -11642,33 +11763,34 @@ details.fb-ring[open]>summary{margin-bottom:6px}
         (isAdmin() && !started ? '<span class="fb-sub">突袭</span>' + C.camps.map(function(c){
           return '<label class="fb-num"><input type="checkbox" data-amb="' + c.id + '"' + ((C.surprise || []).indexOf(c.id) >= 0 ? ' checked' : '') + '>' + esc(c.name) + '</label>';
         }).join('') : '') +
-        (isAdmin() ? '<label class="fb-num"><input id="fbFF" type="checkbox"' + (C.ff ? ' checked' : '') + '>友伤</label>' : '') +
-        '<select id="fbCamp">' + C.camps.map(function(c){ return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('') + '</select>' +
-        (me ? '<button id="fbJoin" disabled>已在战斗中</button>' : '<button id="fbJoin" class="primary">加入战斗</button>') +
-        (isAdmin() ? '<button id="fbAddUnit">选择单位加入</button>' : '') +
-        (isAdmin() ? '<button id="fbAddCamp">＋ 阵营</button>' : '') +
+        (isAdmin() && !started ? '<label class="fb-num"><input id="fbFF" type="checkbox"' + (C.ff ? ' checked' : '') + '>友伤</label>' : '') +
+        (!started ? '<select id="fbCamp">' + C.camps.map(function(c){ return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('') + '</select>' : '') +
+        (!started ? (me ? '<button id="fbJoin" disabled>已在战斗中</button>' : '<button id="fbJoin" class="primary">加入战斗</button>') : '') +
+        (isAdmin() && !started ? '<button id="fbAddUnit">选择单位加入</button>' : '') +
+        (isAdmin() && !started ? '<button id="fbAddCamp">＋ 阵营</button>' : '') +
         (isAdmin() && !started ? '<button id="fbStart" class="primary">开始战斗</button>' : '') +
         (started ? '<button id="fbNext"' + (canEndTurn() ? ' class="primary"' : ' disabled title="还没轮到你"') + '>结束回合</button>' : '') +
         (started && canEndTurn() ? '<button id="fbWait">等待</button><button id="fbPass">空过</button>' : '') +
         (started && C.aiManual && (C.ai || []).indexOf((activeUnit() || {}).camp) >= 0 && isAdmin() ? '<button id="fbAiStep" class="primary">AI 行动</button>' : '') +
         (started && sameCampPending().length && (isAdmin() || canControl(actingUnit())) ? '<button id="fbSwitch">换人</button>' : '') +
-        (C.snap ? '<button id="fbSnap">回到回合开始</button>' : '') +
+        (started && C.snap ? '<button id="fbSnap">回到回合开始</button>' : '') +
         (hasUndoState() ? '<button id="fbUndo">撤销上一步</button>' : '') +
         '<button id="fbCol1">序列</button>' +
         (aim ? '<button id="fbAimCancel" class="primary">取消施法</button>' : '') +
-        (isAdmin() ? '<label class="fb-num">高度<input id="fbH" type="number" step="0.5" value="1.5" style="width:56px"></label><button id="fbBrush">高度刷</button><button id="fbClearH">平高度</button><select id="fbObsKind"><option value="">不放置障碍</option><option value="full">全遮挡</option><option value="half">半遮挡</option></select><label class="fb-num">障碍HP<input id="fbObsHp" type="number" min="1" step="1" value="30" style="width:52px"></label><label class="fb-num">硬度<input id="fbObsHard" type="number" min="0" step="1" value="1" style="width:44px"></label><select id="fbObsHit"><option value="">受击无效果</option>' + (S.effLib || []).map(function(e){ return '<option value="' + e.id + '">受击·' + esc(e.name || '状态') + '</option>'; }).join('') + '</select><select id="fbObsDie"><option value="">死亡无效果</option>' + (S.effLib || []).map(function(e){ return '<option value="' + e.id + '">死亡·' + esc(e.name || '状态') + '</option>'; }).join('') + '</select><button id="fbClearObs">清障碍</button><select id="fbGround"><option value="">不铺地面</option>' + (S.effLib || []).map(function(e){ return '<option value="' + e.id + '">地面·' + esc(e.name || '状态') + '</option>'; }).join('') + '</select><label class="fb-num">半径<input id="fbGroundR" type="number" min="0" step="0.5" value="1" style="width:48px"></label><button id="fbClearGround">清地面</button>' : '') +
-        (isAdmin() ? '<button id="fbReset" class="dbtn">清空战斗</button>' : '') +
-        '<label class="fb-num">格宽<input id="fbCell" type="number" min="0.5" step="0.5" value="' + C.cellMeters + '">米</label>' +
-        (isAdmin() ? '<label class="fb-num"><input id="fbFow" type="checkbox"' + (C.fow ? ' checked' : '') + '>视野</label>' +
+        (isAdmin() && !started ? '<label class="fb-num">高度<input id="fbH" type="number" step="0.5" value="1.5" style="width:56px"></label><button id="fbBrush">高度刷</button><button id="fbClearH">平高度</button><select id="fbObsKind"><option value="">不放置障碍</option><option value="full">全遮挡</option><option value="half">半遮挡</option></select><label class="fb-num">障碍HP<input id="fbObsHp" type="number" min="1" step="1" value="30" style="width:52px"></label><label class="fb-num">硬度<input id="fbObsHard" type="number" min="0" step="1" value="1" style="width:44px"></label><select id="fbObsHit"><option value="">受击无效果</option>' + (S.effLib || []).map(function(e){ return '<option value="' + e.id + '">受击·' + esc(e.name || '状态') + '</option>'; }).join('') + '</select><select id="fbObsDie"><option value="">死亡无效果</option>' + (S.effLib || []).map(function(e){ return '<option value="' + e.id + '">死亡·' + esc(e.name || '状态') + '</option>'; }).join('') + '</select><button id="fbClearObs">清障碍</button><select id="fbGround"><option value="">不铺地面</option>' + (S.effLib || []).map(function(e){ return '<option value="' + e.id + '">地面·' + esc(e.name || '状态') + '</option>'; }).join('') + '</select><label class="fb-num">半径<input id="fbGroundR" type="number" min="0" step="0.5" value="1" style="width:48px"></label><button id="fbClearGround">清地面</button>' : '') +
+        (isAdmin() && !started ? '<button id="fbReset" class="dbtn">清空战斗</button>' : '') +
+        (!started ? '<label class="fb-num">格宽<input id="fbCell" type="number" min="0.5" step="0.5" value="' + C.cellMeters + '">米</label>' : '') +
+        (isAdmin() && !started ? '<label class="fb-num"><input id="fbFow" type="checkbox"' + (C.fow ? ' checked' : '') + '>视野</label>' +
           '<button id="fbHgt">高度数 ' + (Number(C.hnum) !== 0 ? '开' : '关') + '</button>' +
           '<button id="fbSnapGrid">吸附 ' + (C.snapGrid ? '开' : '关') + '</button>' +
           '<button id="fbGrid"' + (C.snapGrid ? ' disabled title="吸附开启时不能隐藏网格"' : '') + '>网格 ' + (C.showGrid ? '开' : '关') + '</button>' +
           '<button id="fbAi">AI ' + ((C.ai || []).length ? (C.ai || []).length + ' 方' : '关') + '</button>' +
           '<button id="fbAiMode">AI ' + (C.aiManual ? '手动' : '自动') + '</button>' +
           '<button id="fbAiLv">' + (['保守', '标准', '凶悍'][Number(C.aiLevel) || 0] || '保守') + '</button>' +
-          '<button id="fbRein">援军 ' + (C.rein || []).length + '</button>' +
-          '<button id="fbSave">存战</button><button id="fbLoad">读战</button><button id="fbTheme">亮度</button>' +
-          '<button id="fbForm">阵型</button><button id="fbReport">战报</button>' : '') +
+          '<button id="fbRein">援军 ' + (C.rein || []).length + '</button>' : '') +
+        (isAdmin() ? '<button id="fbSave">存战</button>' +
+          (!started ? '<button id="fbLoad">读战</button><button id="fbForm">阵型</button>' : '') +
+          '<button id="fbTheme">亮度</button><button id="fbReport">战报</button>' : '') +
       '</div>' +
       '<div class="fb-body">' +
         '<aside class="fb-col fb-col1">' + initList() + logHtml() + '</aside>' +
@@ -12399,11 +12521,19 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     };
     var svBtn = q('#fbSave');
     if(svBtn) svBtn.onclick = function(){
-      window.__ui.promptBox('给这套战斗起个名字', '战斗 ' + new Date().toLocaleString('zh-CN'), function(v){
-        var name = String(v || '').trim();
-        if(!name) return;
+      window.__ui.promptFormBox([
+        {label:'遭遇名称', val:'战斗 ' + new Date().toLocaleString('zh-CN')},
+        {label:'开场描述（对全体玩家展示，可空）', val:'', type:'textarea', rows:3},
+        {label:'GM备注（仅自己可见，可空）', val:'', type:'textarea', rows:2}
+      ], function(vals){
+        var name = String(vals[0] || '').trim();
+        if(!name){ toast('名称不能为空'); return; }
+        var intro = String(vals[1] || '').trim();
+        var note = String(vals[2] || '').trim();
+        var data = JSON.parse(JSON.stringify(C));
+        delete data.intro; delete data.note;
         var list = cbtSlots();
-        list.unshift({id:'s' + Date.now(), name:name, t:Date.now(), data:JSON.parse(JSON.stringify(C))});
+        list.unshift({id:'s' + Date.now(), name:name, intro:intro, note:note, t:Date.now(), data:data});
         if(list.length > 12) list = list.slice(0, 12);
         try{ localStorage.setItem('wvcbSlots', JSON.stringify(list)); toast('已保存：' + name); }catch(e){ toast('保存失败：空间不足'); }
       });
@@ -12412,7 +12542,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     if(ldBtn) ldBtn.onclick = function(){
       var list = cbtSlots();
       if(!list.length){ toast('还没有存档'); return; }
-      var txt = list.map(function(s, i){ return (i + 1) + '. ' + s.name + '（' + (s.data && s.data.units ? s.data.units.length : 0) + ' 人 · ' + (s.data && s.data.started ? ('第 ' + s.data.round + ' 回合') : '未开战') + '）'; }).join(' / ');
+      var txt = list.map(function(s, i){ var brief = s.intro ? (' · ' + (s.intro.length > 24 ? s.intro.slice(0, 24) + '…' : s.intro)) : ''; return (i + 1) + '. ' + s.name + brief + '（' + (s.data && s.data.units ? s.data.units.length : 0) + ' 人 · ' + (s.data && s.data.started ? ('第 ' + s.data.round + ' 回合') : '未开战') + '）'; }).join(' / ');
       window.__ui.promptBox('输入序号读取，输入「删 序号」删除；' + txt, '1', function(v){
         var s0 = String(v || '').trim();
         var del = /^删\s*(\d+)$/.exec(s0);
@@ -12426,7 +12556,9 @@ details.fb-ring[open]>summary{margin-bottom:6px}
         var n = Number(s0) - 1;
         if(!list[n]){ toast('没有这个序号'); return; }
         confirmBox('读取「' + list[n].name + '」会覆盖当前战斗（当前 ' + (C.units || []).length + ' 人），确定？', function(){
-          C = norm(list[n].data); persist(); selId = C.activeId || (C.units[0] || {}).id || '';
+          C = norm(list[n].data);
+          C.intro = String(list[n].intro || ''); C.note = String(list[n].note || '');
+          persist(); selId = C.activeId || (C.units[0] || {}).id || '';
           aim = null; multiSel = []; dodgeAim = null;
           toast('已读取：' + list[n].name);
           render();

@@ -863,8 +863,12 @@ const DEFAULT_REACTIONS = [
   {id:'rex3', name:'熄灭（示例）', a:'', b:'', consume:[], gain:[], dmg:'', note:'示例：把 a 选为「燃烧」、b 选为「潮湿」，移除两种状态不附加。'}
 ];
 /* 版本与更新日志：每次更新版号 +0.1，并写出实现的功能 */
-const APP_VERSION = '4.4';
+const APP_VERSION = '4.5';
 const APP_CHANGELOG = [
+  {v:'4.5', d:'2026-12-15', items:[
+    '状态效果新增「点燃附魔」：可指定法术分类命中时附加淡紫火焰持续伤害（默认 1+属性/10、5 回合）',
+    '新增「助燃」联动：被点燃单位受到施加者攻击伤害提高（增伤%可配置）'
+  ]},
   {v:'4.4', d:'2026-12-15', items:[
     '战斗界面按钮按开战前后分阶段显示，开战后隐藏地图编辑与配置按钮',
     '存战升级为遭遇准备板，可填写开场描述与 GM 备注，读战列表显示摘要',
@@ -1081,6 +1085,7 @@ function effSummary(eff){
       if(o.k==='res') return EFF_RES_NAME(o.res||'hp') + ' ' + opSignOf(o) + valText(o);
       if(o.k==='shield') return '护盾 ' + opSignOf(o) + valText(o);
       if(o.k==='sum'){ var sm2 = (S.summonLib||[]).filter(function(x){ return x.id === o.sid; })[0]; return '召唤「' + (sm2 ? (sm2.name||'召唤物') : '已删除召唤物') + '」' + (o.turns ? ' ' + o.turns + ' 回合' : ''); }
+      if(o.k==='enkindle'){ return '点燃附魔：' + esc(o.cats||'死灵') + '类法术命中附加「' + esc(o.name||'死火') + '」' + (o.turns||5) + '回合（1+' + effAttrName(o.attr||'jing') + '/10）' + (Number(o.boost)>0 ? '，助燃增伤' + Number(o.boost) + '%' : ''); }
       return effAttrName(o.stat) + ' ' + opSignOf(o) + valText(o);
     }).join('，');
     return effTriggerName(b.at) + '：' + (ops || '空');
@@ -1238,11 +1243,19 @@ function sanitizeEffLib(list){
       b.ops = Array.isArray(b.ops) ? b.ops.filter(function(o){ return o && typeof o==='object'; }) : [];
       b.ops.forEach(function(o){
         if(!o.id) o.id = uid();
-        if(o.k !== 'dmg' && o.k !== 'stat' && o.k !== 'res' && o.k !== 'apply' && o.k !== 'shield' && o.k !== 'sum') o.k = 'dmg';
+        if(o.k !== 'dmg' && o.k !== 'stat' && o.k !== 'res' && o.k !== 'apply' && o.k !== 'shield' && o.k !== 'sum' && o.k !== 'enkindle') o.k = 'dmg';
         if(o.k === 'apply'){ o.eid = o.eid || ''; if(o.turns == null || o.turns === '') o.turns = 2; o.stacks = Math.max(1, Number(o.stacks) || 1); }
         if(o.k === 'sum'){
           if(o.turns == null || o.turns === '') o.turns = 0;
           delete o.v; delete o.src;
+        }
+        if(o.k === 'enkindle'){
+          o.cats = String(o.cats || '死灵');
+          o.attr = EFF_ATTRS.some(function(a){ return a[0] === o.attr; }) ? o.attr : 'jing';
+          o.turns = (o.turns == null || o.turns === '') ? 5 : o.turns;
+          o.name = String(o.name || '死火');
+          o.boost = (o.boost == null || o.boost === '') ? 20 : (Number(o.boost) || 0);
+          delete o.v; delete o.src; delete o.eid; delete o.sid; delete o.stat; delete o.res; delete o.stacks;
         }
         if(o.k === 'dmg' && (o.v === null || o.v === undefined || o.v === '')) o.v = '1d6';
         if(o.k === 'dmg') o.src = (o.src === 'own') ? 'own' : 'src';
@@ -1257,7 +1270,7 @@ function sanitizeEffLib(list){
     return e;
   });
 }
-var OP_KIND_KEYS = ['dmg', 'stat', 'res', 'shield', 'apply', 'sum'];
+var OP_KIND_KEYS = ['dmg', 'stat', 'res', 'shield', 'apply', 'sum', 'enkindle'];
 /* ---------- 本机存储统一入口：键名集中在 LSK，读写失败统一记录 ---------- */
 var LSK = {
   char: 'chartool', charPrev: 'chartool_prev', charBak: 'chartool_bak', charUI: 'chartool_ui',
@@ -1491,6 +1504,13 @@ function normalizeBlockOps(list, pool, isSpec){
         } else if(o.k === 'sum'){
           if(o.turns == null || o.turns === '') o.turns = 0;
           delete o.v; delete o.src;
+        } else if(o.k === 'enkindle'){
+          if(!o.cats) o.cats = '死灵';
+          if(!EFF_ATTRS.some(function(a){ return a[0] === o.attr; })) o.attr = 'jing';
+          if(o.turns == null || o.turns === '') o.turns = 5;
+          if(!o.name) o.name = '死火';
+          if(o.boost == null || o.boost === '') o.boost = 20;
+          delete o.v; delete o.src; delete o.eid; delete o.sid; delete o.stat; delete o.res; delete o.stacks;
         } else {
           if(o.v == null || o.v === '') o.v = '1d6';
           if(o.src !== 'own') o.src = 'src';
@@ -5360,7 +5380,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
 function specUseName(it){ return (Array.isArray(it.uses) && it.uses[0]) ? it.uses[0] : '非战斗'; }
 function isCombatSpec(it){ return specUseName(it) === '战斗'; }
 /* ---------- 效果项行：专长与状态库共用同一套 ---------- */
-var OP_KINDS = [['dmg','造成伤害'],['stat','属性变化'],['res','资源变化'],['shield','给予护盾'],['apply','施加状态'],['sum','召唤']];
+var OP_KINDS = [['dmg','造成伤害'],['stat','属性变化'],['res','资源变化'],['shield','给予护盾'],['apply','施加状态'],['sum','召唤'],['enkindle','点燃附魔']];
 var OP_OPS = [['=','='],['+','+'],['-','−'],['*','×'],['/','÷']];
 function opSignOf(o){ var s = String((o && o.op) || ''); if(s === '-' || s === '*' || s === '/' || s === '=') return s; return (Number(o && o.v) < 0) ? '-' : '+'; }
 function valText(o){ return (o && o.v != null) ? String(o.v) : ''; }
@@ -5511,6 +5531,12 @@ function opRowHtml(pre, bi, oi, o, opt){
     if(!sopts2) sopts2 = '<option value="">图鉴里还没有召唤物</option>';
     h += '<select data-' + pre + 'sm="' + key + '">' + sopts2 + '</select>';
     h += '<span class="fxnum"><input data-' + pre + 't="' + key + '" value="' + esc(o.turns == null ? 0 : o.turns) + '" style="width:118px" title="持续回合，可写公式"><i>回合</i></span>';
+  } else if(o.k === 'enkindle'){
+    h += '<span class="fxnum"><input data-' + pre + 'ecat="' + key + '" value="' + esc(o.cats || '死灵') + '" style="width:118px" title="命中时附带点燃的法术分类，逗号分隔"><i>分类</i></span>';
+    h += '<select data-' + pre + 'eattr="' + key + '">' + EFF_ATTRS.map(function(a){ return '<option value="' + a[0] + '"' + (o.attr === a[0] ? ' selected' : '') + '>' + a[1] + '</option>'; }).join('') + '</select>';
+    h += '<span class="fxnum"><input data-' + pre + 'eturns="' + key + '" value="' + (o.turns == null ? 5 : o.turns) + '" style="width:64px" title="点燃持续回合"><i>回合</i></span>';
+    h += '<span class="fxnum"><input data-' + pre + 'ename="' + key + '" value="' + esc(o.name || '死火') + '" style="width:78px" title="点燃名称"><i>名</i></span>';
+    h += '<span class="fxnum"><input data-' + pre + 'eboost="' + key + '" value="' + (o.boost == null ? 20 : o.boost) + '" style="width:60px" title="被点燃单位受施加者攻击增伤 %，0 为不增伤"><i>增伤%</i></span>';
   } else if(o.k === 'dmg'){
     h += '<div class="fxwrap"><input data-' + pre + 'v="' + key + '" value="' + esc(o.v == null ? '1d6' : o.v) + '" placeholder="5d精神 / 传奇精神*2d协调+1.5"><span class="fxpv" data-' + pre + 'prev="' + key + '">' + esc(diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10})) + '</span></div>';
   }
@@ -5530,6 +5556,7 @@ function bindOpRows(box, it, pre, onChange){
     else if(o.k === 'shield'){ o.v = 0; }
     else if(o.k === 'apply'){ o.eid = o.eid || ((S.effLib && S.effLib[0]) ? S.effLib[0].id : ''); o.turns = Math.max(1, Number(o.turns) || 2); o.stacks = Math.max(1, Number(o.stacks) || 1); }
     else if(o.k === 'sum'){ o.sid = o.sid || ((S.summonLib && S.summonLib[0]) ? S.summonLib[0].id : ''); o.turns = Math.max(0, Number(o.turns) || 0); }
+    else if(o.k === 'enkindle'){ o.cats = o.cats || '死灵'; o.attr = o.attr || 'jing'; o.turns = (o.turns == null ? 5 : Math.max(1, Number(o.turns) || 5)); o.name = o.name || '死火'; o.boost = (o.boost == null ? 20 : (Number(o.boost) || 0)); }
     else if(o.k === 'dmg'){ o.v = (o.v == null || typeof o.v === 'number') ? '1d6' : o.v; }
     onChange();
   }; });
@@ -5556,6 +5583,11 @@ function bindOpRows(box, it, pre, onChange){
     };
     el.onchange = function(){ onChange(); };
   });
+  pick('ecat').forEach(function(el){ el.oninput = function(){ opOf(el, 'ecat').cats = el.value; }; el.onchange = function(){ onChange(); }; });
+  pick('eattr').forEach(function(el){ el.onchange = function(){ opOf(el, 'eattr').attr = el.value; onChange(); }; });
+  pick('eturns').forEach(function(el){ el.oninput = function(){ var o = opOf(el, 'eturns'); var s = String(el.value || '').trim(); if(/^\d+$/.test(s)) o.turns = Math.max(1, Number(s) || 1); }; el.onchange = function(){ onChange(); }; });
+  pick('ename').forEach(function(el){ el.oninput = function(){ opOf(el, 'ename').name = el.value; }; el.onchange = function(){ onChange(); }; });
+  pick('eboost').forEach(function(el){ el.oninput = function(){ opOf(el, 'eboost').boost = Number(el.value) || 0; }; el.onchange = function(){ onChange(); }; });
 }
 /* 时机块头：专长用 pre='sp'（data-spat / data-spaddop / data-spdelblock），状态库用 pre='' */
 function blockHeadHtml(pre, bi, b, addLabel, hints, trigs){
@@ -9020,7 +9052,8 @@ details.fb-ring[open]>summary{margin-bottom:6px}
         dots:Array.isArray(u.dots) ? u.dots.filter(function(x){ return x && x.v; }).map(function(x){
           return {id:x.id || ('d' + Math.random().toString(36).slice(2, 7)), name:String(x.name || '持续伤害'), v:x.v,
             src:(x.src === 'own' ? 'own' : 'src'), srcId:x.srcId || '',
-            turns:Math.max(0, Number(x.turns) || 0), stacks:Math.max(1, Number(x.stacks) || 1)};
+            turns:Math.max(0, Number(x.turns) || 0), stacks:Math.max(1, Number(x.stacks) || 1),
+            boost:(x.boost == null ? 0 : Number(x.boost) || 0), tag:String(x.tag || '')};
         }) : [],
         mods:(u.mods && typeof u.mods === 'object' && !Array.isArray(u.mods)) ? u.mods : {}
       };
@@ -9507,7 +9540,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
       if(o.k === 'stat') return;
       if(o.k !== 'dmg') return;
       var r = rollDiceExprTotal(o.v, statsOfU(u).F);
-      var dmg = Math.max(0, Math.round(r.total));
+      var dmg = Math.round(Math.max(0, Math.round(r.total)) * fuelBonus(u, target));
       var mS = applyStrike(target, dmg);
       log(u.name + ' 使用专长「' + (spec.name || '专长') + '」对 ' + target.name + ' 造成 ' + mS.fin + ' 伤害 ' + (o.v || '0') + hitText(mS) + '，剩余 HP ' + target.hp);
       if(target.hp <= 0) log(target.name + ' 倒下了');
@@ -9797,7 +9830,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     var ok = dfn >= atk;                 /* 同值被动方胜 */
     var txt = '闪避 ' + B.f + '+1D' + B.f + '+1D' + B.f + ' = ' + dfn + ' vs 法术强度 ' + atk;
     if(!ok){
-      var m = applyStrike(u, q.dmg);
+      var m = applyStrike(u, Math.round(q.dmg * fuelBonus(srcU, u)));
       log(u.name + ' 撤离闪避失败：' + txt + '，原地承受 ' + m.fin + ' 伤害，剩余 HP ' + u.hp);
       commit();
       return;
@@ -9834,6 +9867,42 @@ details.fb-ring[open]>summary{margin-bottom:6px}
   }
   /* 格挡不再设上限：属性值只作为「防御成功补满到多少」的基准 */
   function clampBlock(u){ void u; }
+  /* 点燃附魔：施法者携带 enkindle 状态时，匹配分类的法术命中附加死火 dot */
+  function enkindleOpsOf(u){
+    var out = [];
+    (u && u.effs || []).forEach(function(x){
+      var def = effDef(x.eid); if(!def) return;
+      (def.blocks || []).forEach(function(b){
+        (b.ops || []).forEach(function(o){ if(o.k === 'enkindle') out.push(o); });
+      });
+    });
+    return out;
+  }
+  function enkindleDots(u, sp, o){
+    if(!u || !sp || !o || (Number(o.hp) || 0) <= 0) return;
+    var spCats = Array.isArray(sp.cats) ? sp.cats : [];
+    enkindleOpsOf(u).forEach(function(op){
+      var matchCats = String(op.cats || '').split(/[,，、\s]+/).filter(Boolean);
+      if(!matchCats.length) return;
+      if(!matchCats.some(function(cat){ return spCats.indexOf(cat) >= 0; })) return;
+      var attrCn = effAttrName(op.attr || 'jing');
+      var turns = Math.max(1, Math.round(Number(op.turns) || 5));
+      var name = String(op.name || '死火');
+      var boost = (op.boost == null ? 0 : Number(op.boost) || 0);
+      o.dots = o.dots || [];
+      o.dots.push({id:'d' + Math.random().toString(36).slice(2, 7), name:name, v:'1+' + attrCn + '/10', src:'src', srcId:u.id, turns:turns, stacks:1, boost:boost, tag:'enkindle'});
+      log(o.name + ' 被「' + name + '」点燃（' + turns + ' 回合，1+' + attrCn + '/10）');
+    });
+  }
+  /* 助燃：目标身上的点燃 dot 若来自当前攻击者，则按增伤%提高本次伤害 */
+  function fuelBonus(att, def){
+    if(!att || !def || !Array.isArray(def.dots) || !def.dots.length) return 1;
+    var bonus = 0;
+    def.dots.forEach(function(d){
+      if(d && Number(d.boost) > 0 && d.srcId === att.id) bonus += Number(d.boost);
+    });
+    return 1 + bonus / 100;
+  }
   function applyStrike(o, raw){
     var st = statsOfU(o);
     var armor = Math.max(0, Math.round(Number(st.def) || 0));
@@ -10187,9 +10256,10 @@ details.fb-ring[open]>summary{margin-bottom:6px}
               extra += '；矢量被全遮挡障碍拦截，' + oh.txt + '，' + o.name + ' 未受影响';
               return;
             }
+            enkindleDots(u, sp, o);
             if(ob && ob.cover === 'half'){
               var oh2 = hitObstacle(ob, Math.round(d1.raw / 2), u);
-              var m2 = applyStrike(o, Math.round(d1.raw / 2));
+              var m2 = applyStrike(o, Math.round(d1.raw * fuelBonus(u, o) / 2));
               extra += '；半遮挡分摊，' + oh2.txt + '；对 ' + o.name + ' 造成 ' + m2.fin + ' 伤害，剩余 HP ' + o.hp;
               return;
             }
@@ -10202,7 +10272,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
                 return;
               }
             }
-            var m = applyStrike(o, d1.raw);
+            var m = applyStrike(o, Math.round(d1.raw * fuelBonus(u, o)));
             if(m.fin > 0){ fireHitTrigger(u, 'deal'); fireHitTrigger(o, 'take'); }
             extra += '；对 ' + o.name + ' 造成 ' + m.fin + ' 伤害，' + d1.txt + hitText(m) + '，剩余 HP ' + o.hp;
           });
@@ -11043,7 +11113,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     var note = '';
     if(dfn >= atk){ note = '闪避成功，未命中'; }
     else {
-      var dmg = Math.max(0, Math.round(A.dmg));
+      var dmg = Math.round(Math.max(0, Math.round(A.dmg)) * fuelBonus(e, tgt));
       var m = applyStrike(tgt, dmg);
       if(m.fin > 0){ fireHitTrigger(e, 'deal'); fireHitTrigger(tgt, 'take'); }
       note = '命中，伤害 ' + dmg + hitText(m) + ' → 实扣 ' + m.fin + '，剩余 HP ' + tgt.hp;
@@ -11105,6 +11175,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     }
     var base = Math.max(0, Math.round(A.dmg));
     var dmg = Math.round((base + (Number(weapon) || 0) + (Number(extra) || 0)));
+    dmg = Math.round(dmg * fuelBonus(att, def));
     var note = '';
  var dodgeOk = (counter === 'dodge' && dfn >= atk); /* 同值被动方胜 */
     var blockOk = (counter === 'block' && dfn >= atk);
@@ -11214,9 +11285,12 @@ details.fb-ring[open]>summary{margin-bottom:6px}
           }).join('');
           chips += dots.map(function(d){
             var dt = Math.max(0, Number(d.turns) || 0);
-            return '<span class="fb-chip" style="background:#3a2222;border-color:#6b3030;color:#f0a0a0" title="持续伤害，每个回合开始时结算：' + esc(String(d.v || '')) + '，每层">' +
-              esc(d.name || '持续伤害') + ' <b style="color:#f08a8a">' + dt + ' 回合</b>' +
-              ' <em class="fb-chipsum" style="color:#f0a0a0">伤害 ' + esc(String(d.v || '')) + '</em>' +
+            var kindled = d.tag === 'enkindle';
+            var st = kindled ? 'background:#2a2133;border-color:#5b3d7a;color:#c9a8f0' : 'background:#3a2222;border-color:#6b3030;color:#f0a0a0';
+            var sub = kindled ? '#b58cf0' : '#f08a8a';
+            return '<span class="fb-chip" style="' + st + '" title="持续伤害，每个回合开始时结算：' + esc(String(d.v || '')) + '，每层">' +
+              esc(d.name || '持续伤害') + ' <b style="color:' + sub + '">' + dt + ' 回合</b>' +
+              ' <em class="fb-chipsum" style="color:' + sub + '">伤害 ' + esc(String(d.v || '')) + '</em>' +
               (Number(d.stacks) > 1 ? ' <b style="color:#9fd0ff">×' + d.stacks + ' 层</b>' : '') + '</span>';
           }).join('');
           return '<div class="fb-chips" style="padding-left:29px">' + chips + '</div>';

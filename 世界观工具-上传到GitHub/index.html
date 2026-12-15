@@ -8575,7 +8575,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
   function blank(){
     return {v:1, started:false, round:0, activeId:'', cellMeters:1.5, gw:12, gh:9,
       ff:false, surprise:[], snap:null, hmap:[], obs:[], ground:[], fled:[], dodge:[],
-      rein:[], ai:[], fow:false, hnum:1, form:null,
+      rein:[], ai:[], fow:false, hnum:1, aiManual:false, aiLevel:0, queue:[], form:null,
       camps:[{id:'k1', name:'蓝方', color:'#5b8def'}, {id:'k2', name:'红方', color:'#f87171'}],
       units:[], log:[]};
   }
@@ -9772,6 +9772,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     }
     log(u.name + ' 使用' + castType + '魔法「' + (sp.name || '未命名') + '」' + (cost ? '，魔力 −' + cost : '') +
       (hpCost ? '，生命 −' + hpCost : '') + (apCost + typeAp ? '，行动力 −' + (apCost + typeAp) : '') + matLog + (castAp ? '，吟唱 −' + castAp + ' AP' : '') + coolLog + extra);
+    u.did = true;
     return true;
   }
   function fightBusy(){
@@ -10032,6 +10033,102 @@ details.fb-ring[open]>summary{margin-bottom:6px}
       log('援军入场：' + campName(g.camp));
     });
   }
+  function aiIntent(u){
+    if(!u || !C || !C.started) return '';
+    if((C.ai || []).indexOf(u.camp) < 0) return '';
+    var foes = C.units.filter(function(x){ return x.camp !== u.camp && (Number(x.hp) || 0) > 0; });
+    if(!foes.length) return '意图：无目标，将结束回合';
+    if(Number(C.aiLevel) >= 2){
+      foes.sort(function(a, b){ return (Number(a.hp) || 0) - (Number(b.hp) || 0); });
+    } else {
+      foes.sort(function(a, b){ return distMeters(u, a) - distMeters(u, b); });
+    }
+    var tg = foes[0];
+    var d = distMeters(u, tg);
+    var reach = battleAttrs(u).melee + 1e-9;
+    var txt = '意图：' + (d <= reach ? '攻击 ' + tg.name : '靠近并攻击 ' + tg.name + '（距离 ' + metersText(d) + '）');
+    if(u.ap < 2) txt += '，AP 不足';
+    return txt;
+  }
+  function aiCast(u, tg){
+    var src = srcOf(u); if(!src || !src.obj) return false;
+    var spells = (S.spells || []).filter(function(s){ return usableSpellIds(src.obj).indexOf(s.id) >= 0 && spellEquipOk(s, src.obj); });
+    for(var i = 0; i < spells.length; i++){
+      var sp = spells[i];
+      var fx = (typeof charSpellFx === 'function') ? charSpellFx(sp, src.obj) : (Array.isArray(sp.fx) ? sp.fx : []);
+      var hasDmg = (fx || []).some(function(f){ return f && f.k === 'dmg'; });
+      if(!hasDmg) continue;
+      var rng = spellRange(sp);
+      if(rng !== null && distMeters(u, tg) > rng) continue;
+      if(!coolReady(u, sp)) continue;
+      var cost = 0, apCost = 0, hpCost = 0;
+      (sp.costs || []).forEach(function(x){
+        if(x.mode === 'special') return;
+        var n = Number(x.v) || 0;
+        if(/行动|AP/i.test(x.k || '')) apCost += n;
+        else if(/生命|HP|血量|气血/i.test(x.k || '')) hpCost += n;
+        else cost += n;
+      });
+      var typeAp = sp.castType === '强制瞬发' ? 3 : (sp.castType === '瞬发' ? 1 : 2);
+      if(u.mp < cost || u.hp <= hpCost || u.ap < apCost + typeAp) continue;
+      if(castSpell(u, sp, {x: tg.px, y: tg.py})){
+        log(u.name + ' 由 AI 指挥施放「' + (sp.name || '魔法') + '」');
+        return true;
+      }
+    }
+    return false;
+  }
+  function aiAct(u){
+    if(!u || !C || !C.started) return false;
+    if((Number(u.hp) || 0) <= 0) return false;
+    var foes = C.units.filter(function(x){ return x.camp !== u.camp && (Number(x.hp) || 0) > 0; });
+    if(!foes.length){ log(u.name + ' 没有可攻击的目标'); return false; }
+    if(Number(C.aiLevel) >= 2){
+      foes.sort(function(a, b){ return (Number(a.hp) || 0) - (Number(b.hp) || 0); });
+    } else {
+      foes.sort(function(a, b){ return distMeters(u, a) - distMeters(u, b); });
+    }
+    var tg = foes[0];
+    var ba = battleAttrs(u);
+    var reach = ba.melee + 1e-9;
+    var per = ba.perAp > 0 ? ba.perAp : C.cellMeters;
+    var guard = 0;
+    while(distMeters(u, tg) > reach && u.ap > 0 && guard++ < 40){
+      var best = null, bd = 1e9;
+      for(var dy = -1; dy <= 1; dy++){
+        for(var dx = -1; dx <= 1; dx++){
+          if(!dx && !dy) continue;
+          var nx = Math.round(u.px) + dx, ny = Math.round(u.py) + dy;
+          if(nx < 0 || ny < 0 || nx > C.gw || ny > C.gh) continue;
+          if(C.units.some(function(o){ return o.id !== u.id && o.px === nx && o.py === ny; })) continue;
+          if((C.obs || []).some(function(o){ return o.x === nx && o.y === ny && (Number(o.hp) || 0) > 0; })) continue;
+          var dd = Math.sqrt(Math.pow(tg.px - nx, 2) + Math.pow(tg.py - ny, 2));
+          if(dd < bd){ bd = dd; best = {x:nx, y:ny}; }
+        }
+      }
+      if(!best) break;
+      var need = Math.max(0, Math.ceil(C.cellMeters / per - 1e-9));
+      if(need > u.ap) break;
+      u.ap -= need;
+      u.mv = (Number(u.mv) || 0) + C.cellMeters;
+      u.mvAp = (Number(u.mvAp) || 0) + need;
+      u.px = best.x; u.py = best.y;
+      applyGround(u);
+    }
+    if((Number(u.hp) || 0) <= 0) return true;
+    if(Number(C.aiLevel) >= 1 && aiCast(u, tg)) return true;
+    if(u.ap >= 2){
+      var mode = distMeters(u, tg) <= reach ? 'melee' : 'ranged';
+      if(mode === 'ranged' && distMeters(u, tg) > 6 * (Number(C.cellMeters) || 1.5)){
+        log(u.name + ' 由 AI 指挥，射程外无法攻击');
+      } else {
+        u.ap -= 2;
+        rollAttack(u, tg, mode, 'block', 0, 0, '', 0);
+        log(u.name + ' 由 AI 指挥' + (mode === 'melee' ? '近战' : '远程') + '攻击 ' + tg.name);
+      }
+    }
+    return true;
+  }
   function aiPlay(){
     if(aiBusy) return;
     var u = activeUnit();
@@ -10040,50 +10137,48 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     aiBusy = true;
     try{
       if((Number(u.hp) || 0) <= 0){ aiBusy = false; nextTurn(); return; }
-      var foes = C.units.filter(function(x){ return x.camp !== u.camp && (Number(x.hp) || 0) > 0; });
-      if(!foes.length){ log(u.name + ' 没有可攻击的目标，结束回合'); aiBusy = false; nextTurn(); return; }
-      foes.sort(function(a, b){ return distMeters(u, a) - distMeters(u, b); });
-      var tg = foes[0];
-      var ba = battleAttrs(u);
-      var reach = ba.melee + 1e-9;
-      var per = ba.perAp > 0 ? ba.perAp : C.cellMeters;
-      var guard = 0;
-      while(distMeters(u, tg) > reach && u.ap > 0 && guard++ < 40){
-        var best = null, bd = 1e9;
-        for(var dy = -1; dy <= 1; dy++){
-          for(var dx = -1; dx <= 1; dx++){
-            if(!dx && !dy) continue;
-            var nx = Math.round(u.px) + dx, ny = Math.round(u.py) + dy;
-            if(nx < 0 || ny < 0 || nx > C.gw || ny > C.gh) continue;
-            if(C.units.some(function(o){ return o.id !== u.id && o.px === nx && o.py === ny; })) continue;
-            if((C.obs || []).some(function(o){ return o.x === nx && o.y === ny && (Number(o.hp) || 0) > 0; })) continue;
-            var dd = Math.sqrt(Math.pow(tg.px - nx, 2) + Math.pow(tg.py - ny, 2));
-            if(dd < bd){ bd = dd; best = {x:nx, y:ny}; }
-          }
-        }
-        if(!best) break;
-        var need = Math.max(0, Math.ceil(C.cellMeters / per - 1e-9));
-        if(need > u.ap) break;
-        u.ap -= need;
-        u.mv = (Number(u.mv) || 0) + C.cellMeters;
-        u.mvAp = (Number(u.mvAp) || 0) + need;
-        u.px = best.x; u.py = best.y;
-        applyGround(u);
-      }
-      if((Number(u.hp) || 0) > 0 && u.ap >= 2){
-        var mode = distMeters(u, tg) <= reach ? 'melee' : 'ranged';
-        if(mode === 'ranged' && distMeters(u, tg) > 6 * (Number(C.cellMeters) || 1.5)){
-          log(u.name + ' 由 AI 指挥，射程外无法攻击');
-        } else {
-          u.ap -= 2;
-          rollAttack(u, tg, mode, 'block', 0, 0, '', 0);
-          log(u.name + ' 由 AI 指挥' + (mode === 'melee' ? '近战' : '远程') + '攻击 ' + tg.name);
-        }
-      }
+      aiAct(u);
     } finally {
       aiBusy = false;
     }
     setTimeout(function(){ if(C && C.started) nextTurn(); }, 380);
+  }
+  function aiStep(){
+    var u = activeUnit();
+    if(!u || !C || !C.started) return;
+    if((C.ai || []).indexOf(u.camp) < 0){ toast('当前单位不属于 AI 接管阵营'); return; }
+    if(aiBusy) return;
+    aiBusy = true;
+    try{
+      if((Number(u.hp) || 0) <= 0){ aiBusy = false; nextTurn(); return; }
+      aiAct(u);
+    } finally {
+      aiBusy = false;
+    }
+    commit(); render();
+  }
+  function waitNow(){
+    var u = actingUnit();
+    if(!u || !C || !C.started){ toast('还没有开始战斗'); return; }
+    if(!canControl(u) && !isAdmin()){ toast('不是你能操作的单位'); return; }
+    if(turnLocked(u)){ toast(lockTip(u)); return; }
+    if(u.waited === C.round){ toast('本回合已经等待过'); return; }
+    if(u.did){ toast('已经行动过，不能等待'); return; }
+    u.waited = C.round;
+    u.did = true;
+    log(u.name + ' 等待，延后到本轮末');
+    u.acted = C.round + 1;
+    fireEff(u, 'turnEnd'); tickEff(u);
+    nextTurn();
+  }
+  function passTurn(){
+    var u = actingUnit();
+    if(!u || !C || !C.started){ toast('还没有开始战斗'); return; }
+    if(!canControl(u) && !isAdmin()){ toast('不是你能操作的单位'); return; }
+    log(u.name + ' 空过本回合');
+    u.acted = C.round + 1;
+    fireEff(u, 'turnEnd'); tickEff(u);
+    nextTurn();
   }
   function timelineRows(n){
     var o = alive(); if(!o.length) return [];
@@ -10130,7 +10225,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
       }
       C.units.forEach(function(u){
         u.ap = u.apMax; u.mv = 0; u.mvAp = 0; u.block = 0;
-        u.bonusUsed = 0; u.reactUsed = 0; u.acted = 0;
+        u.bonusUsed = 0; u.reactUsed = 0; u.acted = 0; u.waited = 0; u.did = false;
         if(u.cds) Object.keys(u.cds).forEach(function(k){
           var n = (Number(u.cds[k]) || 0) - 1;
           if(n > 0) u.cds[k] = n; else delete u.cds[k];
@@ -10147,12 +10242,12 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     var u = o[i];
     if(!C.started) C.started = true;
     selId = u.id;
-    u.mv = 0; u.mvAp = 0; u.instUsed = 0; u.instTgt = []; u.bonusUsed = 0;
+    u.mv = 0; u.mvAp = 0; u.instUsed = 0; u.instTgt = []; u.bonusUsed = 0; u.did = false;
     log('轮到 ' + u.name + ' 行动');
     fireEff(u, 'turnStart');
     takeSnap();
     commit();
-    if((C.ai || []).indexOf(u.camp) >= 0) setTimeout(aiPlay, 420);
+    if((C.ai || []).indexOf(u.camp) >= 0 && !C.aiManual) setTimeout(aiPlay, 420);
   }
   /* 同阵营连续轮次内，可自由切到本阵营尚未行动的单位 */
   function sameCampPending(){
@@ -10166,7 +10261,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     if(prev){ prev.acted = C.round + 1; fireEff(prev, 'turnEnd'); tickEff(prev); }
     var u = list[0];
     C.activeId = u.id; selId = u.id;
-    u.mv = 0; u.mvAp = 0; u.instUsed = 0; u.instTgt = []; u.bonusUsed = 0;
+    u.mv = 0; u.mvAp = 0; u.instUsed = 0; u.instTgt = []; u.bonusUsed = 0; u.did = false;
     log('切换行动：' + u.name);
     fireEff(u, 'turnStart');
     takeSnap();
@@ -10368,6 +10463,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     log('反应·借机攻击：' + e.name + ' → ' + tgt.name + '，力量对抗 ' + atk + ' vs 闪避 ' + dfn + '，' + note);
   }
   function rollAttack(att, def, mode, counter, weapon, extra, guardId, luckN){
+    if(att) att.did = true;
     var a = srcOf(att), d = srcOf(def);
     if(!a || !d) return;
     var A = statsOfU(att);
@@ -10684,6 +10780,9 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     h += '</div></div>';
     if(aimSp) h += '<div class="fb-rule">施法中：点交点作为落点（射程 ' + rangeText(aimSp) + '、范围 ' + areaText(aimSp) + '），按住拖框可框选目标并计算最佳落点，点「取消施法」退出。</div>';
     if(aimSp && aim && aim.best) h += '<div class="fb-rule"><b style="color:#f0c674">最佳落点 (' + aim.best.x + ',' + aim.best.y + ')，覆盖 ' + aim.best.hit + ' 个已选单位</b>；点该格即施放。</div>';
+    if(C.started && (C.ai || []).indexOf((activeUnit() || {}).camp) >= 0){
+      h += '<div class="fb-rule" style="color:#e0b34d">' + esc(aiIntent(activeUnit())) + '</div>';
+    }
     h += '</div>';
     return h;
   }
@@ -10879,6 +10978,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     if(!it) return;
     if(Number(u.bonusUsed) > 0){ toast('附赠已用'); return; }
     u.bonusUsed = 1;
+    u.did = true;
     var sp = null;
     (it.spellIds || []).forEach(function(id){
       if(sp) return;
@@ -11015,6 +11115,8 @@ details.fb-ring[open]>summary{margin-bottom:6px}
         (isAdmin() ? '<button id="fbAddCamp">＋ 阵营</button>' : '') +
         (isAdmin() && !started ? '<button id="fbStart" class="primary">开始战斗</button>' : '') +
         (started ? '<button id="fbNext"' + (canEndTurn() ? ' class="primary"' : ' disabled title="还没轮到你"') + '>结束回合</button>' : '') +
+        (started && canEndTurn() ? '<button id="fbWait">等待</button><button id="fbPass">空过</button>' : '') +
+        (started && C.aiManual && (C.ai || []).indexOf((activeUnit() || {}).camp) >= 0 && isAdmin() ? '<button id="fbAiStep" class="primary">AI 行动</button>' : '') +
         (started && sameCampPending().length && (isAdmin() || canControl(actingUnit())) ? '<button id="fbSwitch">换人</button>' : '') +
         (C.snap ? '<button id="fbSnap">回到回合开始</button>' : '') +
         '<button id="fbCol1">序列</button>' +
@@ -11025,6 +11127,8 @@ details.fb-ring[open]>summary{margin-bottom:6px}
         (isAdmin() ? '<label class="fb-num"><input id="fbFow" type="checkbox"' + (C.fow ? ' checked' : '') + '>视野</label>' +
           '<button id="fbHgt">高度数 ' + (Number(C.hnum) !== 0 ? '开' : '关') + '</button>' +
           '<button id="fbAi">AI ' + ((C.ai || []).length ? (C.ai || []).length + ' 方' : '关') + '</button>' +
+          '<button id="fbAiMode">AI ' + (C.aiManual ? '手动' : '自动') + '</button>' +
+          '<button id="fbAiLv">' + (['保守', '标准', '凶悍'][Number(C.aiLevel) || 0] || '保守') + '</button>' +
           '<button id="fbRein">援军 ' + (C.rein || []).length + '</button>' +
           '<button id="fbSave">存战</button><button id="fbLoad">读战</button><button id="fbTheme">亮度</button>' +
           '<button id="fbForm">阵型</button><button id="fbReport">战报</button>' : '') +
@@ -11271,6 +11375,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
             if(need > 0) fireEff(u, 'costAP');
           }
           u.px = x; u.py = y;
+          u.did = true;
           fireEff(u, 'move');
           applyGround(u);
           log(u.name + (crossed ? ' 跃过 ' + crossed.name + ' 移动到 ' : ' 移动到 ') + '(' + x + ',' + y + ')' +
@@ -11677,6 +11782,16 @@ details.fb-ring[open]>summary{margin-bottom:6px}
         commit();
       });
     };
+    var aiModeBtn = q('#fbAiMode');
+    if(aiModeBtn) aiModeBtn.onclick = function(){ C.aiManual = !C.aiManual; log('AI 模式切换为：' + (C.aiManual ? '管理员手动操作' : '自动操作')); commit(); };
+    var aiLvBtn = q('#fbAiLv');
+    if(aiLvBtn) aiLvBtn.onclick = function(){ C.aiLevel = ((Number(C.aiLevel) || 0) + 1) % 3; log('AI 难度切换为：' + (['保守', '标准', '凶悍'][Number(C.aiLevel) || 0] || '保守')); commit(); };
+    var aiStepBtn = q('#fbAiStep');
+    if(aiStepBtn) aiStepBtn.onclick = function(){ aiStep(); };
+    var waitBtn = q('#fbWait');
+    if(waitBtn) waitBtn.onclick = function(){ waitNow(); };
+    var passBtn = q('#fbPass');
+    if(passBtn) passBtn.onclick = function(){ passTurn(); };
     var reinBtn = q('#fbRein');
     if(reinBtn) reinBtn.onclick = function(){
       var cur = (C.rein || []).map(function(g){
@@ -11852,6 +11967,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
         if(spCost > u.mp){ toast('魔力不足：需要 ' + spCost + '，当前 ' + u.mp); return; }
         if(spCost > 0) u.mp -= spCost;
         u.ap = Math.max(0, u.ap - tAp);
+        u.did = true;
         if(st2 === '瞬发'){ u.instUsed = (Number(u.instUsed) || 0) + 1; if(tgtU) u.instTgt = (u.instTgt || []).concat([tgtU.id]); }
         if(!runSpecAct(u, sp, tgtU)) return;
         fireEff(u, 'act');

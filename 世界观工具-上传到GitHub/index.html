@@ -9289,9 +9289,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var srcU = unitById(q.srcId) || {};
     var atk = dodgeAtkValue(srcU);
     var B = statsOfU(u);
-    var dfn = B.f + D(B.f) + D(B.b);
+    var dfn = B.f + D(B.f) + D(B.f);
     var ok = dfn >= atk;                 /* 同值被动方胜 */
-    var txt = '闪避 ' + B.f + '+1D' + B.f + '+1D' + B.b + ' = ' + dfn + ' vs 法术强度 ' + atk;
+    var txt = '闪避 ' + B.f + '+1D' + B.f + '+1D' + B.f + ' = ' + dfn + ' vs 法术强度 ' + atk;
     if(!ok){
       var m = applyStrike(u, q.dmg);
       log(u.name + ' 撤离闪避失败：' + txt + '，原地承受 ' + m.fin + ' 伤害，剩余 HP ' + u.hp);
@@ -9300,6 +9300,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     }
     if(pick.cost > 0){ u.ap = Math.max(0, (Number(u.ap) || 0) - pick.cost); fireEff(u, 'costAP'); }
     u.px = pick.x; u.py = pick.y;
+    u.mv = 0; u.mvAp = 0;               /* 撤离后连续移动记账从落点重新起算 */
     applyGround(u);
     log(u.name + ' 撤离闪避成功：' + txt + '，移到 (' + pick.x + ',' + pick.y + ')，' + (pick.cost > 0 ? 'AP −' + pick.cost : '不额外消耗 AP'));
     commit();
@@ -9830,8 +9831,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         units:JSON.parse(JSON.stringify(C.units || []))};
     }catch(e){ return null; }
   }
+  var logF = 'all';
+  function logKindOf(t){
+    var s = String(t || '');
+    if(/伤害|实扣|倒下/.test(s)) return 'dmg';
+    if(/状态|施加|护盾|格挡|持续伤害/.test(s)) return 'eff';
+    if(/回合|轮|先攻|加入|离开|逃跑|突袭|行动/.test(s)) return 'turn';
+    return 'info';
+  }
   function log(txt){
-    var e = {t:Date.now(), txt:txt, pre:!C.started, snap:snapshotState()};
+    var e = {t:Date.now(), txt:txt, pre:!C.started, snap:snapshotState(), k:logKindOf(txt)};
     C.log.unshift(e);
     C.logAt = e.t;
   }
@@ -10052,7 +10061,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function resetBattle(){
     confirmBox('清空当前战斗？单位、记录、阵营会全部删掉；角色当前的 HP / MP 会写回角色数据。', function(){
       var n = writeBackHpMp();
-      C = blank(); persist();
+      C = blank(); persist(); dodgeAim = null;
       if(n && typeof toast === 'function') toast('已把 ' + n + ' 个角色的 HP / MP 写回角色数据');
       render();
     });
@@ -10304,7 +10313,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         '<span class="fb-rank">' + (i + 1) + '</span>' +
         '<span class="fb-dot" style="background:' + campColor(u.camp) + '"></span>' +
         '<span class="fb-nm">' + esc(u.name) + (mine ? '<em>你</em>' : '') +
-        (u.mid ? '<em class="mid">中途</em>' : '') + (u.kind === 'summon' ? '<em class="mid">召唤物</em>' : '') + '</span>' +
+        (u.mid ? '<em class="mid">中途</em>' : '') + (u.kind === 'summon' ? '<em class="mid">' + esc(ownerNameOf(u) ? (ownerNameOf(u) + '的召唤物') : '召唤物') + '</em>' : '') + '</span>' +
         '<span class="fb-init">先攻 ' + u.init + '</span>' +
         (on ? '<span class="fb-now">行动中</span>' : '') +
         '</div>' +
@@ -10356,15 +10365,21 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function logHtml(){
     var curI = -1;
     (C.log || []).forEach(function(l, i){ if(curI < 0 && l && C.logAt && l.t === C.logAt) curI = i; });
-    var rows = C.log.length ? C.log.map(function(l, i){ return {l:l, i:i}; })
+    var kinds = [['all', '全部'], ['dmg', '伤害'], ['eff', '状态'], ['turn', '回合']];
+    var shown = (C.log || []).filter(function(l){ return logF === 'all' || (l && (l.k || logKindOf(l.txt)) === logF); });
+    var rows = shown.length ? shown.map(function(l){ return {l:l, i:C.log.indexOf(l)}; })
       .sort(function(a, b){ return (Number(b.l.t) || 0) - (Number(a.l.t) || 0); })
       .map(function(x){
         var l = x.l;
         return '<div class="fb-logrow' + (l.snap ? '' : ' nosnap') + (x.i === curI ? ' cur' : '') + '" data-logi="' + x.i + '" title="' +
           (l.snap ? '点击回溯到这条记录时的状态' : '这条记录没有可回溯的状态') + '">' + esc(l.txt) + '</div>';
-      }).join('') : '<div class="fb-empty">还没有记录。</div>';
+      }).join('') : '<div class="fb-empty">' + (C.log.length ? '这类记录还没有。' : '还没有记录。') + '</div>';
     var any = C.log.some(function(l){ return l.snap; });
-    return '<div class="fb-card"><div class="fb-ct">战斗记录<span class="fb-sub">' + C.log.length + ' 条 · 最新在上</span></div><div class="fb-log">' + rows + '</div>' +
+    return '<div class="fb-card"><div class="fb-ct">战斗记录<span class="fb-sub">' + C.log.length + ' 条 · 最新在上</span></div>' +
+      '<div class="chips" id="fbLogF" style="padding:0 10px 8px">' + kinds.map(function(k){
+        return '<span class="stab' + (logF === k[0] ? ' on' : '') + '" data-logf="' + k[0] + '">' + k[1] + '</span>';
+      }).join('') + '</div>' +
+      '<div class="fb-log">' + rows + '</div>' +
       (any ? '<div class="fb-loghint">点任意一条回到当时状态，记录不会消失</div>' : '') + '</div>';
   }
   function gridHtml(){
@@ -10414,7 +10429,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         }
         var hh = heightAt(x, y);
         var isDodge = dodgeCells.some(function(c){ return c.x === x && c.y === y; });
-        h += '<span class="vnode' + (inAim ? ' aim' : '') + (halfAim ? ' halfaim' : '') + (isDodge ? ' dodge' : '') + '" data-cx="' + x + '" data-cy="' + y + '" style="left:' + (x / gw * 100) + '%;top:' + (y / gh * 100) + '%">' +
+        var cellTip = x + ',' + y + ' · 高度 ' + hh;
+        if((C.obs || []).some(function(o){ return Number(o.x) === x && Number(o.y) === y; })) cellTip += ' · 障碍';
+        if((C.ground || []).some(function(g){ return Math.sqrt(Math.pow(x - g.x, 2) + Math.pow(y - g.y, 2)) <= (Number(g.r) || 0) + 1e-9; })) cellTip += ' · 地面';
+        h += '<span class="vnode' + (inAim ? ' aim' : '') + (halfAim ? ' halfaim' : '') + (isDodge ? ' dodge' : '') + '" data-cx="' + x + '" data-cy="' + y + '" title="' + esc(cellTip) + '" style="left:' + (x / gw * 100) + '%;top:' + (y / gh * 100) + '%">' +
           (hh ? '<i class="fb-h">' + hh + '</i>' : '') + '</span>';
       }
     }
@@ -10688,6 +10706,25 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function bind(){
     var pane = document.getElementById('paneFight');
     var q = function(s){ return pane.querySelector(s); };
+    if(!bind.kb){
+      bind.kb = 1;
+      document.addEventListener('keydown', function(e){
+        if(!pane || pane.hidden) return;
+        if(document.getElementById('cfMask') || document.getElementById('pmMask')) return;
+        var tg = e.target || {}, tn = String(tg.tagName || '').toUpperCase();
+        if(tn === 'INPUT' || tn === 'TEXTAREA' || tn === 'SELECT' || tg.isContentEditable) return;
+        if(e.key === ' ' || e.code === 'Space'){
+          if(!C || !C.started) return;
+          var nb = document.getElementById('fbNext');
+          if(nb && !nb.disabled){ e.preventDefault(); nb.click(); }
+          return;
+        }
+        if(e.key === 'Escape'){
+          if(dodgeAim !== null){ dodgeAim = null; render(); e.preventDefault(); return; }
+          if(aim){ aim = null; render(); e.preventDefault(); }
+        }
+      });
+    }
     pane.querySelectorAll('[data-u]').forEach(function(el){
       el.onclick = function(){ selId = el.dataset.u; render(); };
     });
@@ -10957,6 +10994,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var rs = q('#fbReset'); if(rs) rs.onclick = resetBattle;
     pane.querySelectorAll('[data-logi]').forEach(function(el){
       el.onclick = function(){ rewindLog(Number(el.dataset.logi)); };
+    });
+    pane.querySelectorAll('[data-logf]').forEach(function(el){
+      el.onclick = function(){ logF = el.dataset.logf || 'all'; render(); };
     });
     var cb = q('#fbCell');
     if(cb) cb.onchange = function(){ C.cellMeters = Math.max(0.5, Number(cb.value) || 1.5); commit(); };

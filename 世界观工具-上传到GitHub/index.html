@@ -8418,6 +8418,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .vnode:hover{box-shadow:0 0 0 1px rgba(159,208,255,.5)}
 #paneFight .vnode.aim::after{background:rgba(106,155,255,.85);width:4px;height:4px}
 #paneFight .vnode.halfaim::after{background:rgba(106,155,255,.38);width:4px;height:4px}
+#paneFight .vnode.dodge::after{background:rgba(74,222,128,.9);width:6px;height:6px;box-shadow:0 0 6px rgba(74,222,128,.6)}
+#paneFight .fb-dodgelist{display:flex;flex-direction:column;gap:6px;padding:8px 0}
+#paneFight .fb-dodgerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+#paneFight .fb-dodgerow b{color:#e6e8ec;font-size:13px}
+#paneFight .fb-dodgerow em{font-style:normal;color:#aab4c3}
 #paneFight .vnode.aim:hover::after{background:#cfe3ff;width:6px;height:6px}
 #paneFight .fb-h{position:absolute;top:-15px;left:50%;transform:translateX(-50%);font-style:normal;font-size:8px;color:#8fb7e6;pointer-events:none}
 #paneFight .fb-obs{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:5px;display:flex;align-items:center;justify-content:center;z-index:4;background:rgba(90,100,115,.55);border:1px solid #bac4d4;color:#fff;font-size:10px;font-weight:700;overflow:hidden}
@@ -8526,12 +8531,13 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   var C = null, selId = '', curTab = '', fightPending = false;
   var aim = null;   /* 施法瞄准：{spellId, uid}，仅本地，不入同步 */
   var brushArmed = false, brushStart = null;
+  var dodgeAim = null;   /* 撤离选点：C.dodge 的下标，仅本地 */
   function uid2(){ return 'u' + Math.random().toString(36).slice(2, 9); }
   function isAdmin(){ return !!(window.__perm && window.__perm.admin && window.__perm.admin()); }
 
   function blank(){
     return {v:1, started:false, round:0, activeId:'', cellMeters:1.5, gw:12, gh:9,
-      ff:false, surprise:[], snap:null, hmap:[], obs:[], ground:[], fled:[],
+      ff:false, surprise:[], snap:null, hmap:[], obs:[], ground:[], fled:[], dodge:[],
       camps:[{id:'k1', name:'蓝方', color:'#5b8def'}, {id:'k2', name:'红方', color:'#f87171'}],
       units:[], log:[]};
   }
@@ -8610,6 +8616,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         r:Math.max(0, Number(x.r) || 1), eid:String(x.eid)};
     }) : [];
     r.fled = Array.isArray(o.fled) ? o.fled.filter(function(x){ return typeof x === 'string'; }) : [];
+    r.dodge = Array.isArray(o.dodge) ? o.dodge.filter(function(x){ return x && x.uid; }).map(function(x){
+      return {uid:String(x.uid), dmg:Math.max(0, Number(x.dmg) || 0), srcId:String(x.srcId || ''),
+        cx:Number(x.cx) || 0, cy:Number(x.cy) || 0, ar:Math.max(0, Number(x.ar) || 0), txt:String(x.txt || '')};
+    }) : [];
     r.units.forEach(function(u){
       u.px = Math.max(0, Math.min(r.gw, Math.round(u.px)));
       u.py = Math.max(0, Math.min(r.gh, Math.round(u.py)));
@@ -9229,6 +9239,82 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     log('障碍物受到 ' + dmg + ' 伤害，剩余 ' + o.hp + broke);
     return {txt:'障碍 ' + dmg + broke};
   }
+  /* ---------- 撤离闪避：范围效果命中后，用移动距离换一次闪避判定 ---------- */
+  function flushDodge(){
+    var list = C.dodge || [];
+    if(!list.length){ dodgeAim = null; return; }
+    var n = 0;
+    list.forEach(function(q){
+      var u = unitById(q.uid);
+      if(u && (Number(u.hp) || 0) > 0){ applyStrike(u, q.dmg); n++; }
+    });
+    C.dodge = []; dodgeAim = null;
+    if(n) log('未处理的撤离闪避按承受结算 ' + n + ' 个');
+  }
+  function retreatCost(u, dist){
+    var perAp = battleAttrs(u).perAp;
+    if(perAp <= 0) return 999;
+    if(dist <= perAp * 0.5 + 1e-9) return 0;         /* 半 AP 距离内：就地翻滚，不额外扣 AP */
+    return Math.max(1, Math.ceil(dist / perAp - 1e-9));
+  }
+  function retreatCells(u, cx, cy, ar){
+    var out = [];
+    for(var yy = 0; yy <= C.gh; yy++){
+      for(var xx = 0; xx <= C.gw; xx++){
+        var dc = Math.sqrt(Math.pow(xx - cx, 2) + Math.pow(yy - cy, 2));
+        if(dc <= ar + 1e-9) continue;                                   /* 仍在爆炸范围内 */
+        if(C.units.some(function(o){ return o.id !== u.id && o.px === xx && o.py === yy; })) continue;
+        if((C.obs || []).some(function(o){ return o.x === xx && o.y === yy && (Number(o.hp) || 0) > 0; })) continue;
+        var d = Math.sqrt(Math.pow(xx - u.px, 2) + Math.pow(yy - u.py, 2)) * C.cellMeters;
+        var cost = retreatCost(u, d);
+        if(cost > (Number(u.ap) || 0)) continue;
+        out.push({x:xx, y:yy, d:d, cost:cost});
+      }
+    }
+    return out.sort(function(a, b){ return (a.cost - b.cost) || (a.d - b.d); });
+  }
+  function dodgeAtkValue(srcU){
+    var A = statsOfU(srcU);
+    return A.x + D(A.x) + D(A.x);      /* 法术强度：施法者协调对抗 */
+  }
+  function resolveDodge(idx, px, py){
+    var q = (C.dodge || [])[idx];
+    if(!q) return;
+    var u = unitById(q.uid);
+    C.dodge.splice(idx, 1);
+    if(!u || (Number(u.hp) || 0) <= 0){ commit(); return; }
+    var cells = retreatCells(u, q.cx, q.cy, q.ar);
+    var pick = cells.filter(function(c){ return c.x === px && c.y === py; })[0];
+    if(!pick){ toast('那里不是可撤离的落点'); C.dodge.splice(idx, 0, q); commit(); return; }
+    var srcU = unitById(q.srcId) || {};
+    var atk = dodgeAtkValue(srcU);
+    var B = statsOfU(u);
+    var dfn = B.f + D(B.f) + D(B.b);
+    var ok = dfn >= atk;                 /* 同值被动方胜 */
+    var txt = '闪避 ' + B.f + '+1D' + B.f + '+1D' + B.b + ' = ' + dfn + ' vs 法术强度 ' + atk;
+    if(!ok){
+      var m = applyStrike(u, q.dmg);
+      log(u.name + ' 撤离闪避失败：' + txt + '，原地承受 ' + m.fin + ' 伤害，剩余 HP ' + u.hp);
+      commit();
+      return;
+    }
+    if(pick.cost > 0){ u.ap = Math.max(0, (Number(u.ap) || 0) - pick.cost); fireEff(u, 'costAP'); }
+    u.px = pick.x; u.py = pick.y;
+    applyGround(u);
+    log(u.name + ' 撤离闪避成功：' + txt + '，移到 (' + pick.x + ',' + pick.y + ')，' + (pick.cost > 0 ? 'AP −' + pick.cost : '不额外消耗 AP'));
+    commit();
+  }
+  function dodgeTake(idx){
+    var q = (C.dodge || [])[idx];
+    if(!q) return;
+    var u = unitById(q.uid);
+    C.dodge.splice(idx, 1);
+    if(u && (Number(u.hp) || 0) > 0){
+      var m = applyStrike(u, q.dmg);
+      log(u.name + ' 放弃撤离，承受 ' + m.fin + ' 伤害，剩余 HP ' + u.hp);
+    }
+    commit();
+  }
   function distMeters(a, b){
     if(!a || !b) return 0;
     var dx = (Number(a.px) || 0) - (Number(b.px) || 0), dy = (Number(a.py) || 0) - (Number(b.py) || 0);
@@ -9597,6 +9683,15 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
               extra += '；半遮挡分摊，' + oh2.txt + '；对 ' + o.name + ' 造成 ' + m2.fin + ' 伤害，剩余 HP ' + o.hp;
               return;
             }
+            if(ar > 0 && o.id !== u.id){
+              var rc = retreatCells(o, cell.x, cell.y, ar);
+              if(rc.length){
+                C.dodge = C.dodge || [];
+                C.dodge.push({uid:o.id, dmg:d1.raw, srcId:u.id, cx:cell.x, cy:cell.y, ar:ar, txt:d1.txt});
+                extra += '；' + o.name + ' 处在爆炸范围，伤害 ' + d1.raw + ' 暂挂，可撤离闪避';
+                return;
+              }
+            }
             var m = applyStrike(o, d1.raw);
             if(m.fin > 0){ fireHitTrigger(u, 'deal'); fireHitTrigger(o, 'take'); }
             extra += '；对 ' + o.name + ' 造成 ' + m.fin + ' 伤害，' + d1.txt + hitText(m) + '，剩余 HP ' + o.hp;
@@ -9815,6 +9910,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   }
   function nextTurn(){
     var o = alive(); if(!o.length){ toast('没有可行动的单位了'); return; }
+    flushDodge();
     if(C.round === 0) o = o.filter(function(x){ return (C.surprise || []).indexOf(x.camp) >= 0; });
     if(!o.length){ C.round = 1; o = alive(); }
     var prev = C.activeId ? unitById(C.activeId) : null;
@@ -10277,6 +10373,11 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(aimU){ (S.spells || []).forEach(function(sp){ if(sp.id === aim.spellId) aimSp = sp; }); }
     var aimR = aimSp ? spellRange(aimSp) : -2;
     var gw = C.gw, gh = C.gh;
+    var dodgeCells = [];
+    if(dodgeAim !== null && C.dodge && C.dodge[dodgeAim]){
+      var dq0 = C.dodge[dodgeAim], du0 = unitById(dq0.uid);
+      if(du0) dodgeCells = retreatCells(du0, dq0.cx, dq0.cy, dq0.ar);
+    }
     var h = '<div class="fb-card fb-gridcard"><div class="fb-ct">战场<span class="fb-sub">交点移动 · 1 格 = ' + C.cellMeters + ' 米 · ' + gw + '×' + gh + ' · 障碍 ' + (C.obs || []).length + ' · 地面 ' + (C.ground || []).length + (aimSp ? ' · 施法中：' + esc(aimSp.name || '魔法') + ' · ' + rangeText(aimSp) + '、' + areaText(aimSp) : '') + '</span></div>';
 
     if(aimSp && aimSp.hit === 'roll' && aimU){
@@ -10312,7 +10413,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
           }
         }
         var hh = heightAt(x, y);
-        h += '<span class="vnode' + (inAim ? ' aim' : '') + (halfAim ? ' halfaim' : '') + '" data-cx="' + x + '" data-cy="' + y + '" style="left:' + (x / gw * 100) + '%;top:' + (y / gh * 100) + '%">' +
+        var isDodge = dodgeCells.some(function(c){ return c.x === x && c.y === y; });
+        h += '<span class="vnode' + (inAim ? ' aim' : '') + (halfAim ? ' halfaim' : '') + (isDodge ? ' dodge' : '') + '" data-cx="' + x + '" data-cy="' + y + '" style="left:' + (x / gw * 100) + '%;top:' + (y / gh * 100) + '%">' +
           (hh ? '<i class="fb-h">' + hh + '</i>' : '') + '</span>';
       }
     }
@@ -10481,12 +10583,31 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       '<div class="fb-pred" id="fbPred"></div>' +
  '<div class="fb-rule">命中：近战按力量对抗，远程按协调对抗，出值相同被动方胜。<br>应对：闪避为 反应+1D反应+1D爆发，成功不受伤；防御按近战力量或远程协调，成功补满格挡；对攻按协调对抗，成功抵消，每小回合一次；主动承受吃满伤害，结算后返还 1 AP 做主动动作。<br>援护：同阵营、1×移速内可拦，0.3×移速内必成、0.6×移速内需敏捷对抗不低于对方 50%、更远需胜出；援护者只能防御或主动。<br>伤害 = 基础伤害 + 武器伤害 + 附加。</div>';
   }
+  function dodgeCardHtml(){
+    var list = C.dodge || [];
+    if(!list.length) return '';
+    var rows = list.map(function(q, i){
+      var u = unitById(q.uid);
+      if(!u) return '';
+      var cells = retreatCells(u, q.cx, q.cy, q.ar);
+      var minC = cells.length ? cells[0] : null;
+      var ctrl = canControl(u) || isAdmin();
+      return '<div class="fb-dodgerow"><b>' + esc(u.name) + '</b><em>伤害 ' + q.dmg + '</em>' +
+        (minC ? '<em>最近撤离 ' + metersText(minC.d) + ' · ' + (minC.cost > 0 ? 'AP −' + minC.cost : '不消耗 AP') + '</em>' : '<em>无可撤离点</em>') +
+        (ctrl && cells.length ? '<button data-dodge="' + i + '" class="primary">撤离闪避</button>' : '') +
+        '<button data-dodgetake="' + i + '">承受</button></div>';
+    }).join('');
+    return '<div class="fb-card"><div class="fb-ct">待闪避<span class="fb-sub">' + list.length + ' 个</span></div>' +
+      '<div class="fb-dodgelist">' + rows + '</div>' +
+      '<div class="fb-rule">撤离闪避：半 AP 距离内不额外扣 AP，更远按实际距离折算 AP；判定失败不消耗也不移动，判定成功必须消耗并移动。</div></div>';
+  }
   function sideHtml(){
+    var dq = dodgeCardHtml();
     var u = unitById(selId) || myUnit() || C.units[0];
-    if(!u) return '<div class="fb-card"><div class="fb-empty">还没有选择单位。</div></div>';
+    if(!u) return dq + '<div class="fb-card"><div class="fb-empty">还没有选择单位。</div></div>';
     var src = srcOf(u);
     var visible = sameSide(u);
-    var h = '<div class="fb-card"><div class="fb-ct">' + esc(u.name) + '<span class="fb-sub">' + esc(campName(u.camp)) + '</span></div>';
+    var h = dq + '<div class="fb-card"><div class="fb-ct">' + esc(u.name) + '<span class="fb-sub">' + esc(campName(u.camp)) + '</span></div>';
     h += '<div class="fb-meta">先攻 ' + u.init + ' · ' + (u.mid ? '中途加入' : '开战前加入') + (u.kind === 'summon' ? ' · 主人 ' + esc(ownerNameOf(u) || '未指定') : '') + (u.kind === 'summon' && Number(u.life) > 0 ? ' · 剩 ' + u.life + ' 回合' : '') + (canControl(u) ? ' · 可操作' : '') + '</div>';
     h += '<div class="fb-meta">附赠 ' + (Number(u.bonusUsed) > 0 ? '已用' : '可用') + ' · 反应 ' + (Number(u.reactUsed) > 0 ? '已用' : '可用') + '</div>';
     if(!src){ h += '<div class="fb-empty">找不到对应的角色数据。</div></div>'; return h; }
@@ -10519,6 +10640,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var aimU0 = unitById(aim.uid);
       if(!aimU0 || turnLocked(aimU0) || (C.started && C.activeId && C.activeId !== aim.uid)) aim = null;
     }
+    if(dodgeAim !== null && !(C.dodge || [])[dodgeAim]) dodgeAim = null;
     var me = myUnit();
     var started = C.started;
     var h = '<div class="fb">' +
@@ -10568,6 +10690,26 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     var q = function(s){ return pane.querySelector(s); };
     pane.querySelectorAll('[data-u]').forEach(function(el){
       el.onclick = function(){ selId = el.dataset.u; render(); };
+    });
+    pane.querySelectorAll('[data-dodge]').forEach(function(b){
+      b.onclick = function(e){
+        e.stopPropagation();
+        var i = Number(b.dataset.dodge);
+        var q = (C.dodge || [])[i]; if(!q) return;
+        var du = unitById(q.uid); if(!du) return;
+        if(!canControl(du) && !isAdmin()){ toast('只能由该单位自己撤离'); return; }
+        dodgeAim = i;
+        selId = du.id;
+        toast('点绿色格选择撤离落点');
+        render();
+      };
+    });
+    pane.querySelectorAll('[data-dodgetake]').forEach(function(b){
+      b.onclick = function(e){
+        e.stopPropagation();
+        if(dodgeAim === Number(b.dataset.dodgetake)) dodgeAim = null;
+        dodgeTake(Number(b.dataset.dodgetake));
+      };
     });
     pane.querySelectorAll('[data-obs]').forEach(function(el){
       el.onclick = function(e){
@@ -10621,6 +10763,18 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         }
         if(turnLocked(u)){ toast(lockTip(u)); return; }
         var x = Number(cell.dataset.cx), y = Number(cell.dataset.cy);
+        if(dodgeAim !== null){
+          var dq1 = (C.dodge || [])[dodgeAim];
+          if(dq1){
+            var du1 = unitById(dq1.uid);
+            var okCell = du1 && retreatCells(du1, dq1.cx, dq1.cy, dq1.ar).some(function(c){ return c.x === x && c.y === y; });
+            if(!okCell){ toast('这里不在可撤离范围内'); return; }
+            var keep = dodgeAim; dodgeAim = null;
+            resolveDodge(keep, x, y);
+            return;
+          }
+          dodgeAim = null;
+        }
         if(brushArmed){ return; }
         var gid = (document.getElementById('fbGround') || {}).value;
         if(gid && isAdmin()){

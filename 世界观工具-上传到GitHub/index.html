@@ -8416,9 +8416,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .vnode{position:absolute;width:20px;height:20px;transform:translate(-50%,-50%);border-radius:50%;cursor:pointer;z-index:2;display:flex;align-items:center;justify-content:center}
 #paneFight .vnode::after{content:'';width:2px;height:2px;border-radius:50%;background:transparent}
 #paneFight .vnode:hover{box-shadow:0 0 0 1px rgba(159,208,255,.5)}
+#paneFight .vnode.mvok::after{background:rgba(91,141,239,.42);width:5px;height:5px}
+#paneFight .vnode.mvnear::after{background:rgba(130,136,146,.28);width:4px;height:4px}
 #paneFight .vnode.aim::after{background:rgba(106,155,255,.85);width:4px;height:4px}
 #paneFight .vnode.halfaim::after{background:rgba(106,155,255,.38);width:4px;height:4px}
 #paneFight .vnode.dodge::after{background:rgba(74,222,128,.9);width:6px;height:6px;box-shadow:0 0 6px rgba(74,222,128,.6)}
+#paneFight .vnode.best::after{background:rgba(240,200,103,.95);width:8px;height:8px;box-shadow:0 0 9px rgba(240,200,103,.7)}
 #paneFight .fb-dodgelist{display:flex;flex-direction:column;gap:6px;padding:8px 0}
 #paneFight .fb-dodgerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
 #paneFight .fb-dodgerow b{color:#e6e8ec;font-size:13px}
@@ -8480,6 +8483,31 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .fb-att button{grid-column:1/-1}
 #paneFight .fb-edit{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
 #paneFight .fb-edit label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#8b95a5}
+#paneFight .fb-actbar{display:flex;flex-wrap:wrap;gap:9px;align-items:center;padding:6px 14px;background:#20262f;border-top:1px solid #3a424f;font-size:11px;color:#aab4c3}
+#paneFight .fb-actbar b{color:#e9ebf0;font-size:12px}
+#paneFight .fb-slot{display:inline-flex;align-items:center;gap:5px;background:#262e39;border:1px solid #3a424f;border-radius:8px;padding:2px 8px}
+#paneFight .fb-slot.used{opacity:.42}
+#paneFight .fb-slot i{font-style:normal;color:#8b95a5}
+#paneFight .fb-actbar .fb-apgrid{flex:0 0 96px}
+#paneFight .fb-viewport{position:relative;overflow:auto;max-width:100%;max-height:70vh}
+#paneFight .fb-zoom{position:absolute;right:8px;top:8px;display:flex;gap:4px;z-index:6}
+#paneFight .fb-zoom button{padding:2px 8px;font-size:12px}
+#paneFight .fb-axis{position:absolute;font-size:8px;color:#6b7686;pointer-events:none;z-index:1}
+#paneFight .fb-tok .fb-badge{position:absolute;top:-7px;left:-7px;min-width:14px;height:14px;border-radius:7px;background:#5b8def;color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center;padding:0 3px;font-style:normal}
+#paneFight .fb-tok.dead{filter:grayscale(1);opacity:.5;border-style:dashed}
+#paneFight .fb-tok.multi{outline:2px solid #4ade80;outline-offset:1px}
+#paneFight .fb-tok.hid{opacity:.45;border-style:dashed}
+#paneFight .fb-warn{color:#f0c674}
+#paneFight .fb-tl{display:flex;flex-direction:column;gap:2px;font-size:11px}
+#paneFight .fb-tlrow{display:flex;gap:6px;align-items:baseline;color:#aab4c3}
+#paneFight .fb-tlrow b{color:#9fd0ff;font-weight:600}
+#paneFight .fb-tlrow em{font-style:normal;color:#7d8797;font-size:10px}
+#paneFight .fb-mini.fb-on{color:#0d1b12;background:#4ade80;border-color:#4ade80}
+#paneFight.fb-bright{--bg:#f3f5f8;--card:#ffffff;--line:#d3dae4;--ink:#1f2530;--mut:#5a6474;background:#f3f5f8;color:#1f2530}
+#paneFight.fb-bright .fb-bar,#paneFight.fb-bright .fb-card,#paneFight.fb-bright .fb-actbar{background:#fff;border-color:#d3dae4}
+#paneFight.fb-bright .fb-vex{background-color:#eef1f6}
+#paneFight.fb-bright .fb-empty,#paneFight.fb-bright .fb-meta,#paneFight.fb-bright .fb-sub{color:#5a6474}
+#paneFight .fb-dragsel{position:absolute;border:1px solid #4ade80;background:rgba(74,222,128,.16);pointer-events:none;z-index:7}
 @media (max-width:1100px){
   #paneFight .fb-body{grid-template-columns:220px minmax(0,1fr)}
   #paneFight .fb-col3{grid-column:1/-1}
@@ -8532,12 +8560,16 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   var aim = null;   /* 施法瞄准：{spellId, uid}，仅本地，不入同步 */
   var brushArmed = false, brushStart = null;
   var dodgeAim = null;   /* 撤离选点：C.dodge 的下标，仅本地 */
+  var zoom = 1, multiSel = [], dragSel = null, dragBound = false, suppressClick = false;
+  var atkMem = (function(){ try{ return JSON.parse(localStorage.getItem('wvcbAtk') || '{}') || {}; }catch(e){ return {}; } })();
+  function saveAtkMem(k, v){ atkMem[k] = v; try{ localStorage.setItem('wvcbAtk', JSON.stringify(atkMem)); }catch(e){} }
   function uid2(){ return 'u' + Math.random().toString(36).slice(2, 9); }
   function isAdmin(){ return !!(window.__perm && window.__perm.admin && window.__perm.admin()); }
 
   function blank(){
     return {v:1, started:false, round:0, activeId:'', cellMeters:1.5, gw:12, gh:9,
       ff:false, surprise:[], snap:null, hmap:[], obs:[], ground:[], fled:[], dodge:[],
+      rein:[], ai:[], fow:false, form:null,
       camps:[{id:'k1', name:'蓝方', color:'#5b8def'}, {id:'k2', name:'红方', color:'#f87171'}],
       units:[], log:[]};
   }
@@ -8566,6 +8598,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         st:Array.isArray(u.st) ? u.st.filter(function(s){ return s && s.name; }) : [],
         px:Number(u.px) || 0, py:Number(u.py) || 0, block:Number(u.block) || 0, shield:Number(u.shield) || 0, specShield:Number(u.specShield) || 0,
         mv:Number(u.mv) || 0, mvAp:Number(u.mvAp) || 0,
+        face:Number(u.face) || 0, hide:!!u.hide, dead:!!u.dead, deploy:!!u.deploy,
         bonusUsed:Number(u.bonusUsed) || 0, reactUsed:Number(u.reactUsed) || 0, acted:Number(u.acted) || 0,
         effs:Array.isArray(u.effs) ? u.effs.filter(function(x){ return x && x.eid; }).map(function(x){
           return {eid:x.eid, name:String(x.name || '状态'), turns:Math.max(0, Number(x.turns) || 0),
@@ -8594,7 +8627,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     });
     r.log = (Array.isArray(r.log) ? r.log : []).map(function(l){
       if(!l || typeof l !== 'object') return null;
-      var o = {t:Number(l.t) || 0, txt:String(l.txt || ''), pre:!!l.pre};
+      var o = {t:Number(l.t) || 0, txt:String(l.txt || ''), pre:!!l.pre, k:String(l.k || '')};
       if(l.snap && Array.isArray(l.snap.units)) o.snap = l.snap;
       return o;
     }).filter(Boolean);
@@ -8602,6 +8635,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     r.gw = Math.max(4, Math.min(30, Number(r.gw) || 12));
     r.gh = Math.max(4, Math.min(30, Number(r.gh) || 9));
     r.ff = !!o.ff;
+    r.fow = !!o.fow;
+    r.rein = (Array.isArray(o.rein) ? o.rein : []).filter(function(x){ return x && Array.isArray(x.charIds); }).map(function(x){
+      return {id:x.id || ('r' + Math.random().toString(36).slice(2, 7)), camp:x.camp || '', charIds:x.charIds.slice(), round:Math.max(1, Number(x.round) || 2)};
+    });
+    r.ai = Array.isArray(o.ai) ? o.ai.filter(function(x){ return typeof x === 'string'; }) : [];
+    r.form = (o.form && typeof o.form === 'object') ? o.form : null;
     r.surprise = Array.isArray(o.surprise) ? o.surprise.filter(function(x){ return typeof x === 'string'; }) : [];
     r.snap = (o.snap && Array.isArray(o.snap.units)) ? o.snap : null;
     r.hmap = Array.isArray(o.hmap) ? o.hmap.map(function(v){ return Number(v) || 0; }) : [];
@@ -8637,6 +8676,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return r;
   }
   /* 战斗记录不设条数上限，快照一起存；只在快照把 localStorage 撑爆时，从最旧的开始丢快照、保留文字 */
+  function cbtSlots(){
+    try{ return JSON.parse(localStorage.getItem('wvcbSlots') || '[]') || []; }catch(e){ return []; }
+  }
   function persist(){
     var LIMIT = 3200000;
     var s = '';
@@ -9831,7 +9873,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         units:JSON.parse(JSON.stringify(C.units || []))};
     }catch(e){ return null; }
   }
-  var logF = 'all';
+  var logF = 'all', logQ = '', logFocus = false;
   function logKindOf(t){
     var s = String(t || '');
     if(/伤害|实扣|倒下/.test(s)) return 'dmg';
@@ -9917,9 +9959,142 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     else log('战斗开始：第 1 回合，先攻第一 ' + (o.length ? o[0].name : '—'));
     commit();
   }
+  /* ---------- 视野、潜行、最佳覆盖点、援军、AI、时间轴 ---------- */
+  var VIS_R = 8, aiBusy = false;
+  function faceOf(u){ return (Number(u.face) || 0) * 45 * Math.PI / 180; }
+  function inVision(s, t){
+    if(!s || !t) return false;
+    var dx = (Number(t.px) || 0) - (Number(s.px) || 0), dy = (Number(t.py) || 0) - (Number(s.py) || 0);
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if(d <= 0.7) return true;
+    if(d > VIS_R) return false;
+    var ang = Math.atan2(dy, dx);
+    var diff = Math.abs(((ang - faceOf(s) + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    if(diff > Math.PI * 0.42) return false;
+    var ob = obstacleBetween(s.px, s.py, t.px, t.py);
+    if(ob && ob.cover === 'full') return false;
+    return true;
+  }
+  function visibleTo(u){
+    if(!C || !C.fow) return true;
+    if(isAdmin()) return true;
+    var me = myUnit(); if(!me) return true;
+    if(!u || u.camp === me.camp) return true;
+    var seers = C.units.filter(function(x){ return x.camp === me.camp && (Number(x.hp) || 0) > 0; });
+    for(var i = 0; i < seers.length; i++){
+      if(inVision(seers[i], u) && (!u.hide || distMeters(seers[i], u) <= 3 * (Number(C.cellMeters) || 1.5))) return true;
+    }
+    return false;
+  }
+  function bestCoverPoint(u, sp, ids){
+    var rng = spellRange(sp);
+    if(rng === null) rng = 99;
+    var ar = spellArea(sp);
+    var best = null;
+    for(var y = 0; y <= C.gh; y++){
+      for(var x = 0; x <= C.gw; x++){
+        var d = Math.sqrt(Math.pow(x - u.px, 2) + Math.pow(y - u.py, 2));
+        if(d > rng + 1e-9) continue;
+        if((C.obs || []).some(function(o){ return o.x === x && o.y === y && (Number(o.hp) || 0) > 0 && o.cover === 'full'; })) continue;
+        var hit = 0;
+        ids.forEach(function(id){
+          var t = unitById(id); if(!t || (Number(t.hp) || 0) <= 0) return;
+          var dd = Math.sqrt(Math.pow(t.px - x, 2) + Math.pow(t.py - y, 2));
+          if(dd > ar + 1e-9) return;
+          var blk = obstacleBetween(x, y, t.px, t.py);
+          if(blk && blk.cover === 'full') return;
+          hit++;
+        });
+        var score = hit * 1000 - d;
+        if(!best || score > best.score) best = {x:x, y:y, hit:hit, d:d, score:score};
+      }
+    }
+    return best;
+  }
+  function spawnRein(){
+    if(!C || !C.started) return;
+    (C.rein || []).slice().forEach(function(g){
+      if(Number(g.round) > Number(C.round || 0)) return;
+      (g.charIds || []).forEach(function(cid){
+        var c = (S.chars || []).filter(function(z){ return z.id === cid; })[0];
+        if(!c) return;
+        if(C.fled && C.fled.indexOf(cid) >= 0) return;
+        if(C.units.some(function(z){ return z.charId === cid && z.kind === 'char'; })) return;
+        addChar(c, g.camp);
+      });
+      C.rein = C.rein.filter(function(z){ return z.id !== g.id; });
+      log('援军入场：' + campName(g.camp));
+    });
+  }
+  function aiPlay(){
+    if(aiBusy) return;
+    var u = activeUnit();
+    if(!u || !C || !C.started) return;
+    if((C.ai || []).indexOf(u.camp) < 0) return;
+    aiBusy = true;
+    try{
+      if((Number(u.hp) || 0) <= 0){ aiBusy = false; nextTurn(); return; }
+      var foes = C.units.filter(function(x){ return x.camp !== u.camp && (Number(x.hp) || 0) > 0; });
+      if(!foes.length){ log(u.name + ' 没有可攻击的目标，结束回合'); aiBusy = false; nextTurn(); return; }
+      foes.sort(function(a, b){ return distMeters(u, a) - distMeters(u, b); });
+      var tg = foes[0];
+      var ba = battleAttrs(u);
+      var reach = ba.melee + 1e-9;
+      var per = ba.perAp > 0 ? ba.perAp : C.cellMeters;
+      var guard = 0;
+      while(distMeters(u, tg) > reach && u.ap > 0 && guard++ < 40){
+        var best = null, bd = 1e9;
+        for(var dy = -1; dy <= 1; dy++){
+          for(var dx = -1; dx <= 1; dx++){
+            if(!dx && !dy) continue;
+            var nx = Math.round(u.px) + dx, ny = Math.round(u.py) + dy;
+            if(nx < 0 || ny < 0 || nx > C.gw || ny > C.gh) continue;
+            if(C.units.some(function(o){ return o.id !== u.id && o.px === nx && o.py === ny; })) continue;
+            if((C.obs || []).some(function(o){ return o.x === nx && o.y === ny && (Number(o.hp) || 0) > 0; })) continue;
+            var dd = Math.sqrt(Math.pow(tg.px - nx, 2) + Math.pow(tg.py - ny, 2));
+            if(dd < bd){ bd = dd; best = {x:nx, y:ny}; }
+          }
+        }
+        if(!best) break;
+        var need = Math.max(0, Math.ceil(C.cellMeters / per - 1e-9));
+        if(need > u.ap) break;
+        u.ap -= need;
+        u.mv = (Number(u.mv) || 0) + C.cellMeters;
+        u.mvAp = (Number(u.mvAp) || 0) + need;
+        u.px = best.x; u.py = best.y;
+        applyGround(u);
+      }
+      if((Number(u.hp) || 0) > 0 && u.ap >= 2){
+        var mode = distMeters(u, tg) <= reach ? 'melee' : 'ranged';
+        if(mode === 'ranged' && distMeters(u, tg) > 6 * (Number(C.cellMeters) || 1.5)){
+          log(u.name + ' 由 AI 指挥，射程外无法攻击');
+        } else {
+          u.ap -= 2;
+          rollAttack(u, tg, mode, 'block', 0, 0, '', 0);
+          log(u.name + ' 由 AI 指挥' + (mode === 'melee' ? '近战' : '远程') + '攻击 ' + tg.name);
+        }
+      }
+    } finally {
+      aiBusy = false;
+    }
+    setTimeout(function(){ if(C && C.started) nextTurn(); }, 380);
+  }
+  function timelineRows(n){
+    var o = alive(); if(!o.length) return [];
+    var idx = -1;
+    for(var i = 0; i < o.length; i++) if(o[i].id === C.activeId) idx = i;
+    var out = [];
+    for(var k = 0; k < n; k++){
+      var j = (idx + 1 + k) % o.length;
+      var add = Math.floor((idx + 1 + k) / o.length);
+      out.push({u:o[j], round:(Number(C.round) || 0) + add});
+    }
+    return out;
+  }
   function nextTurn(){
     var o = alive(); if(!o.length){ toast('没有可行动的单位了'); return; }
     flushDodge();
+    spawnRein();
     if(C.round === 0) o = o.filter(function(x){ return (C.surprise || []).indexOf(x.camp) >= 0; });
     if(!o.length){ C.round = 1; o = alive(); }
     var prev = C.activeId ? unitById(C.activeId) : null;
@@ -9937,6 +10112,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         var lf = Number(x.life) || 0;
         if(lf <= 0) return;
         x.life = lf - 1;
+        if(x.life === 1) log('「' + x.name + '」下回合结束时离场');
         if(x.life <= 0) gone.push(x);
       });
       if(gone.length){
@@ -9970,6 +10146,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     fireEff(u, 'turnStart');
     takeSnap();
     commit();
+    if((C.ai || []).indexOf(u.camp) >= 0) setTimeout(aiPlay, 420);
   }
   /* 同阵营连续轮次内，可自由切到本阵营尚未行动的单位 */
   function sameCampPending(){
@@ -10308,13 +10485,15 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(!o.length) h += '<div class="fb-empty">还没有单位。点「加入战斗」，管理员可挑选已有角色。</div>';
     o.forEach(function(u, i){
       var on = (u.id === C.activeId && C.started);
+      var dead = (Number(u.hp) || 0) <= 0;
       var mine = (me && (me.id === u.id || (u.kind === 'summon' && u.ownerId === me.id)));
       h += '<div class="fb-irow' + (on ? ' on' : '') + (u.id === selId ? ' sel' : '') + '" data-u="' + u.id + '">' +
         '<span class="fb-rank">' + (i + 1) + '</span>' +
         '<span class="fb-dot" style="background:' + campColor(u.camp) + '"></span>' +
         '<span class="fb-nm">' + esc(u.name) + (mine ? '<em>你</em>' : '') +
+        (dead ? '<em class="mid">倒下</em>' : '') +
         (u.mid ? '<em class="mid">中途</em>' : '') + (u.kind === 'summon' ? '<em class="mid">' + esc(ownerNameOf(u) ? (ownerNameOf(u) + '的召唤物') : '召唤物') + '</em>' : '') + '</span>' +
-        '<span class="fb-init">先攻 ' + u.init + '</span>' +
+        '<span class="fb-init">先攻 ' + u.init + (C.started ? ' · AP ' + (Number(u.ap) || 0) : '') + '</span>' +
         (on ? '<span class="fb-now">行动中</span>' : '') +
         '</div>' +
         '<div class="fb-vitals"><span class="v-hp">HP ' + u.hp + '/' + u.hpMax + '</span>' +
@@ -10360,13 +10539,25 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         (isAdmin() ? '<button class="dbtn" data-delcamp="' + c.id + '">删</button>' : '') + '</div>';
     });
     h += '</div>';
+    if(C.started && alive().length > 1){
+      var tl = timelineRows(4);
+      h += '<div class="fb-card"><div class="fb-ct">行动预测<span class="fb-sub">按当前先攻</span></div><div class="fb-tl">' +
+        tl.map(function(x){
+          var ba = battleAttrs(x.u);
+          return '<div class="fb-tlrow"><b>' + esc(x.u.name) + '</b><em>第 ' + x.round + ' 回合</em><em>HP ' + Math.max(0, Number(x.u.hp) || 0) + '</em><em>上限输出 ' + Math.round(ba.dmg || 0) + '</em></div>';
+        }).join('') + '</div></div>';
+    }
     return h;
   }
   function logHtml(){
     var curI = -1;
     (C.log || []).forEach(function(l, i){ if(curI < 0 && l && C.logAt && l.t === C.logAt) curI = i; });
     var kinds = [['all', '全部'], ['dmg', '伤害'], ['eff', '状态'], ['turn', '回合']];
-    var shown = (C.log || []).filter(function(l){ return logF === 'all' || (l && (l.k || logKindOf(l.txt)) === logF); });
+    var shown = (C.log || []).filter(function(l){
+      if(!l) return false;
+      if(logQ && String(l.txt || '').indexOf(logQ) < 0) return false;
+      return logF === 'all' || (l.k || logKindOf(l.txt)) === logF;
+    });
     var rows = shown.length ? shown.map(function(l){ return {l:l, i:C.log.indexOf(l)}; })
       .sort(function(a, b){ return (Number(b.l.t) || 0) - (Number(a.l.t) || 0); })
       .map(function(x){
@@ -10376,9 +10567,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       }).join('') : '<div class="fb-empty">' + (C.log.length ? '这类记录还没有。' : '还没有记录。') + '</div>';
     var any = C.log.some(function(l){ return l.snap; });
     return '<div class="fb-card"><div class="fb-ct">战斗记录<span class="fb-sub">' + C.log.length + ' 条 · 最新在上</span></div>' +
-      '<div class="chips" id="fbLogF" style="padding:0 10px 8px">' + kinds.map(function(k){
+      '<div class="chips" id="fbLogF" style="padding:0 10px 6px">' + kinds.map(function(k){
         return '<span class="stab' + (logF === k[0] ? ' on' : '') + '" data-logf="' + k[0] + '">' + k[1] + '</span>';
       }).join('') + '</div>' +
+      '<input id="fbLogQ" class="bar-q" placeholder="搜索记录" value="' + esc(logQ) + '" style="margin:0 10px 8px;width:calc(100% - 20px)">' +
       '<div class="fb-log">' + rows + '</div>' +
       (any ? '<div class="fb-loghint">点任意一条回到当时状态，记录不会消失</div>' : '') + '</div>';
   }
@@ -10406,7 +10598,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
  '<button class="fb-btn' + (curMode === 'ranged' ? ' on' : '') + '" data-aimmode="ranged">远程</button>' +
         '<span class="fb-note">近战距离 ' + metersText(mlSel) + '，仅在范围内可选近战，超出自动按远程判定</span></div>';
     }
-    h += '<div class="fb-vex" id="fbVex" data-gw="' + gw + '" data-gh="' + gh + '" style="aspect-ratio:' + gw + '/' + gh + '">';
+    h += '<div class="fb-viewport" id="fbVp"><div class="fb-vex" id="fbVex" data-gw="' + gw + '" data-gh="' + gh + '" style="aspect-ratio:' + gw + '/' + gh + ';transform-origin:0 0;transform:scale(' + zoom + ')">';
+    h += '<div class="fb-zoom"><button data-zoom="-1">−</button><button data-zoom="0">复位</button><button data-zoom="1">＋</button></div>';
     h += '<svg class="fb-lines" viewBox="0 0 ' + gw + ' ' + gh + '" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">';
     for(var lx = 0; lx <= gw; lx++){
       h += '<line x1="' + lx + '" y1="0" x2="' + lx + '" y2="' + gh + '" stroke="#4a5464" stroke-width="1" stroke-dasharray="5 5" vector-effect="non-scaling-stroke"/>';
@@ -10415,8 +10608,25 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       h += '<line x1="0" y1="' + ly + '" x2="' + gw + '" y2="' + ly + '" stroke="#4a5464" stroke-width="1" stroke-dasharray="5 5" vector-effect="non-scaling-stroke"/>';
     }
     h += '</svg>';
+    var mvAu = null, mvReach = 0;
+    if(C.started && !aim && dodgeAim === null){
+      var auM = actingUnit();
+      if(auM && canControl(auM) && !turnLocked(auM)){
+        mvAu = auM;
+        var perM = battleAttrs(auM).perAp > 0 ? battleAttrs(auM).perAp : C.cellMeters;
+        mvReach = (Number(auM.ap) || 0) * perM;
+      }
+    }
     for(var y = 0; y <= gh; y++){
       for(var x = 0; x <= gw; x++){
+        var mvOkCell = false, mvFarCell = false;
+        if(mvAu){
+          var ddA0 = Math.sqrt(Math.pow(x - mvAu.px, 2) + Math.pow(y - mvAu.py, 2)) * C.cellMeters;
+          if(ddA0 > 1e-9){
+            if(ddA0 <= mvReach + 1e-9) mvOkCell = true;
+            else if(ddA0 <= mvReach * 1.6) mvFarCell = true;
+          }
+        }
         var inAim = false, halfAim = false;
         if(aimU && aimR !== null && aimR >= 0){
           var dhA = heightAt(x, y) - heightAt(aimU.px, aimU.py);
@@ -10432,13 +10642,19 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         var cellTip = x + ',' + y + ' · 高度 ' + hh;
         if((C.obs || []).some(function(o){ return Number(o.x) === x && Number(o.y) === y; })) cellTip += ' · 障碍';
         if((C.ground || []).some(function(g){ return Math.sqrt(Math.pow(x - g.x, 2) + Math.pow(y - g.y, 2)) <= (Number(g.r) || 0) + 1e-9; })) cellTip += ' · 地面';
-        h += '<span class="vnode' + (inAim ? ' aim' : '') + (halfAim ? ' halfaim' : '') + (isDodge ? ' dodge' : '') + '" data-cx="' + x + '" data-cy="' + y + '" title="' + esc(cellTip) + '" style="left:' + (x / gw * 100) + '%;top:' + (y / gh * 100) + '%">' +
+        var isBest = !!(aim && aim.best && aim.best.x === x && aim.best.y === y);
+        h += '<span class="vnode' + (mvOkCell ? ' mvok' : '') + (mvFarCell ? ' mvnear' : '') + (inAim ? ' aim' : '') + (halfAim ? ' halfaim' : '') + (isDodge ? ' dodge' : '') + (isBest ? ' best' : '') + '" data-cx="' + x + '" data-cy="' + y + '" title="' + esc(cellTip) + '" style="left:' + (x / gw * 100) + '%;top:' + (y / gh * 100) + '%">' +
           (hh ? '<i class="fb-h">' + hh + '</i>' : '') + '</span>';
+        if(y === 0) h += '<span class="fb-axis" style="left:' + (x / gw * 100) + '%;top:-2px">' + x + '</span>';
+        if(x === 0) h += '<span class="fb-axis" style="left:-6px;top:' + (y / gh * 100) + '%">' + y + '</span>';
       }
     }
     (C.obs || []).forEach(function(o){
       var hpPct = Math.max(0, Math.min(100, (Number(o.hp) || 0) / Math.max(1, Number(o.hpMax) || 1) * 100));
-      h += '<span class="fb-obs ' + (o.cover === 'half' ? 'half' : 'full') + '" data-obs="' + o.id + '" title="' + (o.cover === 'half' ? '半遮挡' : '全遮挡') + ' · HP ' + o.hp + '/' + o.hpMax + '" style="left:' + (o.x / gw * 100) + '%;top:' + (o.y / gh * 100) + '%">' +
+      var oh = (S.effLib || []).filter(function(e){ return e.id === o.onHit; })[0];
+      var od = (S.effLib || []).filter(function(e){ return e.id === o.onDie; })[0];
+      var oTip = (o.cover === 'half' ? '半遮挡' : '全遮挡') + ' · HP ' + o.hp + '/' + o.hpMax + (oh ? ' · 受击 ' + (oh.name || '状态') : '') + (od ? ' · 摧毁 ' + (od.name || '状态') : '');
+      h += '<span class="fb-obs ' + (o.cover === 'half' ? 'half' : 'full') + '" data-obs="' + o.id + '" title="' + esc(oTip) + '" style="left:' + (o.x / gw * 100) + '%;top:' + (o.y / gh * 100) + '%">' +
         '<b>' + (o.cover === 'half' ? '半' : '全') + '</b><i style="width:' + hpPct + '%"></i></span>';
     });
     (C.ground || []).forEach(function(g){
@@ -10448,12 +10664,20 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     C.units.forEach(function(u){
       var sel = (u.id === selId) ? ' sel' : '';
       var act = (u.id === C.activeId && C.started) ? ' act' : '';
-      h += '<span class="fb-tok' + sel + act + '" data-tok="' + u.id + '" title="' + esc(u.name) + '" style="left:' + (u.px / gw * 100) + '%;top:' + (u.py / gh * 100) + '%;background:' + campColor(u.camp) + '">' +
-        esc(String(u.name).slice(0, 1)) + '</span>';
+      var deadU = (Number(u.hp) || 0) <= 0;
+      var hidU = !visibleTo(u);
+      var mult = multiSel.indexOf(u.id) >= 0 ? ' multi' : '';
+      var hpPct = Math.max(0, Math.min(100, (Number(u.hp) || 0) / Math.max(1, Number(u.hpMax) || 1) * 100));
+      var ring = 'background:radial-gradient(circle at 50% 50%,' + campColor(u.camp) + ' 0 58%,transparent 59%),conic-gradient(rgba(74,222,128,.85) ' + hpPct + '%,rgba(30,36,45,.9) 0)';
+      h += '<span class="fb-tok' + sel + act + (deadU ? ' dead' : '') + (hidU ? ' hid' : '') + mult + '" data-tok="' + u.id + '" title="' + esc(u.name + ' · HP ' + Math.max(0, Number(u.hp) || 0) + '/' + Math.max(1, Number(u.hpMax) || 1) + (deadU ? ' · 已倒下' : '') + (hidU ? ' · 视野外' : '')) + '" style="left:' + (u.px / gw * 100) + '%;top:' + (u.py / gh * 100) + '%;' + ring + '">' +
+        esc(String(u.name).slice(0, 1)) +
+        (u.hide ? '<i class="fb-badge" style="background:#7a6a3a">潜</i>' : '') +
+        '</span>';
     });
     h += '<div id="fbRing" hidden></div>';
-    h += '</div>';
-    if(aimSp) h += '<div class="fb-rule">施法中：点交点作为落点（射程 ' + rangeText(aimSp) + '、范围 ' + areaText(aimSp) + '），点「取消施法」退出。</div>';
+    h += '</div></div>';
+    if(aimSp) h += '<div class="fb-rule">施法中：点交点作为落点（射程 ' + rangeText(aimSp) + '、范围 ' + areaText(aimSp) + '），按住拖框可框选目标并计算最佳落点，点「取消施法」退出。</div>';
+    if(aimSp && aim && aim.best) h += '<div class="fb-rule"><b style="color:#f0c674">最佳落点 (' + aim.best.x + ',' + aim.best.y + ')，覆盖 ' + aim.best.hit + ' 个已选单位</b>；点该格即施放。</div>';
     h += '</div>';
     return h;
   }
@@ -10504,6 +10728,17 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       '</tbody></table>';
     return h;
   }
+  function nearestFoeCells(u){
+    if(!u) return null;
+    var best = null;
+    C.units.forEach(function(o){
+      if(o.camp === u.camp) return;
+      if((Number(o.hp) || 0) <= 0) return;
+      var d = Math.sqrt(Math.pow(o.px - u.px, 2) + Math.pow(o.py - u.py, 2));
+      if(best === null || d < best) best = d;
+    });
+    return best;
+  }
   function abilityHtml(u){
     var src = srcOf(u); if(!src) return '<div class="fb-empty">没有可用的能力面板。</div>';
     var c = src.obj;
@@ -10514,8 +10749,9 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       return '<div class="fb-ab' + (off ? ' no' : '') + '"><div class="fb-abtop"><span class="fb-abn">' + nameHtml + '</span>' + (btnHtml || '') + '</div>' +
         '<span class="fb-abm">' + metaHtml + '</span></div>';
     };
-    var h = '<div class="fb-ct">魔法</div><div class="fb-ablist">';
-    if(!spells.length) h += '<div class="fb-empty">还没有魔法。</div>';
+    var sOn = [], sOff = [], sFar = [], nearF = nearestFoeCells(u);
+    var h = '';
+    if(!spells.length) h += '<div class="fb-ct">魔法</div><div class="fb-ablist"><div class="fb-empty">还没有魔法。</div></div>';
     spells.forEach(function(s){
       var cd = Number(u.cds[s.id]) || 0;
       var cost = 0, hpCostB = 0, apCostB = 0, matsB = [], timedTxt = [];
@@ -10553,13 +10789,20 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         (castAp > 0 ? ' · 吟唱 ' + castAp + ' AP' : '') +
         (castType === '瞬发' ? ' · 剩 ' + instLeft + '/' + instMax : '') +
         ' · ' + coolTxt(u, s) + '<br>射程 ' + rangeText(s) + ' · 范围 ' + areaText(s) + (s.hit === 'roll' ? ' · 近战/远程判定' : (s.hit === 'fixed' ? ' · 固定判定 ' + (Number(s.hitRate) || 0) + '%' : (s.hit === 'contest' ? ' · 属性对抗' : ' · 必中')));
-      h += row(esc(s.name || '未命名') + '<em>' + (Number(s.ring) || 0) + '环 · ' + esc((typeof spellStageName === 'function') ? spellStageName(s, c) : '') + ' · ' + esc((s.cats || []).join('/') || '无系') + '</em>', meta, btn, !ok);
+      var rH = row(esc(s.name || '未命名') + '<em>' + (Number(s.ring) || 0) + '环 · ' + esc((typeof spellStageName === 'function') ? spellStageName(s, c) : '') + ' · ' + esc((s.cats || []).join('/') || '无系') + '</em>', meta, btn, !ok);
+      var rng0 = spellRange(s);
+      var far0 = (rng0 !== null && nearF !== null && nearF > rng0 + 1e-9);
+      if(ok && !far0) sOn.push(rH); else if(far0) sFar.push(rH); else sOff.push(rH);
     });
-    h += '</div>';
+    if(spells.length){
+      if(sOn.length) h += '<div class="fb-ct">魔法<span class="fb-sub">可执行 ' + sOn.length + '</span></div><div class="fb-ablist">' + sOn.join('') + '</div>';
+      if(sOff.length) h += '<div class="fb-ct">资源或冷却不足<span class="fb-sub">' + sOff.length + '</span></div><div class="fb-ablist">' + sOff.join('') + '</div>';
+      if(sFar.length) h += '<div class="fb-ct">射程外<span class="fb-sub">' + sFar.length + '</span></div><div class="fb-ablist">' + sFar.join('') + '</div>';
+    }
     var act = specs.filter(function(s){ return (s.types || []).indexOf('主动') >= 0; });
     var pas = specs.filter(function(s){ return (s.types || []).indexOf('被动') >= 0; });
-    h += '<div class="fb-ct">主动专长</div><div class="fb-ablist">';
-    if(!act.length) h += '<div class="fb-empty">还没有主动专长。</div>';
+    var aOn = [], aOff = [];
+    if(!act.length) h += '<div class="fb-ct">主动专长</div><div class="fb-ablist"><div class="fb-empty">还没有主动专长。</div></div>';
     act.forEach(function(s){
       var cd = Number(u.cds[s.id]) || 0;
       var st2 = s.castType || '主动';
@@ -10568,10 +10811,14 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var iLeft = Math.max(0, iMax - (Number(u.instUsed) || 0));
       var usable = coolReady(u, s) && u.ap >= tAp && !(st2 === '瞬发' && iLeft <= 0);
       var btn = editable ? '<button class="fb-use" data-use-spec="' + s.id + '"' + (usable ? '' : ' disabled') + '>使用</button>' : '';
-      h += row(esc(s.name || '未命名') + '<em>' + esc(s.rank || '') + (s.rarity ? ' · ' + esc(s.rarity) : '') + '</em>',
+      var rH2 = row(esc(s.name || '未命名') + '<em>' + esc(s.rank || '') + (s.rarity ? ' · ' + esc(s.rarity) : '') + '</em>',
         esc(s.effect || '无描述') + ' · ' + st2 + ' ' + tAp + ' AP' + (st2 === '瞬发' ? ' · 剩 ' + iLeft + '/' + iMax : '') + ' · ' + coolTxt(u, s), btn, !usable);
+      if(usable) aOn.push(rH2); else aOff.push(rH2);
     });
-    h += '</div>';
+    if(act.length){
+      if(aOn.length) h += '<div class="fb-ct">主动专长<span class="fb-sub">可用 ' + aOn.length + '</span></div><div class="fb-ablist">' + aOn.join('') + '</div>';
+      if(aOff.length) h += '<div class="fb-ct">主动专长<span class="fb-sub">不可用 ' + aOff.length + '</span></div><div class="fb-ablist">' + aOff.join('') + '</div>';
+    }
     h += '<div class="fb-ct">被动专长</div><div class="fb-ablist">';
     if(!pas.length) h += '<div class="fb-empty">还没有被动专长。</div>';
     pas.forEach(function(s){
@@ -10591,15 +10838,69 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     return '<div class="fb-ct">攻击 / 判定</div>' +
       '<div class="fb-att">' +
       '<label>目标<select id="fbTgt">' + rows + '</select></label>' +
- '<label>判定方式<select id="fbMode"><option value="melee">近战</option><option value="ranged">远程</option></select><span class="fb-note" id="fbModeTip"></span></label>' +
-      '<label>对方应对<select id="fbCounter"><option value="dodge">闪避</option><option value="block">防御</option><option value="counter">对攻</option><option value="active">主动承受</option><option value="none">不应对</option></select></label>' +
+ '<label>判定方式<select id="fbMode"><option value="melee"' + (atkMem.mode !== 'ranged' ? ' selected' : '') + '>近战</option><option value="ranged"' + (atkMem.mode === 'ranged' ? ' selected' : '') + '>远程</option></select><span class="fb-note" id="fbModeTip"></span></label>' +
+      '<label>对方应对<select id="fbCounter">' + [['dodge', '闪避'], ['block', '防御'], ['counter', '对攻'], ['active', '主动承受'], ['none', '不应对']].map(function(k){
+        return '<option value="' + k[0] + '"' + (atkMem.counter === k[0] ? ' selected' : '') + '>' + k[1] + '</option>';
+      }).join('') + '</select></label>' +
       '<label>援护<select id="fbGuard"><option value="">无人援护</option></select></label>' +
-      '<label>武器伤害<input id="fbWeapon" type="number" step="1" value="0"></label>' +
-      '<label>附加伤害<input id="fbExtra" type="number" step="1" value="0"></label>' +
+      '<label>武器伤害<input id="fbWeapon" type="number" step="1" value="' + (Number(atkMem.weapon) || 0) + '"></label>' +
+      '<label>附加伤害<input id="fbExtra" type="number" step="1" value="' + (Number(atkMem.extra) || 0) + '"></label>' +
       '<label>幸运骰<input id="fbLuck" type="number" step="1" min="0" value="0"><span class="fb-note" id="fbLuckTip"></span></label>' +
  '<button id="fbRoll" class="primary">掷骰结算 · 2 AP</button></div>' +
       '<div class="fb-pred" id="fbPred"></div>' +
  '<div class="fb-rule">命中：近战按力量对抗，远程按协调对抗，出值相同被动方胜。<br>应对：闪避为 反应+1D反应+1D爆发，成功不受伤；防御按近战力量或远程协调，成功补满格挡；对攻按协调对抗，成功抵消，每小回合一次；主动承受吃满伤害，结算后返还 1 AP 做主动动作。<br>援护：同阵营、1×移速内可拦，0.3×移速内必成、0.6×移速内需敏捷对抗不低于对方 50%、更远需胜出；援护者只能防御或主动。<br>伤害 = 基础伤害 + 武器伤害 + 附加。</div>';
+  }
+  function consumeItems(u){
+    var src = srcOf(u); if(!src) return [];
+    var c = src.obj;
+    return (c.items || []).filter(function(it){ return /消耗|药|卷轴|食|丹/.test(it.cat || '') && (Number(it.qty) || 1) > 0; });
+  }
+  function consumeUse(u, itId){
+    var src = srcOf(u); if(!src) return;
+    var c = src.obj;
+    var it = (c.items || []).filter(function(x){ return x.id === itId; })[0];
+    if(!it) return;
+    if(Number(u.bonusUsed) > 0){ toast('附赠已用'); return; }
+    u.bonusUsed = 1;
+    var sp = null;
+    (it.spellIds || []).forEach(function(id){
+      if(sp) return;
+      (S.spells || []).forEach(function(s){ if(s.id === id && !sp) sp = s; });
+    });
+    var qty = Math.max(1, Number(it.qty) || 1);
+    if(qty > 1) it.qty = qty - 1;
+    else c.items = c.items.filter(function(x){ return x.id !== itId; });
+    if(sp){
+      var bak = u.ap;
+      u.ap = Math.max(u.ap, 2);
+      castSpell(u, sp, {x:u.px, y:u.py});
+      u.ap = bak;
+    }
+    log(u.name + ' 以附赠使用「' + (it.name || '物品') + '」' + (sp ? '，结算内置魔法「' + (sp.name || '魔法') + '」' : ''));
+    commit();
+  }
+  function actionBarHtml(){
+    var u = actingUnit();
+    if(!u) return '<div class="fb-actbar"><span>未选择单位</span></div>';
+    var ba = battleAttrs(u);
+    var per = ba.perAp > 0 ? ba.perAp : C.cellMeters;
+    var leftM = Math.max(0, Math.round(((Number(u.ap) || 0) * per - (Number(u.mv) || 0)) * 10) / 10);
+    var bonus = Number(u.bonusUsed) > 0;
+    var react = Number(u.reactUsed) > 0;
+    var apMax = Math.max(1, Number(u.apMax) || 1);
+    var apNow = Math.max(0, Number(u.ap) || 0);
+    var apHtml = apMax > 10
+      ? '<div class="fb-vbar ap" style="width:90px"><i style="width:' + Math.min(100, apNow / apMax * 100) + '%"></i></div>'
+      : '<div class="fb-apgrid">' + Array.from({length:apMax}, function(x, i){ return '<i class="' + (i < apNow ? 'on' : '') + '"></i>'; }).join('') + '</div>';
+    return '<div class="fb-actbar">' +
+      '<b>' + esc(u.name) + '</b>' +
+      '<span class="fb-slot"><i>AP</i>' + apNow + '/' + apMax + apHtml + '</span>' +
+      '<span class="fb-slot' + (bonus ? ' used' : '') + '"><i>附赠</i>' + (bonus ? '已用' : '可用') + '</span>' +
+      '<span class="fb-slot' + (react ? ' used' : '') + '"><i>反应</i>' + (react ? '已用' : '可用') + '</span>' +
+      '<span class="fb-slot"><i>可移动</i>' + metersText(leftM) + '</span>' +
+      ((Number(u.hp) || 0) <= 0 ? '<span class="fb-warn">已倒下</span>' : '') +
+      (C.started && apNow > 0 ? '<span class="fb-warn">还有 ' + apNow + ' AP 未用</span>' : '') +
+      '</div>';
   }
   function dodgeCardHtml(){
     var list = C.dodge || [];
@@ -10645,7 +10946,26 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         var fleeOk = canFlee(u.camp);
         h += '<div class="rowline" style="margin:8px 0"><button id="fbFlee"' + (fleeOk ? '' : ' disabled') + '>本阵营逃跑</button></div>';
       }
+      h += '<div class="rowline" style="margin:6px 0;flex-wrap:wrap">' +
+        '<label class="fb-num">先攻<input id="fbInit" type="number" step="1" value="' + (Number(u.init) || 0) + '" style="width:64px"></label>' +
+        '<button id="fbSneak">' + (u.hide ? '解除潜行' : '进入潜行') + '</button>' +
+        '<select id="fbFace">' + ['右', '右下', '下', '左下', '左', '左上', '上', '右上'].map(function(n, i){
+          return '<option value="' + i + '"' + ((Number(u.face) || 0) === i ? ' selected' : '') + '>朝' + n + '</option>';
+        }).join('') + '</select>' +
+        '<button id="fbCopy">复制详情</button>' +
+        (isAdmin() && !C.started ? '<button id="fbDeploy">' + (u.deploy ? '解锁位置' : '锁定位置') + '</button>' : '') +
+        '</div>';
       h += attackHtml(u);
+      var consL = consumeItems(u);
+      if(consL.length){
+        h += '<div class="fb-ct">消耗品<span class="fb-sub">消耗附赠</span></div><div class="fb-ablist">';
+        consL.forEach(function(it){
+          h += '<div class="fb-ab"><div class="fb-abtop"><span class="fb-abn">' + esc(it.name || '未命名') + '<em>×' + (Number(it.qty) || 1) + '</em></span>' +
+            '<button class="fb-use" data-consume="' + it.id + '"' + (Number(u.bonusUsed) > 0 ? ' disabled' : '') + '>使用</button></div>' +
+            '<span class="fb-abm">' + esc(it.effect || it.cat || '') + '</span></div>';
+        });
+        h += '</div>';
+      }
     }
     h += '</div>';
     return h;
@@ -10680,16 +11000,22 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         (started ? '<button id="fbNext"' + (canEndTurn() ? ' class="primary"' : ' disabled title="还没轮到你"') + '>结束回合</button>' : '') +
         (started && sameCampPending().length && (isAdmin() || canControl(actingUnit())) ? '<button id="fbSwitch">换人</button>' : '') +
         (C.snap ? '<button id="fbSnap">回到回合开始</button>' : '') +
+        '<button id="fbCol1">序列</button>' +
         (aim ? '<button id="fbAimCancel" class="primary">取消施法</button>' : '') +
         (isAdmin() ? '<label class="fb-num">高度<input id="fbH" type="number" step="0.5" value="1.5" style="width:56px"></label><button id="fbBrush">高度刷</button><button id="fbClearH">平高度</button><select id="fbObsKind"><option value="">不放置障碍</option><option value="full">全遮挡</option><option value="half">半遮挡</option></select><label class="fb-num">障碍HP<input id="fbObsHp" type="number" min="1" step="1" value="30" style="width:52px"></label><select id="fbObsHit"><option value="">受击无效果</option>' + (S.effLib || []).map(function(e){ return '<option value="' + e.id + '">受击·' + esc(e.name || '状态') + '</option>'; }).join('') + '</select><select id="fbObsDie"><option value="">死亡无效果</option>' + (S.effLib || []).map(function(e){ return '<option value="' + e.id + '">死亡·' + esc(e.name || '状态') + '</option>'; }).join('') + '</select><button id="fbClearObs">清障碍</button><select id="fbGround"><option value="">不铺地面</option>' + (S.effLib || []).map(function(e){ return '<option value="' + e.id + '">地面·' + esc(e.name || '状态') + '</option>'; }).join('') + '</select><label class="fb-num">半径<input id="fbGroundR" type="number" min="0" step="0.5" value="1" style="width:48px"></label><button id="fbClearGround">清地面</button>' : '') +
         (isAdmin() ? '<button id="fbReset" class="dbtn">清空战斗</button>' : '') +
         '<label class="fb-num">格宽<input id="fbCell" type="number" min="0.5" step="0.5" value="' + C.cellMeters + '">米</label>' +
+        (isAdmin() ? '<label class="fb-num"><input id="fbFow" type="checkbox"' + (C.fow ? ' checked' : '') + '>视野</label>' +
+          '<button id="fbAi">AI ' + ((C.ai || []).length ? (C.ai || []).length + ' 方' : '关') + '</button>' +
+          '<button id="fbRein">援军 ' + (C.rein || []).length + '</button>' +
+          '<button id="fbSave">存战</button><button id="fbLoad">读战</button><button id="fbTheme">亮度</button>' +
+          '<button id="fbForm">阵型</button><button id="fbReport">战报</button>' : '') +
       '</div>' +
       '<div class="fb-body">' +
         '<aside class="fb-col fb-col1">' + initList() + logHtml() + '</aside>' +
         '<section class="fb-col fb-col2">' + gridHtml() + '</section>' +
         '<aside class="fb-col fb-col3">' + sideHtml() + '</aside>' +
-      '</div></div>';
+      '</div>' + actionBarHtml() + '</div>';
     var prevBody = pane.querySelector('.fb-body');
     var keepScroll = prevBody ? prevBody.scrollTop : 0;
     var prevTgt = (pane.querySelector('#fbTgt') || {}).value || '';
@@ -10702,6 +11028,10 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     if(tgtEl && prevTgt && tgtEl.querySelector('option[value="' + prevTgt + '"]')) tgtEl.value = prevTgt;
     var campEl = pane.querySelector('#fbCamp');
     if(campEl && prevCamp && campEl.querySelector('option[value="' + prevCamp + '"]')) campEl.value = prevCamp;
+    if(logFocus){
+      var lq2 = pane.querySelector('#fbLogQ');
+      if(lq2){ lq2.focus(); lq2.setSelectionRange(lq2.value.length, lq2.value.length); }
+    }
   }
   function bind(){
     var pane = document.getElementById('paneFight');
@@ -10782,8 +11112,21 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     pane.querySelectorAll('[data-tok]').forEach(function(el){
       el.onclick = function(e){
         e.stopPropagation();
+        if(suppressClick){ suppressClick = false; return; }
         if(aim){
           var tu = unitById(el.dataset.tok);
+          if(tu && (e.shiftKey || e.ctrlKey || multiSel.length)){
+            var i0 = multiSel.indexOf(tu.id);
+            if(i0 >= 0) multiSel.splice(i0, 1); else multiSel.push(tu.id);
+            var sp4 = null;
+            (S.spells || []).forEach(function(s){ if(s.id === aim.spellId) sp4 = s; });
+            var au4 = unitById(aim.uid);
+            var b4 = (sp4 && au4 && multiSel.length) ? bestCoverPoint(au4, sp4, multiSel) : null;
+            aim.best = b4 ? {x:b4.x, y:b4.y, hit:b4.hit} : null;
+            render();
+            if(b4) toast('已选 ' + multiSel.length + ' 个目标，最佳落点 (' + b4.x + ',' + b4.y + ') 覆盖 ' + b4.hit + ' 个');
+            return;
+          }
           if(tu && castAimAt(tu.px, tu.py)) return;
         }
         selId = el.dataset.tok; render();
@@ -10791,6 +11134,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     });
     pane.querySelectorAll('[data-cx]').forEach(function(cell){
       cell.onclick = function(){
+        if(suppressClick){ suppressClick = false; return; }
         var u = actingUnit();
         if(!u || !canControl(u)){
           var me2 = myUnit();
@@ -10998,6 +11342,112 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     pane.querySelectorAll('[data-logf]').forEach(function(el){
       el.onclick = function(){ logF = el.dataset.logf || 'all'; render(); };
     });
+    var lq = q('#fbLogQ');
+    if(lq){
+      lq.oninput = function(){ logQ = lq.value; logFocus = true; render(); };
+      lq.onblur = function(){ logFocus = false; };
+    }
+    pane.querySelectorAll('[data-zoom]').forEach(function(b){
+      b.onclick = function(e){
+        e.stopPropagation();
+        var d = Number(b.dataset.zoom);
+        if(d === 0) zoom = 1; else zoom = Math.max(0.6, Math.min(2.4, zoom + d * 0.2));
+        var vx = document.getElementById('fbVex');
+        if(vx) vx.style.transform = 'scale(' + zoom + ')';
+      };
+    });
+    var vp0 = q('#fbVp');
+    if(vp0){
+      vp0.addEventListener('wheel', function(e){
+        if(!e.ctrlKey && !e.altKey) return;
+        e.preventDefault();
+        zoom = Math.max(0.6, Math.min(2.4, zoom + (e.deltaY < 0 ? 0.1 : -0.1)));
+        var vx2 = document.getElementById('fbVex');
+        if(vx2) vx2.style.transform = 'scale(' + zoom + ')';
+      }, {passive:false});
+    }
+    if(!pane.dataset.rclick){
+      pane.dataset.rclick = '1';
+      pane.addEventListener('contextmenu', function(e){
+        if(!aim && dodgeAim === null && !multiSel.length) return;
+        e.preventDefault();
+        aim = null; dodgeAim = null; multiSel = [];
+        render();
+      });
+    }
+    var vex0 = q('#fbVex');
+    if(vex0){
+      var tDist0 = 0, zoom0 = 1;
+      vex0.addEventListener('touchstart', function(e){
+        if(e.touches.length !== 2) return;
+        tDist0 = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        zoom0 = zoom;
+      }, {passive:true});
+      vex0.addEventListener('touchmove', function(e){
+        if(e.touches.length !== 2 || !tDist0) return;
+        var dT = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        zoom = Math.max(0.6, Math.min(2.4, zoom0 * (dT / tDist0)));
+        var vx3 = document.getElementById('fbVex');
+        if(vx3) vx3.style.transform = 'scale(' + zoom + ')';
+      }, {passive:true});
+      vex0.addEventListener('mousedown', function(e){
+        if(e.button !== 0) return;
+        var r = vex0.getBoundingClientRect();
+        dragSel = {sx:e.clientX, sy:e.clientY, x0:Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y0:Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))};
+      });
+      if(!dragBound){
+        dragBound = true;
+        document.addEventListener('mousemove', function(e){
+          if(!dragSel) return;
+          var vex = document.getElementById('fbVex');
+          if(!vex) return;
+          if(Math.abs(e.clientX - dragSel.sx) + Math.abs(e.clientY - dragSel.sy) < 8) return;
+          dragSel.moved = true;
+          var r = vex.getBoundingClientRect();
+          var x1 = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+          var y1 = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+          var l = Math.min(dragSel.x0, x1), t = Math.min(dragSel.y0, y1);
+          var w = Math.abs(x1 - dragSel.x0), hh = Math.abs(y1 - dragSel.y0);
+          if(!dragSel.box){
+            dragSel.box = document.createElement('div');
+            dragSel.box.className = 'fb-dragsel';
+            vex.appendChild(dragSel.box);
+          }
+          dragSel.box.style.left = (l * 100) + '%';
+          dragSel.box.style.top = (t * 100) + '%';
+          dragSel.box.style.width = (w * 100) + '%';
+          dragSel.box.style.height = (hh * 100) + '%';
+          dragSel.rect = {l:l, t:t, r:l + w, b:t + hh};
+        });
+        document.addEventListener('mouseup', function(){
+          if(!dragSel) return;
+          var dd = dragSel; dragSel = null;
+          if(dd.box && dd.box.parentNode) dd.box.parentNode.removeChild(dd.box);
+          if(!dd.moved || !dd.rect) return;
+          suppressClick = true;
+          setTimeout(function(){ suppressClick = false; }, 80);
+          if(!C) return;
+          var cx0 = dd.rect.l * C.gw, cx1 = dd.rect.r * C.gw;
+          var cy0 = dd.rect.t * C.gh, cy1 = dd.rect.b * C.gh;
+          var pick = C.units.filter(function(u){
+            if((Number(u.hp) || 0) <= 0) return false;
+            return u.px >= cx0 - 0.5 && u.px <= cx1 + 0.5 && u.py >= cy0 - 0.5 && u.py <= cy1 + 0.5;
+          }).map(function(u){ return u.id; });
+          multiSel = pick;
+          var bc = null;
+          if(aim && pick.length){
+            var sp3 = null;
+            (S.spells || []).forEach(function(s){ if(s.id === aim.spellId) sp3 = s; });
+            var au = unitById(aim.uid);
+            if(sp3 && au) bc = bestCoverPoint(au, sp3, pick);
+            if(bc) aim.best = {x:bc.x, y:bc.y, hit:bc.hit};
+          }
+          render();
+          if(bc) toast('已框选 ' + pick.length + ' 个目标，最佳落点 (' + bc.x + ',' + bc.y + ') 覆盖 ' + bc.hit + ' 个');
+          else if(pick.length) toast('已框选 ' + pick.length + ' 个单位');
+        });
+      }
+    }
     var cb = q('#fbCell');
     if(cb) cb.onchange = function(){ C.cellMeters = Math.max(0.5, Number(cb.value) || 1.5); commit(); };
     var br = q('#fbBrush');
@@ -11056,11 +11506,17 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         var est = Math.max(0, Math.round(AA.dmg)) + Math.max(0, Number(q('#fbWeapon') ? q('#fbWeapon').value : 0)) + Math.max(0, Number(q('#fbExtra') ? q('#fbExtra').value : 0));
         var net = Math.max(0, est - Math.round(BB.def) - Math.round(BB.dr) - Math.max(0, Number(def.block) || 0) - Math.max(0, Number(def.shield) || 0));
         predEl.innerHTML += '　预计净伤 <b>' + net + '</b>，剩余 HP ' + Math.max(0, (Number(def.hp) || 0) - net);
+        var atkTxt = (md0 === 'ranged' ? ('协调 ' + AA.x + '+2D' + AA.x) : ('力量 ' + AA.z + '+1D' + AA.z + '+1D' + AA.b)) + (AA.judge ? '+判定' + AA.judge : '');
+        var dfnTxt = cn0 === 'dodge' ? ('反应 ' + BB.f + '+2D' + BB.f) : cn0 === 'block' ? (md0 === 'ranged' ? ('协调 ' + BB.x + '+2D' + BB.x) : ('力量 ' + BB.z + '+1D' + BB.z + '+1D' + BB.b)) : cn0 === 'counter' ? ('协调 ' + BB.x + '+2D' + BB.x) : '不应对';
+        predEl.innerHTML += '<br><span style="color:#7d8797">分解：攻方 ' + atkTxt + '　守方 ' + dfnTxt + '</span>';
       }catch(e){ __caught(e); }
     }
     if(tgtSel) tgtSel.onchange = function(){ refreshModeLimit(); fillGuard(); updPred(); };
-    var mcSel = q('#fbCounter'); if(mcSel) mcSel.onchange = updPred;
-    if(modeSel) modeSel.onchange = updPred;
+    var mcSel = q('#fbCounter'); if(mcSel) mcSel.onchange = function(){ saveAtkMem('counter', mcSel.value); updPred(); };
+    if(modeSel) modeSel.onchange = function(){ saveAtkMem('mode', modeSel.value); updPred(); };
+    var wpnEl = q('#fbWeapon'), extEl = q('#fbExtra');
+    if(wpnEl) wpnEl.onchange = function(){ saveAtkMem('weapon', Number(wpnEl.value) || 0); updPred(); };
+    if(extEl) extEl.onchange = function(){ saveAtkMem('extra', Number(extEl.value) || 0); updPred(); };
     if(luckEl) luckEl.oninput = updPred;
     refreshModeLimit();
     fillGuard();
@@ -11078,10 +11534,176 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       if(md === 'melee' && distMeters(att, def) > ml + 1e-9){ toast('目标距离 ' + metersText(distMeters(att, def)) + '，超出近战距离 ' + metersText(ml) + '，只能远程判定'); return; }
       rollAttack(att, def, md, q('#fbCounter').value, q('#fbWeapon').value, q('#fbExtra').value, q('#fbGuard') ? q('#fbGuard').value : '', q('#fbLuck') ? q('#fbLuck').value : 0);
     };
+    var fmBtn = q('#fbForm');
+    if(fmBtn) fmBtn.onclick = function(){
+      window.__ui.promptBox('阵型：输入 1 保存当前站位，输入 2 应用已保存站位', '1', function(v){
+        if(String(v || '').trim() === '1'){
+          var f = {};
+          C.units.forEach(function(u){ if(u.charId) f[u.charId] = [u.px, u.py]; });
+          C.form = {at:Date.now(), pos:f};
+          toast('已保存 ' + Object.keys(f).length + ' 个位置');
+          commit();
+        } else {
+          if(!C.form || !C.form.pos){ toast('还没有保存阵型'); return; }
+          C.units.forEach(function(u){
+            var p = u.charId && C.form.pos[u.charId];
+            if(!p) return;
+            if(C.units.some(function(o){ return o.id !== u.id && o.px === p[0] && o.py === p[1]; })) return;
+            u.px = p[0]; u.py = p[1];
+          });
+          log('已应用保存的阵型');
+          commit();
+        }
+      });
+    };
+    var rpBtn = q('#fbReport');
+    if(rpBtn) rpBtn.onclick = function(){
+      var lines = ['战斗记录 · 第 ' + C.round + ' 回合' + (C.started ? '' : '，未开始')];
+      C.units.forEach(function(u){
+        lines.push(u.name + ' [' + campName(u.camp) + '] HP ' + Math.max(0, Number(u.hp) || 0) + '/' + Math.max(1, Number(u.hpMax) || 1) + ((Number(u.hp) || 0) <= 0 ? ' 倒下' : ''));
+      });
+      lines.push('共 ' + C.log.length + ' 条记录');
+      C.log.slice(0, 12).forEach(function(l){ lines.push('· ' + l.txt); });
+      var txt = lines.join('\n');
+      try{ navigator.clipboard.writeText(txt); toast('战报已复制'); }
+      catch(e){ window.__ui.promptBox('战报', txt, function(){}); }
+    };
+    pane.querySelectorAll('[data-consume]').forEach(function(b){
+      b.onclick = function(e){
+        e.stopPropagation();
+        var u = unitById(selId) || myUnit(); if(!u) return;
+        consumeUse(u, b.dataset.consume);
+      };
+    });
+    var initEl = q('#fbInit');
+    if(initEl) initEl.onchange = function(){
+      var u = unitById(selId) || myUnit(); if(!u) return;
+      u.init = Math.round(Number(initEl.value) || 0);
+      log(u.name + ' 先攻调整为 ' + u.init);
+      commit();
+    };
+    var cb1 = q('#fbCol1');
+    if(cb1) cb1.onclick = function(){
+      var c1 = pane.querySelector('.fb-col1');
+      if(c1) c1.style.display = c1.style.display === 'none' ? '' : 'none';
+    };
+    var sk = q('#fbSneak');
+    if(sk) sk.onclick = function(){
+      var u = unitById(selId) || myUnit(); if(!u) return;
+      u.hide = !u.hide;
+      log(u.name + (u.hide ? ' 进入潜行' : ' 解除潜行'));
+      commit();
+    };
+    var fc = q('#fbFace');
+    if(fc) fc.onchange = function(){
+      var u = unitById(selId) || myUnit(); if(!u) return;
+      u.face = Number(fc.value) || 0; commit();
+    };
+    var cp = q('#fbCopy');
+    if(cp) cp.onclick = function(){
+      var u = unitById(selId) || myUnit(); if(!u) return;
+      var ba = battleAttrs(u);
+      var txt = u.name + ' | ' + campName(u.camp) + ' | HP ' + u.hp + '/' + u.hpMax + ' | MP ' + u.mp + '/' + u.mpMax + ' | AP ' + u.ap + '/' + u.apMax + ' | 先攻 ' + u.init + ' | 移速 ' + metersText(ba.spd) + ' | 近战 ' + metersText(ba.melee);
+      try{ navigator.clipboard.writeText(txt); toast('已复制详情'); }catch(e){ toast('复制失败'); }
+    };
+    var dp = q('#fbDeploy');
+    if(dp) dp.onclick = function(){
+      var u = unitById(selId) || myUnit(); if(!u) return;
+      u.deploy = !u.deploy; commit();
+    };
     var mc = q('#fbMvCampGo');
     if(mc) mc.onclick = function(){
       var u = unitById(selId) || myUnit(); if(!u) return;
       u.camp = q('#fbMvCamp').value; commit();
+    };
+    var fowEl = q('#fbFow');
+    if(fowEl) fowEl.onchange = function(){ C.fow = !!fowEl.checked; commit(); };
+    var aiBtn = q('#fbAi');
+    if(aiBtn) aiBtn.onclick = function(){
+      var cur = (C.ai || []).map(function(id){
+        for(var i = 0; i < C.camps.length; i++) if(C.camps[i].id === id) return String(i + 1);
+        return '';
+      }).filter(Boolean).join(',');
+      window.__ui.promptBox('AI 接管的阵营编号，逗号分隔；留空关闭', cur, function(v){
+        var ids = String(v || '').split(/[,，\s]+/).filter(Boolean).map(function(s){
+          var n = Number(s) - 1;
+          return C.camps[n] ? C.camps[n].id : null;
+        }).filter(Boolean);
+        C.ai = ids;
+        log(ids.length ? ('AI 接管：' + ids.map(campName).join('、')) : 'AI 接管已关闭');
+        commit();
+      });
+    };
+    var reinBtn = q('#fbRein');
+    if(reinBtn) reinBtn.onclick = function(){
+      var cur = (C.rein || []).map(function(g){
+        var c0 = null;
+        C.camps.forEach(function(c){ if(c.id === g.camp) c0 = c; });
+        return (c0 ? c0.name : g.camp) + ';' + g.round + ';' + g.charIds.map(function(id){
+          var c = (S.chars || []).filter(function(z){ return z.id === id; })[0];
+          return c ? c.name : id;
+        }).join(',');
+      }).join('|');
+      window.__ui.promptBox('援军：每组「阵营名;触发回合;角色名,角色名」，多组用 | 分隔；留空清空', cur, function(v){
+        var arr = [];
+        String(v || '').split('|').forEach(function(line){
+          line = line.trim();
+          if(!line) return;
+          var p = line.split(/[;；]/);
+          if(p.length < 3) return;
+          var camp = C.camps.filter(function(c){ return c.name === p[0].trim(); })[0];
+          if(!camp) return;
+          var ids = p[2].split(/[,，]/).map(function(nm){
+            var c = (S.chars || []).filter(function(z){ return z.name === nm.trim(); })[0];
+            return c ? c.id : null;
+          }).filter(Boolean);
+          if(!ids.length) return;
+          arr.push({id:'r' + Math.random().toString(36).slice(2, 7), camp:camp.id, charIds:ids, round:Math.max(1, Number(p[1]) || 2)});
+        });
+        C.rein = arr;
+        log(arr.length ? ('已登记 ' + arr.length + ' 组援军') : '援军已清空');
+        commit();
+      });
+    };
+    var svBtn = q('#fbSave');
+    if(svBtn) svBtn.onclick = function(){
+      window.__ui.promptBox('给这套战斗起个名字', '战斗 ' + new Date().toLocaleString('zh-CN'), function(v){
+        var name = String(v || '').trim();
+        if(!name) return;
+        var list = cbtSlots();
+        list.unshift({id:'s' + Date.now(), name:name, t:Date.now(), data:JSON.parse(JSON.stringify(C))});
+        if(list.length > 12) list = list.slice(0, 12);
+        try{ localStorage.setItem('wvcbSlots', JSON.stringify(list)); toast('已保存：' + name); }catch(e){ toast('保存失败：空间不足'); }
+      });
+    };
+    var ldBtn = q('#fbLoad');
+    if(ldBtn) ldBtn.onclick = function(){
+      var list = cbtSlots();
+      if(!list.length){ toast('还没有存档'); return; }
+      var txt = list.map(function(s, i){ return (i + 1) + '. ' + s.name; }).join(' / ');
+      window.__ui.promptBox('输入序号读取，输入「删 序号」删除；' + txt, '1', function(v){
+        var s0 = String(v || '').trim();
+        var del = /^删\s*(\d+)$/.exec(s0);
+        if(del){
+          var idx = Number(del[1]) - 1;
+          list = list.filter(function(x, i){ return i !== idx; });
+          localStorage.setItem('wvcbSlots', JSON.stringify(list));
+          toast('已删除该存档');
+          return;
+        }
+        var n = Number(s0) - 1;
+        if(!list[n]){ toast('没有这个序号'); return; }
+        C = norm(list[n].data); persist(); selId = C.activeId || (C.units[0] || {}).id || '';
+        aim = null; multiSel = []; dodgeAim = null;
+        toast('已读取：' + list[n].name);
+        render();
+      });
+    };
+    var thBtn = q('#fbTheme');
+    if(thBtn) thBtn.onclick = function(){
+      var on = !pane.classList.contains('fb-bright');
+      pane.classList.toggle('fb-bright', on);
+      try{ localStorage.setItem('wvcbTheme', on ? '1' : '0'); }catch(e){}
     };
     var ac = q('#fbAimCancel');
     if(ac) ac.onclick = function(){ aim = null; render(); };

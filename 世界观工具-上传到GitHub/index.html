@@ -8370,6 +8370,12 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
 #paneFight .fb-col{min-width:0}
 #paneFight .fb-card{background:#242a34;border:1px solid #3a424f;border-radius:10px;padding:10px;margin-bottom:10px}
 #paneFight .fb-ct{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:13px;font-weight:700;color:#c3cad6;margin-bottom:8px}
+details.fb-ring{margin:0 0 4px}
+details.fb-ring>summary{cursor:pointer;list-style:none;user-select:none}
+details.fb-ring>summary::-webkit-details-marker{display:none}
+details.fb-ring>summary:before{content:'▸';display:inline-block;width:12px;color:#8b95a5;transition:transform .12s}
+details.fb-ring[open]>summary:before{transform:rotate(90deg)}
+details.fb-ring[open]>summary{margin-bottom:6px}
 #paneFight .fb-empty{font-size:11px;color:#8b95a5;line-height:1.7}
 #paneFight .fb-irow{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:9px 9px 6px;border:1px solid transparent;border-radius:10px;cursor:pointer;font-size:13.5px}
 #paneFight .fb-irow:hover{background:#2c3340}
@@ -8569,7 +8575,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
   function blank(){
     return {v:1, started:false, round:0, activeId:'', cellMeters:1.5, gw:12, gh:9,
       ff:false, surprise:[], snap:null, hmap:[], obs:[], ground:[], fled:[], dodge:[],
-      rein:[], ai:[], fow:false, form:null,
+      rein:[], ai:[], fow:false, hnum:1, form:null,
       camps:[{id:'k1', name:'蓝方', color:'#5b8def'}, {id:'k2', name:'红方', color:'#f87171'}],
       units:[], log:[]};
   }
@@ -10644,7 +10650,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if((C.ground || []).some(function(g){ return Math.sqrt(Math.pow(x - g.x, 2) + Math.pow(y - g.y, 2)) <= (Number(g.r) || 0) + 1e-9; })) cellTip += ' · 地面';
         var isBest = !!(aim && aim.best && aim.best.x === x && aim.best.y === y);
         h += '<span class="vnode' + (mvOkCell ? ' mvok' : '') + (mvFarCell ? ' mvnear' : '') + (inAim ? ' aim' : '') + (halfAim ? ' halfaim' : '') + (isDodge ? ' dodge' : '') + (isBest ? ' best' : '') + '" data-cx="' + x + '" data-cy="' + y + '" title="' + esc(cellTip) + '" style="left:' + (x / gw * 100) + '%;top:' + (y / gh * 100) + '%">' +
-          (hh ? '<i class="fb-h">' + hh + '</i>' : '') + '</span>';
+          (hh && Number(C.hnum) !== 0 ? '<i class="fb-h">' + hh + '</i>' : '') + '</span>';
         if(y === 0) h += '<span class="fb-axis" style="left:' + (x / gw * 100) + '%;top:-2px">' + x + '</span>';
         if(x === 0) h += '<span class="fb-axis" style="left:-6px;top:' + (y / gh * 100) + '%">' + y + '</span>';
       }
@@ -10749,7 +10755,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       return '<div class="fb-ab' + (off ? ' no' : '') + '"><div class="fb-abtop"><span class="fb-abn">' + nameHtml + '</span>' + (btnHtml || '') + '</div>' +
         '<span class="fb-abm">' + metaHtml + '</span></div>';
     };
-    var sOn = [], sOff = [], sFar = [], nearF = nearestFoeCells(u);
+    var spellRows = [], sOnCnt = 0, nearF = nearestFoeCells(u);
     var h = '';
     if(!spells.length) h += '<div class="fb-ct">魔法</div><div class="fb-ablist"><div class="fb-empty">还没有魔法。</div></div>';
     spells.forEach(function(s){
@@ -10792,12 +10798,23 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
       var rH = row(esc(s.name || '未命名') + '<em>' + (Number(s.ring) || 0) + '环 · ' + esc((typeof spellStageName === 'function') ? spellStageName(s, c) : '') + ' · ' + esc((s.cats || []).join('/') || '无系') + '</em>', meta, btn, !ok);
       var rng0 = spellRange(s);
       var far0 = (rng0 !== null && nearF !== null && nearF > rng0 + 1e-9);
-      if(ok && !far0) sOn.push(rH); else if(far0) sFar.push(rH); else sOff.push(rH);
+      if(ok && !far0) sOnCnt++;
+      spellRows.push({ ring: Number(s.ring) || 0, ok: (ok && !far0), h: rH });
     });
     if(spells.length){
-      if(sOn.length) h += '<div class="fb-ct">魔法<span class="fb-sub">可执行 ' + sOn.length + '</span></div><div class="fb-ablist">' + sOn.join('') + '</div>';
-      if(sOff.length) h += '<div class="fb-ct">资源或冷却不足<span class="fb-sub">' + sOff.length + '</span></div><div class="fb-ablist">' + sOff.join('') + '</div>';
-      if(sFar.length) h += '<div class="fb-ct">射程外<span class="fb-sub">' + sFar.length + '</span></div><div class="fb-ablist">' + sFar.join('') + '</div>';
+      var rings = {};
+      spellRows.forEach(function(it){
+        var g = rings[it.ring] || (rings[it.ring] = { ok: 0, n: 0, rows: [] });
+        g.n++; if(it.ok) g.ok++;
+        g.rows.push(it);
+      });
+      h += '<div class="fb-ct">魔法<span class="fb-sub">可执行 ' + sOnCnt + ' / ' + spellRows.length + '</span></div>';
+      Object.keys(rings).map(Number).sort(function(a, b){ return a - b; }).forEach(function(rr, idx){
+        var g = rings[rr];
+        g.rows.sort(function(a, b){ return (b.ok ? 1 : 0) - (a.ok ? 1 : 0); });
+        h += '<details class="fb-ring"' + (idx === 0 || g.ok > 0 ? ' open' : '') + '><summary class="fb-ct">' + (rr > 0 ? rr + ' 环' : '0 环') +
+          '<span class="fb-sub">' + g.ok + ' / ' + g.n + '</span></summary><div class="fb-ablist">' + g.rows.map(function(x){ return x.h; }).join('') + '</div></details>';
+      });
     }
     var act = specs.filter(function(s){ return (s.types || []).indexOf('主动') >= 0; });
     var pas = specs.filter(function(s){ return (s.types || []).indexOf('被动') >= 0; });
@@ -11006,6 +11023,7 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         (isAdmin() ? '<button id="fbReset" class="dbtn">清空战斗</button>' : '') +
         '<label class="fb-num">格宽<input id="fbCell" type="number" min="0.5" step="0.5" value="' + C.cellMeters + '">米</label>' +
         (isAdmin() ? '<label class="fb-num"><input id="fbFow" type="checkbox"' + (C.fow ? ' checked' : '') + '>视野</label>' +
+          '<button id="fbHgt">高度数 ' + (Number(C.hnum) !== 0 ? '开' : '关') + '</button>' +
           '<button id="fbAi">AI ' + ((C.ai || []).length ? (C.ai || []).length + ' 方' : '关') + '</button>' +
           '<button id="fbRein">援军 ' + (C.rein || []).length + '</button>' +
           '<button id="fbSave">存战</button><button id="fbLoad">读战</button><button id="fbTheme">亮度</button>' +
@@ -11052,6 +11070,29 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
         if(e.key === 'Escape'){
           if(dodgeAim !== null){ dodgeAim = null; render(); e.preventDefault(); return; }
           if(aim){ aim = null; render(); e.preventDefault(); }
+          return;
+        }
+        var kk = String(e.key || '').toLowerCase();
+        if(/^[1-9]$/.test(kk)){
+          var ordA = order().filter(function(x){ return (Number(x.hp) || 0) > 0; });
+          var nuA = ordA[Number(kk) - 1];
+          if(nuA){ selId = nuA.id; render(); e.preventDefault(); }
+          return;
+        }
+        if(kk === 'a'){
+          var tgA = document.getElementById('fbTgt');
+          if(tgA){
+            var cardA = tgA.closest ? tgA.closest('.fb-card') : null;
+            if(cardA && cardA.scrollIntoView) cardA.scrollIntoView({block:'nearest'});
+            tgA.focus(); e.preventDefault();
+          }
+          return;
+        }
+        if(kk === 'm'){
+          if(aim) aim = null;
+          var muA = actingUnit() || unitById(selId);
+          if(muA){ selId = muA.id; toast('可移动格已高亮'); }
+          render(); e.preventDefault();
         }
       });
     }
@@ -11618,6 +11659,8 @@ $('#tt-fnmask').addEventListener('click', e=>{ if(e.target.id==='tt-fnmask') e.c
     };
     var fowEl = q('#fbFow');
     if(fowEl) fowEl.onchange = function(){ C.fow = !!fowEl.checked; commit(); };
+    var hgtBtn = q('#fbHgt');
+    if(hgtBtn) hgtBtn.onclick = function(){ C.hnum = (Number(C.hnum) !== 0 ? 0 : 1); commit(); };
     var aiBtn = q('#fbAi');
     if(aiBtn) aiBtn.onclick = function(){
       var cur = (C.ai || []).map(function(id){

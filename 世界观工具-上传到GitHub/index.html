@@ -863,8 +863,25 @@ const DEFAULT_REACTIONS = [
   {id:'rex3', name:'熄灭（示例）', a:'', b:'', consume:[], gain:[], dmg:'', note:'示例：把 a 选为「燃烧」、b 选为「潮湿」，移除两种状态不附加。'}
 ];
 /* 版本与更新日志：每次更新版号 +0.1，并写出实现的功能 */
-const APP_VERSION = '4.9';
+const APP_VERSION = '5.0';
 const APP_CHANGELOG = [
+  {v:'5.0', d:'2026-12-21', items:[
+    '背包获取物品支持数量输入、多选批量发放，同名非装备物品自动合并堆叠并提示合并数量',
+    '获取物品时可同时记入账单支出；背包支持拆分数量、角色间转移并记录双方物品流水',
+    '战斗结束可打开战利品分配，批量选择物品数量与接收角色并记录来源场次',
+    '背包列表显示总重、总体积与超限标色，重量体积排序改为按数量合计',
+    '背包搜索覆盖说明、评价、效果、内置魔法、装备特效与标签；新增可装备、有加成、带魔法、带特效、只看已装备筛选与生效筛选数',
+    '背包按类型分组折叠并统计每组成员总重总体积；添加自定义标签、容器筛选、收藏置顶、已装备栏位或容器标记',
+    '背包支持多选批量改数量、稀有度位阶、移动容器与批量删除，支持键盘切换条目、Esc 清搜索',
+    '背包筛选、排序、选中项与滚动位置按角色保存并可在切换后恢复',
+    '物品图鉴支持稀有度与位阶筛选、全字段搜索、分类计数与筛选命中数、持有角色徽标与名单弹层',
+    '物品图鉴详情补齐价格、说明、评价、标签、内置魔法跳转与已学会状态、装备加成合计与装戴属性预览',
+    '物品图鉴增加被引用面板与推送按钮、删除影响预览、物品健康检查、新建自动聚焦名称与底部固定操作条',
+    '背包物品详情可选择仅改背包或同步图鉴；图鉴编辑显示影响人数并可手动推送到所有持有角色',
+    '装备支持一键清空部位、部位缺失提示、快速装备与卸下；装备选择器显示替换对象与属性变化预览',
+    '消耗品支持直接使用扣减数量、冷却回合随回合流逝并在概览与战报显示、被动效果角色级开关、使用次数与每场战斗次数上限',
+    '角色概览新增背包概览与消耗品状态卡片；背包支持容器分区与承重容量统计、暂存区取回、出售丢弃与复制物品摘要、物品历史流水'
+  ]},
   {v:'4.9', d:'2026-12-21', items:[
     '专长获取消耗固定为天赋点，按稀有度与位阶公式自动计算，不可再添加其他消耗项',
     '魔法学习前置固定显示所需天赋点，其他前置默认留空，可继续添加并选择天赋、种族、地点、势力与装备'
@@ -1200,7 +1217,7 @@ function blankChar(){
     zhuo:0, bao:0, xie:0, fan:0, jing:0, xing:0, load:0, attrPoints:0,
     loc:{u:'',w:'',g:'',r:'',p:''}, facs:[], spellIds:[], specIds:[], favSpells:[], favSpecs:[], favFacs:[],
     hpNow:null, mpNow:null, talentPoints:0, talent:{}, items:[], summons:[], partners:[], money:[{name:TP_CUR,amount:0,locked:true},{name:ATTR_CUR,amount:0,locked:true},{name:'金元',amount:0}], equip:{}, slots:(function(){ try{ var p=slotPool(); return {eq:p.eq.slice(), acc:p.acc.slice()}; }catch(e){ return {eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']}; } })(),
-    ledger:[], tpPaid:{}, template:{name:'', members:[], bonus:''}};
+    ledger:[], tpPaid:{}, template:{name:'', members:[], bonus:''}, itemCool:{}, itemPassive:{}, itemUse:{}, itemBattle:{}, itemLog:[], containers:[], stash:[]};
 }
 function defaults(){
   return {clock:{y:1,m:1,d:1,h:0,mi:0,s:0}, chars:[], currentId:null, lastTab:'char', spells:[], specs:[], races:[], effLib:[], itemLib:[], summonLib:[], reactions:DEFAULT_REACTIONS.slice(), timeline:[], cdxDel:{}, charDel:{},
@@ -1230,7 +1247,15 @@ function normalizeChar(c){
   x.talentPoints = Number(c.talentPoints) || 0;
   x.talent = (c.talent && typeof c.talent==='object' && !Array.isArray(c.talent)) ? c.talent : {};
   x.items = Array.isArray(c.items) ? c.items.filter(it=>it && typeof it==='object') : [];
+  x.itemCool = (c.itemCool && typeof c.itemCool==='object' && !Array.isArray(c.itemCool)) ? c.itemCool : {};
+  x.itemPassive = (c.itemPassive && typeof c.itemPassive==='object' && !Array.isArray(c.itemPassive)) ? c.itemPassive : {};
+  x.itemUse = (c.itemUse && typeof c.itemUse==='object' && !Array.isArray(c.itemUse)) ? c.itemUse : {};
+  x.itemBattle = (c.itemBattle && typeof c.itemBattle==='object' && !Array.isArray(c.itemBattle)) ? c.itemBattle : {};
+  x.itemLog = Array.isArray(c.itemLog) ? c.itemLog.filter(function(l){ return l && typeof l==='object'; }) : [];
+  x.containers = Array.isArray(c.containers) ? c.containers.filter(function(v){ return v && typeof v==='object'; }) : [];
+  x.stash = Array.isArray(c.stash) ? c.stash.filter(function(v){ return v && typeof v==='object'; }) : [];
   x.items.forEach(it=>{
+    if(typeof ensureItemDefaults === 'function') ensureItemDefaults(it);
     if(Array.isArray(it.base)) it.base = it.base.filter(b=>b && typeof b==='object');
     if(Array.isArray(it.base)) it.base.forEach(b=>{
       if(typeof b.type!=='string'){ b.type = SEC_NAMES[0]; return; }
@@ -1439,6 +1464,7 @@ function sanitizeLists(d){
     if(!it.name) it.name = '未命名物品';
     it.qty = 1;
     it.slots = Array.isArray(it.slots) ? it.slots.filter(function(s){ return typeof s === 'string' && s; }) : [];
+    if(typeof ensureItemDefaults === 'function') ensureItemDefaults(it);
   });
   var slotFirst = !(d.slots && Array.isArray(d.slots.eq) && Array.isArray(d.slots.acc));
   if(slotFirst) d.slots = {eq:['主手','副手','左手臂','右手臂','胸部','背部','腿部','脚部','腰部','上身','下身','全身'], acc:['手环一','手环二','戒指一','戒指二','项链','耳环']};
@@ -1695,7 +1721,7 @@ const SORT_FIELDS = {
   specs:['名称','稀有度','位阶','类型','学习状态'],
   races:['名称','品阶'],
   effLib:['名称','位阶','类别','时机数'],
-  items:['名称','位阶','稀有度'],
+  items:['名称','位阶','稀有度','类型','价值','重量','体积','最近修改'],
   summonLib:['名称','体型','生命'],
   reactions:['名称'],
   bag:['名称','稀有度','位阶','数量','类型','重量','体积','价值'],
@@ -1725,7 +1751,12 @@ const SORT_KEYS = {
   items:{
     '名称':it=>String(it.name||''),
     '位阶':it=>{ const i=SPEC_RANKS.indexOf(it.grade||'E'); return i<0?999:i; },
-    '稀有度':it=>{ const i=RARITY.indexOf(it.rarity||'N'); return i<0?999:i; }
+    '稀有度':it=>{ const i=RARITY.indexOf(it.rarity||'N'); return i<0?999:i; },
+    '类型':it=>{ const i=ITEM_CATS.indexOf(it.cat||''); return i<0?999:i; },
+    '价值':it=>Number(it.costVal)||0,
+    '重量':it=>Number(it.weight)||0,
+    '体积':it=>Number(it.volume)||0,
+    '最近修改':it=>Number(it._ts)||0
   },
   summonLib:{
     '名称':it=>String(it.name||''),
@@ -1741,9 +1772,9 @@ const SORT_KEYS = {
     '位阶':it=>{ const i=SPEC_RANKS.indexOf(it.grade||'E'); return i<0?999:i; },
     '数量':it=>Number(it.qty)||1,
     '类型':it=>{ const i=ITEM_CATS.indexOf(it.cat||''); return i<0?999:i; },
-    '重量':it=>Number(it.weight)||0,
-    '体积':it=>Number(it.volume)||0,
-    '价值':it=>Number(it.costVal)||0
+    '重量':it=>itemTotalWeight(it),
+    '体积':it=>itemTotalVolume(it),
+    '价值':it=>itemTotalValue(it)
   },
   races:{
     '名称':it=>String(it.name||''),
@@ -1859,12 +1890,13 @@ LIST_SORT = {
   char:Object.assign({k:'最近编辑',dir:-1}, (UI && UI.listSort && UI.listSort.char) || {})
 };
 raceFilter = Object.assign({tier:'全部'}, (UI && UI.raceFilter) || {});
-itemF = Object.assign({cat:'全部', sub:'全部'}, (UI && UI.itemF) || {});
+itemF = Object.assign({cat:'全部', sub:'全部', rar:'全部', grade:'全部'}, (UI && UI.itemF) || {});
 /* 每个角色各存一份筛选 / 排序 / 选中状态，换角色时自动切回他自己上次的样子 */
 function uiSnapshot(){
   return {sub:JSON.parse(JSON.stringify(sub)), filters:JSON.parse(JSON.stringify(filters)),
           itemF:JSON.parse(JSON.stringify(itemF)), raceFilter:JSON.parse(JSON.stringify(raceFilter)),
-          listSort:JSON.parse(JSON.stringify(LIST_SORT)), sel:JSON.parse(JSON.stringify(sel)), bagSel:bagSel};
+          listSort:JSON.parse(JSON.stringify(LIST_SORT)), sel:JSON.parse(JSON.stringify(sel)), bagSel:bagSel,
+          bag:{f:Object.assign(bagFDefaults(), bagF), q:bagQ}};
 }
 function loadCharUI(id){
   charSec = (UI && UI.charSecBy && UI.charSecBy[id]) || 'overview';
@@ -1878,6 +1910,7 @@ function loadCharUI(id){
       sel.spells = sel.specs = sel.effLib = sel.items = sel.summonLib = sel.reactions = -1;
       ['spells','specs','races','effLib','items','summonLib','reactions','bag'].forEach(function(k){ LIST_SORT[k] = {k:'名称', dir:1}; });
       qText = {spells:'', specs:'', races:'', effLib:'', items:'', summonLib:'', reactions:''};
+      bagFReset(); bagSel = -1; bagBulk.on = false; bagBulk.sel = {};
     }catch(e){ __caught(e); }
     return;
   }
@@ -1892,6 +1925,9 @@ function loadCharUI(id){
     }
     if(b.sel) Object.assign(sel, b.sel);
     if(typeof b.bagSel === 'number') bagSel = b.bagSel;
+    if(b.bag && b.bag.f){ const d = bagFDefaults(); Object.keys(bagF).forEach(function(k){ delete bagF[k]; }); Object.assign(bagF, d, b.bag.f); }
+    if(b.bag && typeof b.bag.q === 'string') bagQ = b.bag.q;
+    bagBulk.on = false; bagBulk.sel = {};
   }catch(e){ __caught(e); }
   /* 正在看图鉴页时立刻按这个角色的记忆重画筛选栏与列表 */
   try{
@@ -1909,7 +1945,7 @@ function saveUI(){
     UI.statView = Object.assign({keyOnly:false, combat:true, outer:true}, UI.statView || {});
     UI.sub = {spells:sub.spells, specs:sub.specs, effLib:sub.effLib};
     UI.filters = {ring:filters.ring, prof:filters.prof, rar:filters.rar, rank:filters.rank, learn:filters.learn, polar:filters.polar||'全部'};
-    UI.itemF = {cat:itemF.cat, sub:itemF.sub};
+    UI.itemF = Object.assign({cat:'全部', sub:'全部', rar:'全部', grade:'全部'}, itemF);
     UI.raceFilter = {tier:raceFilter.tier};
     UI.listSort = JSON.parse(JSON.stringify(LIST_SORT));
     UI.sel = {spells:sel.spells, specs:sel.specs, effLib:sel.effLib, items:sel.items, summonLib:sel.summonLib, reactions:sel.reactions};
@@ -3166,6 +3202,7 @@ function delCodex(kind){
   const arr = (kind==='items') ? (S.itemLib||[]) : S[kind], i = sel[kind];
   if(i<0 || !arr[i]) return;
   var warn = '';
+  if(kind==='items') warn = itemDeletePreview(arr[i]) + '\n';
   if(kind==='effLib'){
     const rid = arr[i] ? arr[i].id : '';
     const used = [];
@@ -3393,9 +3430,9 @@ function moneyList(c){
   return c.money;
 }
 function newItem(){
-  return {id:uid(), name:'新物品', weight:0, volume:0, qty:1, cat:'装备',
+  return {id:uid(), name:'新物品', weight:0, volume:0, qty:1, cat:'装备', slots:[],
     base:[], special:[], effects:[], rating:'', slot:'', origin:'', originUnknown:false, grade:'E', rarity:'N', mclass:'生物',
-    quality:'普通白', effect:'', costCur:'金元', costVal:'', spellIds:[]};
+    quality:'普通白', effect:'', act:'主动', cool:0, useMax:'', battleMax:'', costCur:'金元', costVal:'', desc:'', spellIds:[], tags:[], fav:false, container:''};
 }
 
 function itemSlots(it){
@@ -3407,7 +3444,7 @@ function itemSpellIds(it){
   return (it && Array.isArray(it.spellIds)) ? it.spellIds.filter(x=>typeof x==='string') : [];
 }
 /* 背包物品与图鉴物品同步：背包里那一份挂 src 指向图鉴条目，定义字段两边一致 */
-const ITEM_DEF_KEYS = ['name','cat','weight','volume','slots','slot','base','special','effects','rating','origin','originUnknown','grade','rarity','mclass','quality','effect','costCur','costVal','spellIds','desc'];
+const ITEM_DEF_KEYS = ['name','cat','weight','volume','slots','slot','base','special','effects','rating','origin','originUnknown','grade','rarity','mclass','quality','effect','costCur','costVal','spellIds','desc','act','cool','useMax','battleMax'];
 function itemClone(v){ try{ return JSON.parse(JSON.stringify(v)); }catch(e){ return v; } }
 function findLibItem(id){ return (S.itemLib || []).filter(function(x){ return x && x.id === id; })[0] || null; }
 function pullItemDef(inst){
@@ -3680,8 +3717,10 @@ function renderOverview(c, box){
   h += '<div class="card"><h3>最近战斗记录</h3>'+ (lastLog
       ? '<div class="rowline" style="flex-wrap:wrap"><span class="hint">'+esc(fmtDT(lastLog.t))+'</span><span>'+esc(lastLog.txt||'')+'</span><span class="hint">剩余 HP '+Math.max(0,Number(lastLog.hpLeft)||0)+'</span></div>'
       : '<div class="hint">还没有战斗记录。</div>') +'</div>';
+  h += overviewBagCardsHtml(c);
   box.innerHTML = h;
   bindHpmBars(box, c);
+  bindOverviewBagCards(box, c);
 }
 function renderBattleLog(c, box){
   c.battleLogs = Array.isArray(c.battleLogs) ? c.battleLogs : [];
@@ -3698,6 +3737,7 @@ function renderBattleLog(c, box){
         (b.hpFrom != null ? '生命 ' + b.hpFrom + ' → ' + (b.hpTo != null ? b.hpTo : '?') : '') +
         (b.mpFrom != null ? ' · 魔力 ' + b.mpFrom + ' → ' + (b.mpTo != null ? b.mpTo : '?') : '') +
         (b.round != null ? ' · 共 ' + b.round + ' 回合' : '') + '</div>';
+      if(b.coolLine) hpLine += '<div class="hint" style="color:#e7b56b">战斗结束时消耗品冷却：' + esc(b.coolLine) + '</div>';
     }
     var lines = Array.isArray(b.log) ? b.log : [];
     h += '<div class="rowline" style="flex-direction:column;align-items:stretch;gap:4px;margin-bottom:10px">' +
@@ -3832,7 +3872,7 @@ function renderEquip(c, box){
     '<div class="chips" style="margin-top:8px">'+(exKeys.length ? exKeys.map(k=>'<span class="attr-chip">'+esc(k)+' '+(Number(ex[k])>0?'+':'')+round2(ex[k])+'</span>').join('') : '<span class="hint">当前没有装备加成。</span>')+'</div></div>';
   box.innerHTML = sumHtml + [slotRows(c,'eq','装备栏'), slotRows(c,'acc','饰品栏')].join('');
   const clr = box.querySelector('#eqClearAll');
-  if(clr) clr.onclick = ()=> confirmBox('卸下全部已装备的物品？', function(){ c.equip = {}; save(); renderEquip(c, box); });
+  if(clr) clr.onclick = ()=> confirmBox('卸下全部已装备的物品？', function(){ (c.items||[]).forEach(function(it){ const off=Object.keys(c.equip||{}).filter(function(k){ return c.equip[k]===it.id; }); if(off.length) itemLogPush(c,'卸下',(it.name||'未命名')+' 从 '+off.join('/')+' 卸下',it.id); }); c.equip = {}; save(); renderEquip(c, box); });
   box.querySelectorAll('[data-eqempty]').forEach(b=>b.onclick=()=>{ eqShowEmpty = !eqShowEmpty; renderEquip(c, box); });
   box.querySelectorAll('[data-gobag]').forEach(a=>a.onclick=(e)=>{
     e.preventDefault(); const i = Number(a.dataset.gobag);
@@ -3847,16 +3887,17 @@ function renderEquip(c, box){
     const curBonus = curIt ? itemBonusText(curIt) : '';
     openPicker({
       title:'选择装备 · '+sl+(curBonus ? ' · 当前 '+curBonus : ''),
-      items:cand.map(g=>({id:g.id, name:g.name||'未命名', meta:(g.rarity||'N')+' · '+(g.grade||'E')+(itemBonusText(g)?' · '+itemBonusText(g):'')+(g.id===curId?' · 已装备':'')})),
+      items:cand.map(g=>({id:g.id, name:g.name||'未命名', meta:equipPickMeta(c, g, sl)})),
       current:curId,
       emptyText:'背包里没有部位为「'+sl+'」的装备',
-      clear:(c.equip||{})[sl] ? ()=>{ delete c.equip[sl]; save(); renderProfile(); } : null,
+      clear:(c.equip||{})[sl] ? ()=>{ const oldIt=(c.items||[]).find(function(x){ return x.id===c.equip[sl]; }); delete c.equip[sl]; if(oldIt) itemLogPush(c,'卸下',(oldIt.name||'未命名')+' 从 '+sl+' 卸下',oldIt.id); save(); renderProfile(); } : null,
       clearText:'卸下当前装备',
       onPick:(id)=>{
         const g = gear.find(x=>x.id===id);
         Object.keys(c.equip).forEach(k=>{ if(c.equip[k]===id) delete c.equip[k]; });
         const ss = itemSlots(g);
         if(ss.length) ss.forEach(s2=>{ c.equip[s2] = id; }); else c.equip[sl] = id;
+        if(g) itemLogPush(c,'装备',(g.name||'未命名')+' 装备到 '+(ss.length?ss.join('/'):sl),g.id);
         save(); renderProfile();
       }
     });
@@ -4325,147 +4366,420 @@ function syncBagMeters(c){
 }
 function renderBag(c, box){
   c.items = Array.isArray(c.items) ? c.items : [];
-  c.items.forEach(ensureBagLink);
+  c.items.forEach(function(it){ ensureBagLink(it); ensureItemDefaults(it); });
+  ensureContainers(c);
+  if(!c.itemCool || typeof c.itemCool !== 'object') c.itemCool = {};
+  if(!c.itemPassive || typeof c.itemPassive !== 'object') c.itemPassive = {};
+  if(!c.itemUse || typeof c.itemUse !== 'object') c.itemUse = {};
+  if(!c.itemBattle || typeof c.itemBattle !== 'object') c.itemBattle = {};
+  if(!Array.isArray(c.itemLog)) c.itemLog = [];
+  Object.assign(bagF, Object.assign(bagFDefaults(), bagF || {}));
+  bagBulk.on = !!bagBulk.on;
+  bagBulk.sel = (bagBulk.sel && typeof bagBulk.sel === 'object') ? bagBulk.sel : {};
   const w = bagWeight(c), cap = derived(c).cap, stName = derived(c).stateName;
   const vol = bagVolume(c), volCap = bagVolumeCap(c);
-  const wPct = cap>0 ? Math.min(100, Math.round(w/cap*100)) : (w>0?100:0);
-  const vPct = volCap>0 ? Math.min(100, Math.round(vol/volCap*100)) : (vol>0?100:0);
+  const wPct = cap > 0 ? Math.min(100, Math.round(w / cap * 100)) : (w > 0 ? 100 : 0);
+  const vPct = volCap > 0 ? Math.min(100, Math.round(vol / volCap * 100)) : (vol > 0 ? 100 : 0);
+  const overW = w > cap, overV = vol > volCap;
   moneyList(c);
   UI.foldBar = UI.foldBar || {};
+  UI.bagGroups = UI.bagGroups || {};
   const bOpen = !!UI.foldBar.bag;
   const bSort = LIST_SORT.bag || {k:'名称', dir:1};
+  const tagOptions = [];
+  c.items.forEach(function(it){ (it.tags || []).forEach(function(t){ if(tagOptions.indexOf(t) < 0) tagOptions.push(t); }); });
+  if(bagF.tag !== '全部' && tagOptions.indexOf(bagF.tag) < 0) bagF.tag = '全部';
+  if(bagF.container !== '全部' && bagF.container !== '__none__' && !containerById(c, bagF.container)) bagF.container = '全部';
+  const activeNames = function(){
+    const out = [];
+    if(String(bagQ || '').trim()) out.push('搜索：' + String(bagQ).trim());
+    if(bagF.cat !== '全部') out.push('分类：' + bagF.cat);
+    if(bagF.rar !== '全部') out.push('稀有度：' + bagF.rar);
+    if(bagF.grade !== '全部') out.push('位阶：' + bagF.grade);
+    if(bagF.unequipped) out.push('只看未装备');
+    if(bagF.equipped) out.push('只看已装备');
+    if(bagF.hasEquip) out.push('可装备');
+    if(bagF.hasBonus) out.push('有数值加成');
+    if(bagF.hasSpell) out.push('带内置魔法');
+    if(bagF.hasEffect) out.push('带装备特效');
+    if(bagF.tag !== '全部') out.push('标签：' + bagF.tag);
+    if(bagF.container !== '全部') out.push('容器：' + (bagF.container === '__none__' ? '未放入容器' : (containerName(c, bagF.container) || '未知容器')));
+    return out;
+  };
+  const tgText = function(){ const n = activeNames().length; return '筛选与排序' + (n ? ' · 筛选 ' + n : ''); };
+  const filterBarHtml = function(){
+    const n = activeNames().length;
+    return '<div class="lrow" style="flex-wrap:wrap;gap:4px">' +
+      ['全部'].concat(ITEM_CATS).map(function(x){ return '<span class="stab ' + (bagF.cat === x ? 'on' : '') + '" data-bagcat="' + esc(x) + '">' + esc(x) + '</span>'; }).join('') +
+      '<span class="stab ' + (bagF.unequipped ? 'on' : '') + '" data-bagflag="unequipped">只看未装备</span>' +
+      '<span class="stab ' + (bagF.equipped ? 'on' : '') + '" data-bagflag="equipped">只看已装备</span>' +
+      '<span class="stab ' + (bagF.hasEquip ? 'on' : '') + '" data-bagflag="hasEquip">可装备</span>' +
+      '<span class="stab ' + (bagF.hasBonus ? 'on' : '') + '" data-bagflag="hasBonus">有数值加成</span>' +
+      '<span class="stab ' + (bagF.hasSpell ? 'on' : '') + '" data-bagflag="hasSpell">带内置魔法</span>' +
+      '<span class="stab ' + (bagF.hasEffect ? 'on' : '') + '" data-bagflag="hasEffect">带装备特效</span>' +
+      '<span class="sep" style="margin:0 4px"></span>' +
+      '<select id="bagFRar" class="fsel" style="width:auto;min-width:96px"><option value="全部"' + (bagF.rar === '全部' ? ' selected' : '') + '>全部稀有度</option>' +
+        RARITY.map(function(x){ return '<option' + (bagF.rar === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
+      '<select id="bagFGrade" class="fsel" style="width:auto;min-width:96px"><option value="全部"' + (bagF.grade === '全部' ? ' selected' : '') + '>全部位阶</option>' +
+        SPEC_RANKS.map(function(x){ return '<option' + (bagF.grade === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
+      '<select id="bagFTag" class="fsel" style="width:auto;min-width:96px"><option value="全部"' + (bagF.tag === '全部' ? ' selected' : '') + '>全部标签</option>' +
+        tagOptions.map(function(x){ return '<option' + (bagF.tag === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>' +
+      '<select id="bagFCt" class="fsel" style="width:auto;min-width:110px"><option value="全部"' + (bagF.container === '全部' ? ' selected' : '') + '>全部容器</option>' +
+        '<option value="__none__"' + (bagF.container === '__none__' ? ' selected' : '') + '>未放入容器</option>' +
+        (c.containers || []).map(function(ct){ return '<option value="' + esc(ct.id) + '"' + (bagF.container === ct.id ? ' selected' : '') + '>' + esc(ct.name) + '</option>'; }).join('') + '</select>' +
+      '<span class="sep" style="margin:0 4px"></span>' +
+      '<span class="hint" id="bagFilterCount">' + (n ? ('生效筛选 ' + n + ' 项') : '未启用筛选') + '</span>' +
+      (n ? '<button type="button" class="ab-clearflt" id="bagClearFlt" style="margin:0">清除全部筛选</button>' : '') +
+    '</div>';
+  };
+  const bulkHtml = function(){
+    if(!bagBulk.on) return '';
+    const ids = Object.keys(bagBulk.sel).filter(function(k){ return bagBulk.sel[k]; }).map(Number).filter(function(i){ return i >= 0 && c.items[i]; });
+    return '<div class="ab-bulkbar" id="bagBulkBar"><span class="ab-bulkcount">已选 ' + ids.length + ' 件</span>' +
+      '<button type="button" class="tg-btn" id="bkBagAll">全选显示项</button><button type="button" class="tg-btn" id="bkBagNone">取消全选</button>' +
+      '<span class="ab-bulksep"></span>' +
+      '<input type="number" id="bkBagQty" min="1" step="1" placeholder="数量" style="width:66px"><button type="button" class="tg-btn" id="bkBagQtyApply">改数量</button>' +
+      '<select id="bkBagRar" class="fsel" style="width:auto"><option value="">稀有度不修改</option>' + RARITY.map(function(x){ return '<option value="' + x + '">' + x + '</option>'; }).join('') + '</select>' +
+      '<select id="bkBagGrade" class="fsel" style="width:auto"><option value="">位阶不修改</option>' + SPEC_RANKS.map(function(x){ return '<option value="' + x + '">' + x + '</option>'; }).join('') + '</select>' +
+      '<button type="button" class="tg-btn" id="bkBagAttrApply">改稀有度与位阶</button>' +
+      '<span class="ab-bulksep"></span>' +
+      '<select id="bkBagCt" class="fsel" style="width:auto">' + containerSelectHtml(c, '', '', '移动到容器…') + '</select>' +
+      '<button type="button" class="tg-btn" id="bkBagCtApply">移动</button>' +
+      '<span class="ab-bulksep"></span>' +
+      '<button type="button" class="tg-btn tg-danger" id="bkBagDel">批量删除</button>' +
+      '<button type="button" class="tg-btn" id="bkBagExit">退出批量</button></div>';
+  };
   box.innerHTML = [
     '<div class="card"><h3>背包</h3>',
-      '<div class="meter'+(w>cap?' over':'')+'" id="bagWeightWrap"><div class="mlabel"><span>负重 <b id="bagWeight">'+round2(w)+' / '+cap+'</b></span><span>'+esc(stName)+'</span></div><div class="mbar"><i id="bagWeightBar" style="width:'+wPct+'%"></i></div></div>',
-      '<div class="meter'+(vol>volCap?' over':'')+'" id="bagVolWrap"><div class="mlabel"><span>体积 <b id="bagVolume">'+round2(vol)+' / '+volCap+' m³</b></span><span>'+(vol>volCap?'超出上限':(volCap>0?Math.round(vol/volCap*100)+'%':''))+'</span></div><div class="mbar"><i id="bagVolBar" style="width:'+vPct+'%"></i></div></div>',
-      '<div class="lbar-head" style="margin-top:8px">'+
-        '<input id="bagQ" class="bar-q" placeholder="搜索物品" value="'+esc(bagQ)+'">'+
-        '<span class="lbar-tools"><button id="addItem" class="tg-main">＋ 获取物品</button></span>'+
-        '<button type="button" id="bagTg" class="lbar-tg">'+
-          '<span class="lbar-caret">'+(bOpen?'▾':'▸')+'</span><span>筛选与排序</span>'+
-        '</button>'+
-      '</div>'+
-      '<div class="lbar-body" id="bagBarBody"'+(bOpen?'':' hidden')+'>'+
-        '<div class="lrow"><span class="ltag">筛选</span>'+
-          ['全部'].concat(ITEM_CATS).map(x=>'<span class="stab '+(bagF.cat===x?'on':'')+'" data-bagcat="'+esc(x)+'">'+esc(x)+'</span>').join('')+
-          '<span class="stab '+(bagF.unequipped?'on':'')+'" data-bagun="1">只看未装备</span>'+
-          '<span class="sep" style="margin:0 4px"></span>'+
-          '<select id="bagFRar" class="fsel" style="width:auto;min-width:96px"><option value="全部"'+(bagF.rar==='全部'?' selected':'')+'>全部稀有度</option>'+
-            RARITY.map(x=>'<option'+(bagF.rar===x?' selected':'')+'>'+x+'</option>').join('')+'</select>'+
-          '<select id="bagFGrade" class="fsel" style="width:auto;min-width:96px"><option value="全部"'+(bagF.grade==='全部'?' selected':'')+'>全部位阶</option>'+
-            SPEC_RANKS.map(x=>'<option'+(bagF.grade===x?' selected':'')+'>'+x+'</option>').join('')+'</select>'+
-        '</div>'+
-        '<div class="lrow"><span class="ltag">排序</span>'+
-          SORT_FIELDS.bag.map(k=>'<span class="stab '+(bSort.k===k?'on':'')+'" data-bagsort="'+esc(k)+'">'+esc(k)+'</span>').join('')+
-          '<span class="sep" style="margin:0 4px"></span>'+
-          '<span class="stab '+(bSort.dir!==-1?'on':'')+'" data-bagdir="1">从低到高</span>'+
-          '<span class="stab '+(bSort.dir===-1?'on':'')+'" data-bagdir="-1">从高到低</span>'+
-        '</div>'+
-      '</div>'+
+      '<div class="meter' + (overW ? ' over' : '') + '" id="bagWeightWrap"><div class="mlabel"><span>负重 <b id="bagWeight">' + round2(w) + ' / ' + cap + '</b></span><span>' + esc(stName) + '</span></div><div class="mbar"><i id="bagWeightBar" style="width:' + wPct + '%"></i></div></div>',
+      '<div class="meter' + (overV ? ' over' : '') + '" id="bagVolWrap"><div class="mlabel"><span>体积 <b id="bagVolume">' + round2(vol) + ' / ' + volCap + ' m³</b></span><span>' + (overV ? '超出上限' : (volCap > 0 ? Math.round(vol / volCap * 100) + '%' : '')) + '</span></div><div class="mbar"><i id="bagVolBar" style="width:' + vPct + '%"></i></div></div>',
+      '<div class="lbar-head" style="margin-top:8px">' +
+        '<input id="bagQ" class="bar-q" placeholder="搜索名称 / 说明 / 效果 / 魔法 / 标签" value="' + esc(bagQ) + '">' +
+        '<span class="lbar-tools bag-tools">' +
+          '<button id="addItem" class="tg-main">＋ 获取物品</button>' +
+          '<button id="bagLoot" title="战利品批量分配">战利品</button>' +
+          '<button id="bagContainers" title="容器与分区">容器</button>' +
+          '<button id="bagStash" title="暂存区">暂存区</button>' +
+          '<button id="bagLogBtn" title="物品流水">流水</button>' +
+          '<button id="bagBulkBtn" title="多选批量操作">' + (bagBulk.on ? '退出批量' : '批量') + '</button>' +
+        '</span>' +
+        '<button type="button" id="bagTg" class="lbar-tg"><span class="lbar-caret">' + (bOpen ? '▾' : '▸') + '</span><span>' + esc(tgText()) + '</span></button>' +
+      '</div>' +
+      '<div class="lbar-body" id="bagBarBody"' + (bOpen ? '' : ' hidden') + '>' +
+        filterBarHtml() +
+        '<div class="lrow"><span class="ltag">排序</span>' +
+          SORT_FIELDS.bag.map(function(k){ return '<span class="stab ' + (bSort.k === k ? 'on' : '') + '" data-bagsort="' + esc(k) + '">' + esc(k) + '</span>'; }).join('') +
+          '<span class="sep" style="margin:0 4px"></span>' +
+          '<span class="stab ' + (bSort.dir !== -1 ? 'on' : '') + '" data-bagdir="1">从低到高</span>' +
+          '<span class="stab ' + (bSort.dir === -1 ? 'on' : '') + '" data-bagdir="-1">从高到低</span>' +
+        '</div>' +
+      '</div>' +
+      bulkHtml() +
       '<div id="itemList" style="margin-top:8px"></div></div>',
     '<div id="itemDetail"></div>'
   ].join('');
-  const redraw = ()=>{ renderBag(c, box); };
-  box.querySelectorAll('[data-bagcat]').forEach(el=>el.onclick=()=>{ bagF.cat = el.dataset.bagcat; redraw(); });
-  const bUn = box.querySelector('[data-bagun]'); if(bUn) bUn.onclick = ()=>{ bagF.unequipped = !bagF.unequipped; drawItems(); };
-  box.querySelectorAll('[data-bagsort]').forEach(el=>el.onclick=()=>{ LIST_SORT.bag = {k:el.dataset.bagsort, dir:(LIST_SORT.bag||{dir:1}).dir||1}; saveUI(); redraw(); });
-  box.querySelectorAll('[data-bagdir]').forEach(el=>el.onclick=()=>{ LIST_SORT.bag = {k:(LIST_SORT.bag||{k:'名称'}).k, dir:Number(el.dataset.bagdir)||1}; saveUI(); redraw(); });
+  const redraw = function(){ saveUI(); renderBag(c, box); };
+  const updateFilterUi = function(){
+    const n = activeNames().length;
+    const tg = box.querySelector('#bagTg span:last-child'); if(tg) tg.textContent = tgText();
+    const body = box.querySelector('#bagBarBody');
+    if(body){
+      const oldBar = body.querySelector('.lrow');
+      if(oldBar){ const tmp = document.createElement('div'); tmp.innerHTML = filterBarHtml(); oldBar.replaceWith(tmp.firstChild); }
+    }
+    bindFilterRow();
+  };
+  const bindFilterRow = function(){
+    box.querySelectorAll('[data-bagcat]').forEach(function(el){ el.onclick = function(){ bagF.cat = el.dataset.bagcat; redraw(); }; });
+    box.querySelectorAll('[data-bagflag]').forEach(function(el){ el.onclick = function(){ bagF[el.dataset.bagflag] = !bagF[el.dataset.bagflag]; redraw(); }; });
+    ['bagFRar','bagFGrade','bagFTag','bagFCt'].forEach(function(id, i){
+      const el = box.querySelector('#' + id);
+      if(el) el.onchange = function(){
+        const keys = ['rar','grade','tag','container'];
+        bagF[keys[i]] = el.value;
+        redraw();
+      };
+    });
+    const cf = box.querySelector('#bagClearFlt');
+    if(cf) cf.onclick = function(){ bagFReset(); bagBulk.sel = {}; saveUI(); renderBag(c, box); toast('已清除全部筛选'); };
+  };
+  bindFilterRow();
+  box.querySelectorAll('[data-bagsort]').forEach(function(el){ el.onclick = function(){ LIST_SORT.bag = {k:el.dataset.bagsort, dir:(LIST_SORT.bag || {dir:1}).dir || 1}; redraw(); }; });
+  box.querySelectorAll('[data-bagdir]').forEach(function(el){ el.onclick = function(){ LIST_SORT.bag = {k:(LIST_SORT.bag || {k:'名称'}).k, dir:Number(el.dataset.bagdir) || 1}; redraw(); }; });
   const bt = box.querySelector('#bagTg');
-  if(bt) bt.onclick = ()=>{ UI.foldBar.bag = !UI.foldBar.bag; saveUI(); redraw(); };
-  const bq = box.querySelector('#bagQ');
-  if(bq) bq.oninput = ()=>{ bagQ = bq.value; const pos = bq.selectionStart; drawItems(); const n = box.querySelector('#bagQ'); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(e){ __caught(e); } } };
-  ['bagFRar','bagFGrade'].forEach((id,i)=>{
-    const el = box.querySelector('#'+id);
-    if(el) el.onchange = ()=>{ bagF[['rar','grade'][i]] = el.value; redraw(); };
-  });
-
+  if(bt) bt.onclick = function(){ UI.foldBar.bag = !UI.foldBar.bag; saveUI(); renderBag(c, box); };
+  const pane = $('#paneProfile');
   const list = box.querySelector('#itemList');
-  const drawItems = ()=>{
+  const drawItems = function(){
     list.innerHTML = '';
-    const kw = String(bagQ||'').trim().toLowerCase();
+    const kw = String(bagQ || '').trim().toLowerCase();
     const eqMap = equippedIdMap(c);
-    let rows = c.items.map((it,idx)=>({it:it, i:idx})).filter(({it})=>{
-      if(bagF.cat!=='全部' && (it.cat||'')!==bagF.cat) return false;
-      if(bagF.rar!=='全部' && (it.rarity||'N')!==bagF.rar) return false;
-      if(bagF.grade!=='全部' && (it.grade||'')!==bagF.grade) return false;
+    let rows = c.items.map(function(it, idx){ return {it:it, i:idx}; }).filter(function(r){
+      const it = r.it;
+      if(!it) return false;
+      if(bagF.cat !== '全部' && (it.cat || '') !== bagF.cat) return false;
+      if(bagF.rar !== '全部' && (it.rarity || 'N') !== bagF.rar) return false;
+      if(bagF.grade !== '全部' && (it.grade || '') !== bagF.grade) return false;
       if(bagF.unequipped && eqMap[it.id]) return false;
-      if(kw && String(it.name||'').toLowerCase().indexOf(kw)<0) return false;
+      if(bagF.equipped && !eqMap[it.id]) return false;
+      if(bagF.hasEquip && it.cat !== '装备') return false;
+      if(bagF.hasBonus && !itemBonusText(it)) return false;
+      if(bagF.hasSpell && !itemSpellIds(it).length) return false;
+      if(bagF.hasEffect && !(Array.isArray(it.effects) && it.effects.length)) return false;
+      if(bagF.tag !== '全部' && (it.tags || []).indexOf(bagF.tag) < 0) return false;
+      if(bagF.container === '__none__' && it.container) return false;
+      if(bagF.container !== '全部' && bagF.container !== '__none__' && it.container !== bagF.container) return false;
+      if(kw && bagItemHay(it).indexOf(kw) < 0) return false;
       return true;
     });
     rows = sortRows('bag', rows);
-    if(!rows.length){ list.innerHTML = '<div class="hint">没有符合条件的物品。</div>'; return; }
-    rows.forEach(({it,i:idx})=>{
-      const row = document.createElement('div'); row.className='item'+(bagSel===idx?' sel':'');
-      const rar = it.rarity || 'N';
-      row.innerHTML = '<span class="rar r-'+esc(rar)+'" title="稀有度 '+esc(rar)+'"></span><div class="nm">'+esc(it.name||'未命名')+
-        (eqMap[it.id] ? ' <span class="abtag eq">已装备</span>' : '')+'</div><div class="sub">'+esc(it.cat||'')+' · '+esc(itemLibSub(it))+' · 数量 '+(Number(it.qty)||1)+'</div>';
-      row.onclick = ()=>{ bagSel = idx; drawItems(); renderItemDetail(c, box, idx); };
-      list.appendChild(row);
+    rows.sort(function(a, b){ return (b.it.fav ? 1 : 0) - (a.it.fav ? 1 : 0); });
+    bagShownIdx = rows.map(function(r){ return r.i; });
+    if(!rows.length){
+      list.innerHTML = '<div class="hint">' + (c.items.length ? '没有符合条件的物品。' : '背包是空的。可以点「获取物品」从图鉴里加入，或用「战利品」批量发放。') + '</div>';
+      return;
+    }
+    const groups = {};
+    rows.forEach(function(r){ const k = r.it.cat || '道具'; if(!groups[k]) groups[k] = []; groups[k].push(r); });
+    const cats = ITEM_CATS.slice();
+    Object.keys(groups).forEach(function(k){ if(cats.indexOf(k) < 0) cats.push(k); });
+    cats.forEach(function(cat){
+      const grp = groups[cat]; if(!grp || !grp.length) return;
+      const open = UI.bagGroups[cat] !== false;
+      const gw = grp.reduce(function(a, r){ return a + itemTotalWeight(r.it); }, 0);
+      const gv = grp.reduce(function(a, r){ return a + itemTotalVolume(r.it); }, 0);
+      const gq = grp.reduce(function(a, r){ return a + (Number(r.it.qty) || 1); }, 0);
+      const head = document.createElement('div');
+      head.className = 'bag-grp-head';
+      head.innerHTML = '<span class="bag-grp-caret">' + (open ? '▾' : '▸') + '</span><b>' + esc(cat) + '</b><span class="hint">' + grp.length + ' 种 · ' + gq + ' 件 · ' + round2(gw) + 'kg · ' + round2(gv) + 'm³</span>';
+      head.onclick = function(){ UI.bagGroups[cat] = !open; saveUI(); drawItems(); };
+      list.appendChild(head);
+      if(!open) return;
+      grp.forEach(function(r){
+        const it = r.it, idx = r.i;
+        const row = document.createElement('div');
+        row.className = 'item' + (bagSel === idx ? ' sel' : '') + (bagBulk.on && bagBulk.sel[idx] ? ' bulk-sel' : '');
+        row.dataset.bagidx = idx;
+        const rar = it.rarity || 'N';
+        const slotsOn = Object.keys(c.equip || {}).filter(function(k){ return c.equip[k] === it.id; });
+        const ctName = containerName(c, it.container);
+        const rowOver = overW || overV;
+        const cb = bagBulk.on ? '<input type="checkbox" class="bag-row-ck" data-bagck="' + idx + '"' + (bagBulk.sel[idx] ? ' checked' : '') + ' title="勾选批量操作">' : '';
+        let meta = '<div class="nm">' + cb +
+          '<span class="starBtn bag-star" data-bagfav="' + idx + '" style="cursor:pointer;color:' + (it.fav ? 'var(--gold)' : '#6f7a8a') + '" title="收藏置顶">' + (it.fav ? '★' : '☆') + '</span> ' +
+          esc(it.name || '未命名') +
+          (slotsOn.length ? ' <span class="abtag eq">已装备' + (slotsOn.length ? ' · ' + esc(slotsOn.join('/')) : '') + '</span>' : '') +
+          (ctName ? ' <span class="tag bag-cttag">' + esc(ctName) + '</span>' : '') +
+          ((it.tags || []).length ? ' ' + it.tags.map(function(t){ return '<span class="tag bag-tag">' + esc(t) + '</span>'; }).join(' ') : '') +
+          '</div>';
+        meta += '<div class="sub">' + esc(it.cat || '') + ' · ' + esc(itemLibSub(it)) +
+          ' · 数量 ' + (Number(it.qty) || 1) +
+          ' · <span class="' + (rowOver ? 'bag-over-txt' : '') + '">总重 ' + round2(itemTotalWeight(it)) + 'kg</span>' +
+          ' · <span class="' + (rowOver ? 'bag-over-txt' : '') + '">总体积 ' + round2(itemTotalVolume(it)) + 'm³</span></div>';
+        row.innerHTML = '<span class="rar r-' + esc(rar) + '" title="稀有度 ' + esc(rar) + '"></span>' + meta;
+        row.onclick = function(){
+          if(bagBulk.on){
+            bagBulk.sel[idx] = !bagBulk.sel[idx];
+            redraw();
+            return;
+          }
+          bagSel = idx; saveUI(); drawItems();
+          renderItemDetail(c, box, idx, { onRefresh: function(){ redraw(); } });
+          const dt = box.querySelector('#itemDetail'); if(dt) dt.scrollIntoView({block:'nearest', behavior:'smooth'});
+        };
+        const ck = row.querySelector('.bag-row-ck');
+        if(ck) ck.onclick = function(e){ e.stopPropagation(); bagBulk.sel[idx] = ck.checked; redraw(); };
+        const st = row.querySelector('.bag-star');
+        if(st) st.onclick = function(e){ e.stopPropagation(); it.fav = !it.fav; save(); saveUI(); drawItems(); };
+        list.appendChild(row);
+      });
     });
   };
-  drawItems();
-  box.querySelector('#addItem').onclick = ()=>{
-    openItemPicker(c, ()=>{
-      bagF.cat = '全部'; bagF.rar = '全部'; bagF.grade = '全部'; bagF.unequipped = false;
-      bagSel = c.items.length - 1; save(); renderBag(c, box);
+  const bindBulk = function(){
+    const all = box.querySelector('#bkBagAll'), none = box.querySelector('#bkBagNone');
+    if(all) all.onclick = function(){ bagShownIdx.forEach(function(i){ bagBulk.sel[i] = true; }); redraw(); };
+    if(none) none.onclick = function(){ bagBulk.sel = {}; redraw(); };
+    const exit = box.querySelector('#bkBagExit'); if(exit) exit.onclick = function(){ bagBulk.on = false; bagBulk.sel = {}; redraw(); };
+    const selected = function(){ return Object.keys(bagBulk.sel).filter(function(k){ return bagBulk.sel[k]; }).map(Number).filter(function(i){ return i >= 0 && c.items[i]; }).sort(function(a, b){ return a - b; }); };
+    const qa = box.querySelector('#bkBagQtyApply');
+    if(qa) qa.onclick = function(){
+      const ids = selected(); if(!ids.length){ toast('请先勾选物品'); return; }
+      const q = Math.max(1, Math.floor(Number((box.querySelector('#bkBagQty') || {}).value) || 0));
+      if(!(q >= 1)){ toast('请输入大于 0 的数量'); return; }
+      const before = {}; ids.forEach(function(i){ const it = c.items[i]; before[i] = Number(it.qty) || 1; it.qty = q; });
+      ids.forEach(function(i){ const it = c.items[i]; if(before[i] !== q) itemLogPush(c, '数量变更', (it.name || '未命名') + ' 数量 ' + before[i] + ' → ' + q, it.id); });
+      save(); toast('已修改 ' + ids.length + ' 件物品的数量'); redraw();
+    };
+    const aa = box.querySelector('#bkBagAttrApply');
+    if(aa) aa.onclick = function(){
+      const ids = selected(); if(!ids.length){ toast('请先勾选物品'); return; }
+      const rr = box.querySelector('#bkBagRar').value, gg = box.querySelector('#bkBagGrade').value;
+      if(!rr && !gg){ toast('请选择要修改的稀有度或位阶'); return; }
+      ids.forEach(function(i){ const it = c.items[i]; if(rr) it.rarity = rr; if(gg) it.grade = gg; });
+      ids.forEach(function(i){ const it = c.items[i]; itemLogPush(c, '属性变更', (it.name || '未命名') + ' 改为 ' + (it.rarity || 'N') + ' / ' + (it.grade || 'E'), it.id); });
+      save(); toast('已修改 ' + ids.length + ' 件物品'); redraw();
+    };
+    const ca = box.querySelector('#bkBagCtApply');
+    if(ca) ca.onclick = function(){
+      const ids = selected(); if(!ids.length){ toast('请先勾选物品'); return; }
+      const cid = box.querySelector('#bkBagCt').value || '';
+      if(!cid){ toast('请选择目标容器'); return; }
+      ids.forEach(function(i){ c.items[i].container = cid; });
+      ids.forEach(function(i){ itemLogPush(c, '移动容器', (c.items[i].name || '未命名') + ' 移入 ' + (containerName(c, cid) || '容器'), c.items[i].id); });
+      save(); toast('已移动 ' + ids.length + ' 件物品'); redraw();
+    };
+    const da = box.querySelector('#bkBagDel');
+    if(da) da.onclick = function(){
+      const ids = selected(); if(!ids.length){ toast('请先勾选物品'); return; }
+      confirmBox('确定删除选中的 ' + ids.length + ' 件物品？此操作不可撤销。', function(){
+        ids.slice().sort(function(a, b){ return b - a; }).forEach(function(i){
+          const it = c.items[i]; if(!it) return;
+          Object.keys(c.equip || {}).forEach(function(k){ if(c.equip[k] === it.id) delete c.equip[k]; });
+          itemLogPush(c, '删除', (it.name || '未命名') + ' ×' + (Number(it.qty) || 1), it.id);
+          c.items.splice(i, 1);
+        });
+        bagBulk.sel = {}; bagSel = -1; save(); toast('已删除 ' + ids.length + ' 件物品'); redraw();
+      });
+    };
+  };
+  box.querySelector('#addItem').onclick = function(){
+    openItemPicker(c, function(){
+      save(); renderBag(c, box);
     });
-  };  if(bagSel>=0 && c.items[bagSel]) renderItemDetail(c, box, bagSel);
+  };
+  const bl = box.querySelector('#bagLoot'); if(bl) bl.onclick = function(){ openLootDistributor(c, ''); };
+  const bc = box.querySelector('#bagContainers'); if(bc) bc.onclick = function(){ openBagStorage(c, 'containers', function(){ renderBag(c, box); }); };
+  const bs = box.querySelector('#bagStash'); if(bs) bs.onclick = function(){ openBagStorage(c, 'stash', function(){ renderBag(c, box); }); };
+  const blog = box.querySelector('#bagLogBtn'); if(blog) blog.onclick = function(){ openBagLog(c); };
+  const bb = box.querySelector('#bagBulkBtn'); if(bb) bb.onclick = function(){ bagBulk.on = !bagBulk.on; bagBulk.sel = {}; redraw(); };
+  const bq = box.querySelector('#bagQ');
+  if(bq) bq.oninput = function(){
+    bagQ = bq.value;
+    const pos = bq.selectionStart;
+    drawItems(); updateFilterUi();
+    const n = box.querySelector('#bagQ'); if(n){ n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){ __caught(e); } }
+    saveUI();
+  };
+  bindBulk();
+  drawItems();
+  if(pane){
+    pane.onscroll = function(){ bagScrollMem[c.id] = pane.scrollTop; };
+    const st = bagScrollMem[c.id];
+    if(typeof st === 'number') setTimeout(function(){ try{ if(pane) pane.scrollTop = st; }catch(e){ __caught(e); } }, 0);
+  }
+  if(bagSel >= 0 && c.items[bagSel]) renderItemDetail(c, box, bagSel, { onRefresh: function(){ redraw(); } });
+  else { const d = box.querySelector('#itemDetail'); if(d) d.innerHTML = ''; }
 }
-/* 背包「获取物品」：从图鉴物品库挑一件复制进来 */
+/* 背包「获取物品」：从图鉴物品库批量获取，可合并堆叠、记录支出 */
 function openItemPicker(c, after){
   const old = document.getElementById('ipMask'); if(old) old.remove();
   const mask = document.createElement('div');
   mask.id = 'ipMask';
   mask.style.cssText = 'position:fixed;inset:0;background:rgba(8,10,14,.62);z-index:80;display:flex;align-items:center;justify-content:center;padding:18px';
   const card = document.createElement('div');
-  card.style.cssText = 'background:#242a34;border:1px solid #3a424f;border-radius:12px;max-width:560px;width:100%;padding:14px 14px 10px;box-shadow:0 16px 40px rgba(0,0,0,.45);display:flex;flex-direction:column;max-height:78vh';
+  card.style.cssText = 'background:#242a34;border:1px solid #3a424f;border-radius:12px;max-width:640px;width:100%;padding:14px 14px 10px;box-shadow:0 16px 40px rgba(0,0,0,.45);display:flex;flex-direction:column;max-height:82vh';
   let cat = '全部';
-  card.innerHTML = '<div style="font-size:14px;color:#e6e8ec;margin-bottom:8px">从图鉴获取物品</div>'+
-    '<div class="chips" id="ipCats" style="margin-bottom:8px">'+
-      ['全部'].concat(ITEM_CATS).map(x=>'<span class="chip'+(x===cat?' on':'')+'" data-cat="'+esc(x)+'">'+esc(x)+'</span>').join('')+
-    '</div>'+
-    '<input id="ipQ" class="bar-q" placeholder="搜索名称" style="margin-bottom:8px">'+
-    '<div id="ipList" style="flex:1;overflow:auto;border:1px solid #3a424f;border-radius:8px;padding:6px;min-height:180px"></div>'+
-    '<div style="display:flex;justify-content:flex-end;margin-top:10px"><button id="ipNo">取消</button></div>';
+  const chosen = {};
+  card.innerHTML = '<div style="font-size:14px;color:#e6e8ec;margin-bottom:8px">从图鉴获取物品</div>' +
+    '<div class="chips" id="ipCats" style="margin-bottom:8px">' +
+      ['全部'].concat(ITEM_CATS).map(function(x){ return '<span class="chip' + (x === cat ? ' on' : '') + '" data-cat="' + esc(x) + '">' + esc(x) + '</span>'; }).join('') +
+    '</div>' +
+    '<input id="ipQ" class="bar-q" placeholder="搜索名称 / 说明 / 效果" style="margin-bottom:8px">' +
+    '<div class="rowline" style="gap:8px;margin-bottom:8px;flex-wrap:wrap;align-items:center">' +
+      '<label class="rowline" style="gap:4px;align-items:center"><span>每件数量</span><input id="ipQty" type="number" min="1" step="1" value="1" style="width:70px"></label>' +
+      '<label class="rowline" style="gap:4px;align-items:center;cursor:pointer"><input type="checkbox" id="ipLedger"><span>同时记入账单支出</span></label>' +
+      '<select id="ipCur" style="width:auto;min-width:90px">' + itemCurNames(c, '金元').map(function(x){ return '<option>' + esc(x) + '</option>'; }).join('') + '</select>' +
+      '<span class="hint" id="ipCostPreview">预计支出 0</span>' +
+      '<span class="hint" id="ipPicked" style="margin-left:auto">已选 0 件</span>' +
+    '</div>' +
+    '<div id="ipList" style="flex:1;overflow:auto;border:1px solid #3a424f;border-radius:8px;padding:6px;min-height:180px"></div>' +
+    '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button id="ipNo">取消</button><button id="ipOk" class="primary">加入背包</button></div>';
   mask.appendChild(card);
   document.body.appendChild(mask);
-  const close = ()=>{ const el = document.getElementById('ipMask'); if(el) el.remove(); };
-  const draw = ()=>{
+  const close = function(){ const el = document.getElementById('ipMask'); if(el) el.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = function(e){ if(e.key === 'Escape'){ e.preventDefault(); close(); } };
+  document.addEventListener('keydown', onKey);
+  const qtyOf = function(){ return Math.max(1, Math.floor(Number((card.querySelector('#ipQty') || {}).value) || 1)); };
+  const pickedLibs = function(){
+    return Object.keys(chosen).filter(function(id){ return chosen[id]; }).map(function(id){ return (S.itemLib || []).find(function(x){ return x && x.id === id; }); }).filter(Boolean);
+  };
+  const refreshPreview = function(){
+    const q = qtyOf();
+    const libs = pickedLibs();
+    let total = 0;
+    libs.forEach(function(it){ total += Math.max(0, Number(it.costVal) || 0) * q; });
+    const pe = card.querySelector('#ipCostPreview'); if(pe) pe.textContent = '预计支出 ' + round2(total);
+    const pk = card.querySelector('#ipPicked'); if(pk) pk.textContent = '已选 ' + libs.length + ' 项 × ' + q + ' 件';
+  };
+  const draw = function(){
     const q = String((card.querySelector('#ipQ') || {}).value || '').trim().toLowerCase();
-    const arr = (S.itemLib || []).filter(x => x && (cat === '全部' || x.cat === cat) && (!q || String(x.name || '').toLowerCase().includes(q)));
+    const arr = (S.itemLib || []).filter(function(x){
+      return x && (cat === '全部' || x.cat === cat) && (!q || bagItemHay(x).indexOf(q) >= 0);
+    });
     const lb = card.querySelector('#ipList');
     if(!arr.length){
-      lb.innerHTML = '<div class="hint" style="padding:8px">'+((S.itemLib || []).length ? '没有符合筛选条件的条目。' : '图鉴里还没有物品，点上方「＋ 物品」新建。')+'</div>';
+      lb.innerHTML = '<div class="hint" style="padding:8px">' + ((S.itemLib || []).length ? '没有符合筛选条件的条目。' : '图鉴里还没有物品，点上方「＋ 物品」新建。') + '</div>';
+      refreshPreview();
       return;
     }
     lb.innerHTML = '';
-    arr.forEach(it=>{
+    arr.forEach(function(it){
       const row = document.createElement('div');
-      row.className = 'item';
-      row.innerHTML = '<div class="nm">'+esc(it.name || '未命名')+'</div><div class="sub">'+esc(it.cat || '')+' · '+esc(itemLibSub(it))+'</div>';
-      row.onclick = ()=>{
-        const copy = JSON.parse(JSON.stringify(it));
-        copy.id = uid(); copy.qty = 1; copy.src = it.id;   /* 背包这一份跟着图鉴条目走 */
-        c.items.push(copy);
-        save(); close();
-        if(after) after();
+      row.className = 'item' + (chosen[it.id] ? ' sel' : '');
+      const costTxt = (it.costVal !== '' && it.costVal != null) ? (' · ' + (it.costCur || '金元') + ' ' + it.costVal) : '';
+      row.innerHTML = '<div class="nm"><input type="checkbox" class="ip-ck" data-ipid="' + esc(it.id) + '"' + (chosen[it.id] ? ' checked' : '') + '> ' + esc(it.name || '未命名') + '</div><div class="sub">' + esc(it.cat || '') + ' · ' + esc(itemLibSub(it)) + esc(costTxt) + '</div>';
+      row.onclick = function(e){
+        if(e.target && e.target.classList && e.target.classList.contains('ip-ck')) return;
+        chosen[it.id] = !chosen[it.id];
+        row.classList.toggle('sel', !!chosen[it.id]);
+        const ck = row.querySelector('.ip-ck'); if(ck) ck.checked = !!chosen[it.id];
+        refreshPreview();
       };
+      const ck = row.querySelector('.ip-ck');
+      if(ck) ck.onchange = function(){ chosen[it.id] = ck.checked; row.classList.toggle('sel', ck.checked); refreshPreview(); };
       lb.appendChild(row);
     });
+    refreshPreview();
   };
-  card.querySelectorAll('#ipCats .chip').forEach(ch=>{
-    ch.onclick = ()=>{
+  card.querySelectorAll('#ipCats .chip').forEach(function(ch){
+    ch.onclick = function(){
       cat = ch.dataset.cat;
-      card.querySelectorAll('#ipCats .chip').forEach(x=>x.classList.toggle('on', x === ch));
+      card.querySelectorAll('#ipCats .chip').forEach(function(x){ x.classList.toggle('on', x === ch); });
       draw();
     };
   });
   card.querySelector('#ipQ').oninput = draw;
+  card.querySelector('#ipQty').oninput = refreshPreview;
+  card.querySelector('#ipQty').onchange = function(){ this.value = qtyOf(); refreshPreview(); };
+  card.querySelector('#ipLedger').onchange = function(){ const cb = card.querySelector('#ipCur'); if(cb) cb.disabled = !this.checked; };
   card.querySelector('#ipNo').onclick = close;
-  mask.onclick = (e)=>{ if(e.target === mask) close(); };
+  mask.onclick = function(e){ if(e.target === mask) close(); };
+  card.querySelector('#ipOk').onclick = function(){
+    const libs = pickedLibs();
+    if(!libs.length){ toast('请先勾选要获取的物品'); return; }
+    const q = qtyOf();
+    let mergedCount = 0, addedCount = 0;
+    libs.forEach(function(lib){
+      const res = bagAddStack(c, lib, q, '');
+      if(res.merged) mergedCount++; else addedCount++;
+      itemLogPush(c, '获取', (lib.name || '未命名') + ' ×' + q + (res.merged ? '，合并到已有堆叠，现共 ' + res.item.qty + ' 件' : ''), res.item.id);
+    });
+    const ledgerOn = !!card.querySelector('#ipLedger').checked;
+    if(ledgerOn){
+      let total = 0;
+      libs.forEach(function(it){ total += Math.max(0, Number(it.costVal) || 0) * q; });
+      const cur = card.querySelector('#ipCur').value || '金元';
+      if(total > 0){
+        c.ledger = Array.isArray(c.ledger) ? c.ledger : [];
+        c.ledger.push({id:uid(), kind:'out', cur:cur, amount:round2(total), note:'获取物品：' + libs.map(function(x){ return (x.name || '未命名') + '×' + q; }).join('、'), t:Date.now()});
+      } else toast('所选物品未设置价格，账单未记录');
+    }
+    save(); close();
+    toast('已获取 ' + libs.length + ' 项 × ' + q + ' 件' + (mergedCount ? '，其中 ' + mergedCount + ' 项合并到已有堆叠' : '') + (ledgerOn ? '，已记入账单' : ''));
+    if(after) after();
+  };
   draw();
 }
-
 /* ---------- 伙伴 ---------- */
 let sumSel = null, sumSec = 'main', sumCharId = null;
 function partnerList(c){
@@ -4935,102 +5249,216 @@ function renderItemDetail(c, box, idx, opts){
   const d = box.querySelector('#itemDetail');
   opts = opts || {};
   const isLib = !!opts.lib;
-  const touch = ()=>{
-    if(isLib) pushItemDef(it);
-    else pushItemEdit(it);
-    save();
-  };
   if(!d) return;
-  if(it) saveUI();   // 记住背包里选中的那一件
+  if(!it){ d.innerHTML = ''; return; }
+  ensureItemDefaults(it);
+  const refresh = function(){ if(opts.onRefresh) opts.onRefresh(); else if(!isLib) renderBag(c, box); };
+  const touch = function(){
+    ensureItemDefaults(it);
+    if(isLib){ pushItemDef(it); }
+    else if(bagEditSync){ pushItemEdit(it); }
+    save();
+    const sv = document.querySelector('.item-foot-saved');
+    if(sv) sv.textContent = '已自动保存 ' + fmtHMS(window.__lastSavedAt || Date.now());
+    if(!isLib){ try{ syncBagMeters(c); }catch(e){ __caught(e); } }
+  };
+  if(it) saveUI();
   const rows = [
     '<div class="card"><h3>物品详情</h3><div class="grid">',
-      fld('名称','<input data-i="name">'),
-      fld('类型','<select data-i="cat">'+ITEM_CATS.map(x=>'<option>'+x+'</option>').join('')+'</select>'),
+      fld('名称','<input data-i="name" style="width:100%">'),
+      fld('类型','<select data-i="cat">'+ITEM_CATS.map(function(x){ return '<option>'+x+'</option>'; }).join('')+'</select>'),
     '</div><div class="grid" style="margin-top:10px">',
       fld('数量','<div class="pstep"><button type="button" id="qtyMinus">−</button><input id="itemQty" type="number" min="1" step="1" value="'+(Number(it.qty)||1)+'"><button type="button" id="qtyPlus">＋</button></div>'),
       fld('重量(kg)','<input type="number" data-i="weight" min="0" step="0.1">'),
       fld('体积(m³)','<input type="number" data-i="volume" min="0" step="0.1">'),
-    '</div></div>'
+    '</div>'
   ];
-  if(it.cat==='装备'){
+  if(!isLib){
+    rows.push('<div class="rowline" style="margin-top:8px;gap:12px;flex-wrap:wrap;align-items:center"><label class="rowline" style="gap:4px;align-items:center;cursor:pointer" title="关闭时只修改当前角色背包里的这一件"><input type="checkbox" id="bagSyncLib"'+(bagEditSync?' checked':'')+'><span class="hint">修改时同步图鉴与其他持有者</span></label>'+
+      '<span class="hint">总重 '+round2(itemTotalWeight(it))+'kg · 总体积 '+round2(itemTotalVolume(it))+'m³ · 合计价值 '+round2(itemTotalValue(it))+'</span></div>');
+  }
+  rows.push('</div>');
+
+  if(it.cat === '装备'){
     const allSlots = slotAll();
- rows.push('<div class="card"><h3>占用栏位</h3>'+
-      (allSlots.length ? '<div class="chips" id="slotChips">'+allSlots.map(x=>'<span class="chip'+(itemSlots(it).includes(x)?' on':'')+'" data-slot="'+esc(x)+'">'+esc(x)+'</span>').join('')+'</div>' : '')+'</div>');
+    const curSlots = itemSlots(it);
+    const missSlots = curSlots.filter(function(s){ return allSlots.indexOf(s) < 0; });
+    rows.push('<div class="card"><h3>占用栏位</h3>' +
+      (allSlots.length ? '<div class="chips" id="slotChips">'+allSlots.map(function(x){ return '<span class="chip'+(curSlots.includes(x)?' on':'')+'" data-slot="'+esc(x)+'">'+esc(x)+'</span>'; }).join('')+'</div>' : '') +
+      '<div class="rowline" style="margin-top:4px;gap:8px;flex-wrap:wrap"><button type="button" id="clearItemSlots">清空部位</button>' +
+      (missSlots.length ? '<span class="hint" style="color:#e7b56b">有 '+missSlots.length+' 个部位不在角色栏位库：'+esc(missSlots.join('/'))+'</span>' : '') +
+      '</div></div>');
     const itsp = itemSpellIds(it);
-    rows.push('<div class="card"><h3>内置魔法</h3>'+
-      (itsp.length ? '<div class="chips" id="itemSpellChips">'+itsp.map(id=>{
-        const sp = (S.spells||[]).find(x=>x.id===id);
-        return '<span class="chip on" data-isp="'+esc(id)+'">'+esc(sp ? (sp.name||'未命名') : '已删除的魔法')+'</span>';
-      }).join('')+'</div>' : '')+
+    const owner = isLib ? cur() : c;
+    rows.push('<div class="card"><h3>内置魔法</h3>' +
+      (itsp.length ? '<div class="chips" id="itemSpellChips">'+itsp.map(function(id){
+        const sp = (S.spells || []).find(function(x){ return x.id === id; });
+        const learned = !!(owner && (owner.spellIds || []).includes(id));
+        return '<span class="chip on item-spchip"><span class="ab-link" data-ispgo="'+esc(id)+'" title="跳转到魔法图鉴">'+esc(sp ? (sp.name||'未命名') : '已删除的魔法')+'</span> <span class="item-spx" data-isp="'+esc(id)+'" title="移除内置魔法">×</span>'+(sp ? ' <span class="item-lr'+(learned?' on':'')+'">'+(learned?'已学会':'未学会')+'</span>' : '')+'</span>';
+      }).join('')+'</div>' : '') +
       '<button id="addItemSpell" style="margin-top:4px">＋ 添加魔法</button></div>');
-    rows.push('<div class="card"><h3>数值加成</h3><div id="attrList"></div><button id="addAttr" style="margin-top:4px">＋ 添加数值加成</button></div>');
-    rows.push('<div class="card"><h3>装备特效</h3><div id="effList"></div><button id="addEff" style="margin-top:4px">＋ 添加特效</button></div>');
+    rows.push('<div class="card"><h3>数值加成</h3><div id="attrList"></div><div class="hint" id="attrSum" style="margin-top:4px"></div><button id="addAttr" style="margin-top:4px">＋ 添加数值加成</button></div>');
+    rows.push('<div class="card"><div class="rowline" style="margin:0;gap:8px;align-items:center"><h3 style="margin:0">装备特效</h3><span class="spacer"></span><button type="button" id="effToggle" class="tg-btn"></button></div><div id="effHi" class="hint" style="margin-top:4px"></div><div id="effList" style="margin-top:4px"></div><button id="addEff" style="margin-top:4px">＋ 添加特效</button></div>');
     rows.push('<div class="card"><h3>评价</h3>'+fld('评价','<textarea data-i="rating" style="min-height:70px"></textarea>')+'</div>');
-  } else if(it.cat==='素材'){
+  } else if(it.cat === '素材'){
     const nodes = mapData().nodes||[];
     rows.push('<div class="card"><h3>素材</h3><div class="grid">'+
-      fld('产地','<select data-i="origin">'+'<option value="">未知</option>'+nodes.map(n=>'<option value="'+n.id+'">'+esc(pathOfNode(n.id))+'</option>').join('')+'</select>')+
-      fld('位阶','<select data-i="grade">'+SPEC_RANKS.map(x=>'<option>'+x+'</option>').join('')+'</select>')+
-      fld('稀有度','<select data-i="rarity">'+RARITY.map(x=>'<option>'+x+'</option>').join('')+'</select>')+
-      fld('类别','<select data-i="mclass">'+MAT_CLASS.map(x=>'<option>'+x+'</option>').join('')+'</select>')+
+      fld('产地','<select data-i="origin">'+'<option value="">未知</option>'+nodes.map(function(n){ return '<option value="'+n.id+'">'+esc(pathOfNode(n.id))+'</option>'; }).join('')+'</select>')+
+      fld('位阶','<select data-i="grade">'+SPEC_RANKS.map(function(x){ return '<option>'+x+'</option>'; }).join('')+'</select>')+
+      fld('稀有度','<select data-i="rarity">'+RARITY.map(function(x){ return '<option>'+x+'</option>'; }).join('')+'</select>')+
+      fld('类别','<select data-i="mclass">'+MAT_CLASS.map(function(x){ return '<option>'+x+'</option>'; }).join('')+'</select>')+
       '</div>'+fld('评价','<textarea data-i="rating" style="min-height:70px"></textarea>')+'</div>');
-  } else if(it.cat==='消耗品'){
+  } else if(it.cat === '消耗品'){
     rows.push('<div class="card"><h3>消耗品</h3><div class="grid">'+
-      fld('位阶','<select data-i="grade">'+SPEC_RANKS.map(x=>'<option>'+x+'</option>').join('')+'</select>')+
-      fld('稀有度','<select data-i="rarity">'+RARITY.map(x=>'<option>'+x+'</option>').join('')+'</select>')+
+      fld('位阶','<select data-i="grade">'+SPEC_RANKS.map(function(x){ return '<option>'+x+'</option>'; }).join('')+'</select>')+
+      fld('稀有度','<select data-i="rarity">'+RARITY.map(function(x){ return '<option>'+x+'</option>'; }).join('')+'</select>')+
       fld('类型','<select data-i="act"><option value="主动">主动</option><option value="被动">被动</option></select>')+
-      fld('冷却','<input data-i="cool" type="number" min="0" step="1" style="width:70px"> 回合')+
+      fld('冷却回合','<input data-i="cool" type="number" min="0" step="1" style="width:70px">')+
+      fld('使用次数上限','<input data-i="useMax" type="number" min="0" step="1" placeholder="不限" style="width:90px">')+
+      fld('每场战斗次数','<input data-i="battleMax" type="number" min="0" step="1" placeholder="不限" style="width:90px">')+
       '</div>'+fld('说明','<textarea data-i="effect" style="min-height:90px"></textarea>')+'</div>');
+    if(!isLib){
+      const u = itemUseInfo(c, it);
+      const blocked = itemUseBlocked(c, it);
+      let st = '已使用 ' + u.totalUsed + (u.maxUse ? ' / ' + u.maxUse : '') + ' 次';
+      if(u.bMax) st += ' · 本场战斗 ' + u.battleUsed + ' / ' + u.bMax + ' 次';
+      if(u.cool > 0) st += ' · 冷却剩余 ' + u.cool + ' 回合';
+      const act = it.act || '主动';
+      rows.push('<div class="card"><h3>使用</h3><div class="hint" id="itemUseStatus">' + esc(st) + '</div>' +
+        (act === '主动'
+          ? '<div class="rowline" style="margin-top:6px;gap:8px;flex-wrap:wrap"><button type="button" id="useItemBtn" class="primary"' + (blocked ? ' disabled title="' + esc(blocked) + '"' : '') + '>' + (blocked ? esc(blocked) : '使用一次') + '</button><span class="hint">使用后扣减 1 件' + (Number(it.cool) > 0 ? '，并进入 ' + Number(it.cool) + ' 回合冷却' : '') + '</span></div>'
+          : '<label class="rowline" style="margin-top:6px;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="passiveToggle"' + ((c.itemPassive && c.itemPassive[it.id]) ? ' checked' : '') + '><span>启用此被动效果</span></label>') +
+        '</div>');
+    }
   } else {
     rows.push('<div class="card"><h3>道具</h3><div class="grid">'+
-      fld('位阶','<select data-i="grade">'+SPEC_RANKS.map(x=>'<option>'+x+'</option>').join('')+'</select>')+
-      fld('稀有度','<select data-i="rarity">'+RARITY.map(x=>'<option>'+x+'</option>').join('')+'</select>')+
+      fld('位阶','<select data-i="grade">'+SPEC_RANKS.map(function(x){ return '<option>'+x+'</option>'; }).join('')+'</select>')+
+      fld('稀有度','<select data-i="rarity">'+RARITY.map(function(x){ return '<option>'+x+'</option>'; }).join('')+'</select>')+
       '</div>'+fld('说明','<textarea data-i="effect" style="min-height:90px"></textarea>')+'</div>');
   }
-  rows.push('<div class="card"><button id="delItem" class="dbtn">删除此物品</button></div>');
+
+  /* 通用信息：价格、说明、标签、容器 */
+  const general = [];
+  general.push('<div class="card"><h3>其他信息</h3><div class="grid">' +
+    fld('价格货币','<select data-i="costCur">' + itemCurNames(isLib ? cur() : c, it.costCur).map(function(x){ return '<option'+((it.costCur||'金元')===x?' selected':'')+'>'+esc(x)+'</option>'; }).join('') + '</select>') +
+    fld('单价','<input type="number" data-i="costVal" min="0" step="0.1" placeholder="未定价">') +
+    '</div>');
+  if(it.cat !== '装备' && it.cat !== '素材'){
+    general.push('<div style="margin-top:8px">' + fld('评价','<textarea data-i="rating" style="min-height:60px"></textarea>') + '</div>');
+  }
+  general.push('<div style="margin-top:8px">' + fld('说明','<textarea data-i="desc" style="min-height:70px" placeholder="用途、来历或其他备注"></textarea>') + '</div>');
+  if(!isLib){
+    general.push('<div style="margin-top:8px"><span class="hint">所在容器</span> <select data-i="container" style="margin-left:6px">' + containerSelectHtml(c, it.container, '', '不放入容器') + '</select></div>');
+  }
+  general.push('<div style="margin-top:8px"><span class="hint">标签</span> <span class="chips" id="itemTagChips" style="display:inline-flex;vertical-align:middle">' +
+    ((it.tags || []).length ? it.tags.map(function(t){ return '<span class="chip on">' + esc(t) + ' <span class="item-tagx" data-tagdel="' + esc(t) + '" title="移除标签">×</span></span>'; }).join('') : '<span class="hint">无</span>') +
+    '</span> <input id="itemTagIn" placeholder="新标签" style="width:110px"> <button type="button" id="itemTagAdd">添加</button></div>');
+  general.push('<div class="rowline" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button type="button" id="favItemBtn">' + (it.fav ? '★ 取消置顶' : '☆ 收藏置顶') + '</button><button type="button" id="copyItemSum">复制摘要</button>' +
+    (isLib ? '<span class="hint">修改会同步到所有持有该图鉴条目的角色</span>' : '') + '</div></div>');
+  rows.push(general.join(''));
+
+  if(!isLib){
+    const equippedSlots = Object.keys(c.equip || {}).filter(function(k){ return c.equip[k] === it.id; });
+    const ops = [];
+    if(it.cat === '装备'){
+      const pv = itemEquipPreview(c, it, '');
+      ops.push('<div class="card"><h3>装备</h3><div class="rowline" style="gap:8px;flex-wrap:wrap"><button type="button" id="quickEquip">快速装备到可用栏位</button>' +
+        (equippedSlots.length ? '<button type="button" id="quickUnequip">卸下</button>' : '') +
+        '<span class="hint">' + (equippedSlots.length ? ('当前已装备：' + esc(equippedSlots.join('/'))) : '当前未装备') + '</span></div>' +
+        (pv ? '<div class="hint" id="equipPreview" style="margin-top:4px">装上后：' + esc(pv) + '</div>' : '<div class="hint" id="equipPreview" style="margin-top:4px">装上后属性没有变化</div>') + '</div>');
+    }
+    ops.push('<div class="card"><h3>背包操作</h3><div class="rowline" style="gap:8px;flex-wrap:wrap">' +
+      '<button type="button" id="splitItemBtn"' + ((Number(it.qty) || 1) > 1 ? '' : ' disabled title="数量大于 1 才能拆分"') + '>拆分数量</button>' +
+      '<button type="button" id="transferItemBtn">转移给角色</button>' +
+      '<button type="button" id="stashItemBtn">移至暂存区</button>' +
+      '<button type="button" id="sellItemBtn">出售</button>' +
+      '<button type="button" id="discardItemBtn">丢弃</button>' +
+      '<button type="button" id="delItem" class="dbtn">删除此物品</button>' +
+      '</div></div>');
+    rows.push(ops.join(''));
+  } else {
+    const refs = itemRefInfo(it);
+    let rh = '<div class="card" id="abSecItemRef"><h3>被引用</h3>';
+    if(refs.holders.length){
+      rh += '<div class="hint" style="margin-bottom:4px">持有角色 ' + refs.holders.length + ' 人 · 已装备 ' + refs.equippedCount + ' 处</div>';
+      refs.holders.forEach(function(h){
+        rh += '<button type="button" class="rowline item-ref-char" data-itemref-char="' + esc(h.id) + '" style="width:100%;text-align:left;gap:8px;margin-bottom:4px"><span style="flex:1">' + esc(h.name) + '</span><span class="hint">×' + h.qty + (h.slots.length ? ' · 已装备 ' + esc(h.slots.join('/')) : '') + '</span></button>';
+      });
+    } else rh += '<div class="hint">目前没有角色持有这件物品。</div>';
+    if(refs.craftSpells.length){
+      rh += '<div class="hint" style="margin-top:6px">制作魔法</div><div class="chips">' + refs.craftSpells.map(function(x){ return '<span class="chip on item-ref-go" data-refsp="' + esc(x.id) + '">' + esc(x.name) + '</span>'; }).join('') + '</div>';
+    }
+    if(refs.matSpells.length){
+      rh += '<div class="hint" style="margin-top:6px">作为魔法素材</div><div class="chips">' + refs.matSpells.map(function(x){ return '<span class="chip on item-ref-go" data-refsp="' + esc(x.id) + '">' + esc(x.name) + '</span>'; }).join('') + '</div>';
+    }
+    rh += '<div class="rowline" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button type="button" id="pushItemAll"' + (refs.holders.length ? '' : ' disabled') + '>推送到所有持有角色</button><span class="hint">影响 ' + refs.holders.length + ' 个角色，合计 ' + refs.holders.reduce(function(a, h){ return a + h.qty; }, 0) + ' 件</span></div></div>';
+    rows.push(rh);
+  }
   d.innerHTML = rows.join('');
 
-  d.querySelectorAll('[data-i]').forEach(el=>{
-    var di = el.dataset.i;
-    var v = it[di];
+  /* 通用字段绑定 */
+  d.querySelectorAll('[data-i]').forEach(function(el){
+    const di = el.dataset.i;
+    let v = it[di];
     if(di === 'act' && !v) v = '主动';
-    if(di === 'cool' && v === undefined) v = 0;
-    el.value = v ?? '';
-    const ev = (el.tagName==='SELECT') ? 'change' : 'input';
-    el.addEventListener(ev, ()=>{
-      it[el.dataset.i] = el.value;
-      if(el.dataset.i==='slot' && el.value){ c.equip = c.equip||{}; c.equip[el.value] = it.id; }
+    if(di === 'cool' && (v === undefined || v === null || v === '')) v = 0;
+    if(di === 'costCur' && !v) v = '金元';
+    if(el.tagName === 'SELECT'){
+      if(![].some.call(el.options, function(o){ return o.value === String(v == null ? '' : v); })){
+        const op = document.createElement('option'); op.value = v == null ? '' : v; op.textContent = v == null ? '' : v; el.appendChild(op);
+      }
+    }
+    el.value = v == null ? '' : v;
+    const ev = (el.tagName === 'SELECT') ? 'change' : 'input';
+    el.addEventListener(ev, function(){
+      it[di] = el.value;
+      if(di === 'container'){ it.container = el.value || ''; }
       touch();
-      if(opts.onRename && el.dataset.i==='name') opts.onRename(el.value);
-      if(!isLib) syncBagMeters(c);
+      if(opts.onRename && di === 'name') opts.onRename(el.value);
+      if(di === 'cat' || di === 'origin' || di === 'mclass'){ save(); refresh(); }
     });
   });
+  const syncCb = d.querySelector('#bagSyncLib');
+  if(syncCb) syncCb.onchange = function(){
+    bagEditSync = !!syncCb.checked;
+    toast(bagEditSync ? '后续修改会同步图鉴与其他持有者' : '后续修改只影响当前背包物品');
+  };
+
   const qtyIn = d.querySelector('#itemQty');
-  const setQty = (v)=>{
-    const q = Math.max(1, Math.floor(Number(v)||1));
-    if(q === (Number(it.qty)||1)){ if(qtyIn) qtyIn.value = q; return; }
-    it.qty = q; touch(); if(qtyIn) qtyIn.value = q;
-    if(isLib){ return; }
-    syncBagMeters(c);
-    if(box.querySelector('#itemList')) renderBag(c, box);
+  const setQty = function(v){
+    const oldQ = Number(it.qty) || 1;
+    const q = Math.max(1, Math.floor(Number(v) || 1));
+    if(q === oldQ){ if(qtyIn) qtyIn.value = q; return; }
+    it.qty = q;
+    if(!isLib) itemLogPush(c, '数量变更', (it.name || '未命名') + ' 数量 ' + oldQ + ' → ' + q, it.id);
+    touch();
+    if(qtyIn) qtyIn.value = q;
+    if(isLib) return;
+    try{ syncBagMeters(c); }catch(e){ __caught(e); }
+    refresh();
   };
-  if(qtyIn) qtyIn.onchange = ()=>setQty(qtyIn.value);
-  const qm = d.querySelector('#qtyMinus'); if(qm) qm.onclick = ()=>setQty((Number(it.qty)||1) - 1);
-  const qp = d.querySelector('#qtyPlus'); if(qp) qp.onclick = ()=>setQty((Number(it.qty)||1) + 1);
-  d.querySelector('#delItem').onclick = ()=>{
+  if(qtyIn) qtyIn.onchange = function(){ setQty(qtyIn.value); };
+  const qm = d.querySelector('#qtyMinus'); if(qm) qm.onclick = function(){ setQty((Number(it.qty) || 1) - 1); };
+  const qp = d.querySelector('#qtyPlus'); if(qp) qp.onclick = function(){ setQty((Number(it.qty) || 1) + 1); };
+  const delBtn = d.querySelector('#delItem');
+  if(delBtn) delBtn.onclick = function(){
     if(opts.onDelete){ opts.onDelete(); return; }
-    confirmBox('删除该物品？', ()=>{ Object.keys(c.equip||{}).forEach(k=>{ if(c.equip[k]===it.id) delete c.equip[k]; }); c.items.splice(idx,1); bagSel = -1; touch(); renderBag(c, box); });
+    confirmBox('删除该物品？', function(){
+      Object.keys(c.equip || {}).forEach(function(k){ if(c.equip[k] === it.id) delete c.equip[k]; });
+      itemLogPush(c, '删除', (it.name || '未命名') + ' ×' + (Number(it.qty) || 1), it.id);
+      c.items.splice(idx, 1); bagSel = -1; save(); refresh();
+    });
   };
-  d.querySelectorAll('[data-slot]').forEach(ch=>{
-    ch.onclick = ()=>{
+  d.querySelectorAll('[data-slot]').forEach(function(ch){
+    ch.onclick = function(){
       const sl = ch.dataset.slot;
       it.slots = itemSlots(it);
       if(it.slots.includes(sl)){
-        it.slots = it.slots.filter(x=>x!==sl);
-        if((c.equip||{})[sl]===it.id) delete c.equip[sl];
+        it.slots = it.slots.filter(function(x){ return x !== sl; });
+        if((c.equip || {})[sl] === it.id) delete c.equip[sl];
       } else {
         it.slots.push(sl);
-        if(c.slots && (c.slots.eq||[]).concat(c.slots.acc||[]).indexOf(sl) >= 0){
+        if(!isLib && c.slots && (c.slots.eq || []).concat(c.slots.acc || []).indexOf(sl) >= 0){
           c.equip = c.equip || {};
           c.equip[sl] = it.id;
         }
@@ -5039,26 +5467,33 @@ function renderItemDetail(c, box, idx, opts){
       touch(); renderItemDetail(c, box, idx, opts);
     };
   });
-  const catSel = d.querySelector('[data-i="cat"]');
-  catSel.onchange = ()=>{ it.cat = catSel.value; touch(); renderItemDetail(c, box, idx, opts); if(opts.onChange) opts.onChange(); };
+  const clearSlots = d.querySelector('#clearItemSlots');
+  if(clearSlots) clearSlots.onclick = function(){
+    it.slots = []; it.slot = '';
+    if(!isLib) Object.keys(c.equip || {}).forEach(function(k){ if(c.equip[k] === it.id) delete c.equip[k]; });
+    touch(); renderItemDetail(c, box, idx, opts);
+    toast('已清空占用部位');
+  };
 
-  d.querySelectorAll('[data-isp]').forEach(ch=>{
-    ch.onclick = ()=>{
-      it.spellIds = itemSpellIds(it).filter(x=>x !== ch.dataset.isp);
+  d.querySelectorAll('[data-isp]').forEach(function(ch){
+    ch.onclick = function(){
+      it.spellIds = itemSpellIds(it).filter(function(x){ return x !== ch.dataset.isp; });
       touch(); renderItemDetail(c, box, idx, opts);
     };
   });
+  d.querySelectorAll('[data-ispgo]').forEach(function(ch){
+    ch.onclick = function(){ const id = ch.dataset.ispgo; if((S.spells || []).some(function(s){ return s.id === id; })) abJumpSpell(id); };
+  });
   const addIsp = d.querySelector('#addItemSpell');
-  if(addIsp) addIsp.onclick = ()=>{
+  if(addIsp) addIsp.onclick = function(){
     const have = itemSpellIds(it);
     openPicker({
       title:'添加内置魔法',
-      items:(S.spells||[]).filter(s=>have.indexOf(s.id) < 0).map(s=>({
-        id:s.id, name:s.name||'未命名',
-        meta:(Number(s.ring)||0)+'环 · '+spellRankName(Number(s.ring)||0)
-      })),
+      items:(S.spells || []).filter(function(s){ return have.indexOf(s.id) < 0; }).map(function(s){
+        return {id:s.id, name:s.name || '未命名', meta:(Number(s.ring) || 0) + '环 · ' + spellRankName(Number(s.ring) || 0)};
+      }),
       emptyText:'图鉴里的魔法都已经加入了',
-      onPick:(id)=>{
+      onPick:function(id){
         it.spellIds = itemSpellIds(it);
         if(it.spellIds.indexOf(id) < 0) it.spellIds.push(id);
         touch(); renderItemDetail(c, box, idx, opts);
@@ -5066,87 +5501,223 @@ function renderItemDetail(c, box, idx, opts){
     });
   };
 
-  if(it.cat==='装备'){
+  if(it.cat === '装备'){
     const al = d.querySelector('#attrList');
+    const sumEl = d.querySelector('#attrSum');
     it.base = Array.isArray(it.base) ? it.base : [];
     it.special = Array.isArray(it.special) ? it.special : [];
-    const typeLabel = t => (t==='体积' ? '携带体积' : t);
-    const drawAttr = ()=>{
+    const typeLabel = function(t){ return (t === '体积' ? '携带体积' : t); };
+    const updateSum = function(){
+      if(!sumEl) return;
+      const all = it.base.concat(it.special).filter(function(b){ return b && b.type && Number(b.value); });
+      const txt = all.map(function(b){ return b.type + ' ' + (Number(b.value) > 0 ? '+' : '') + Number(b.value); }).join(' · ');
+      sumEl.textContent = txt ? ('合计：' + txt) : '当前没有数值加成。';
+    };
+    const drawAttr = function(){
       al.innerHTML = '';
       const list = [];
-      it.base.forEach(b=>list.push({b, key:'base'}));
-      it.special.forEach(b=>list.push({b, key:'special'}));
-      if(!list.length){ al.innerHTML = '<div class="hint">无。</div>'; return; }
-      list.sort((x,y)=>{
+      it.base.forEach(function(b){ list.push({b:b, key:'base'}); });
+      it.special.forEach(function(b){ list.push({b:b, key:'special'}); });
+      if(!list.length){ al.innerHTML = '<div class="hint">无。</div>'; updateSum(); return; }
+      list.sort(function(x, y){
         const a = attrGroupOf(x.b.type), b2 = attrGroupOf(y.b.type);
-        return (a<0?9:a) - (b2<0?9:b2);
+        return (a < 0 ? 9 : a) - (b2 < 0 ? 9 : b2);
       });
-      list.forEach(({b, key})=>{
+      list.forEach(function(pair){
+        const b = pair.b, key = pair.key;
         const g = attrGroupOf(b.type);
-        const row = document.createElement('div'); row.className='rowline costrow'; row.style.marginBottom='6px';
-
-        const gsel = document.createElement('select'); gsel.style.width='130px'; gsel.style.flex='0 0 130px';
-        gsel.innerHTML = ATTR_GROUPS.map((grp,k)=>'<option value="'+k+'"'+(k===g?' selected':'')+'>'+grp.name+'</option>').join('')
-          + (g<0 ? '<option value="-1" selected>旧属性</option>' : '');
-        gsel.onchange = ()=>{
+        const row = document.createElement('div'); row.className = 'rowline costrow'; row.style.marginBottom = '6px';
+        const gsel = document.createElement('select'); gsel.style.width = '130px'; gsel.style.flex = '0 0 130px';
+        gsel.innerHTML = ATTR_GROUPS.map(function(grp, k){ return '<option value="' + k + '"' + (k === g ? ' selected' : '') + '>' + grp.name + '</option>'; }).join('') + (g < 0 ? '<option value="-1" selected>旧属性</option>' : '');
+        gsel.onchange = function(){
           const k = Number(gsel.value);
-          if(!(k>=0) || !ATTR_GROUPS[k]) return;
-          const from = (key==='base') ? it.base : it.special;
-          const p = from.indexOf(b); if(p>=0) from.splice(p,1);
+          if(!(k >= 0) || !ATTR_GROUPS[k]) return;
+          const from = (key === 'base') ? it.base : it.special;
+          const p = from.indexOf(b); if(p >= 0) from.splice(p, 1);
           b.type = ATTR_GROUPS[k].list[0];
-          (k===1 ? it.base : it.special).push(b);
+          (k === 1 ? it.base : it.special).push(b);
           touch(); renderItemDetail(c, box, idx, opts);
         };
-
-        const sel = document.createElement('select'); sel.style.flex='1';
-        const optsList = (g>=0) ? ATTR_GROUPS[g].list : [b.type];
-        sel.innerHTML = optsList.map(x=>'<option'+(x===b.type?' selected':'')+'>'+typeLabel(x)+'</option>').join('');
-        sel.onchange = ()=>{ b.type = sel.value; touch(); renderStatsInto(c); };
-
-        const num = document.createElement('input'); num.type='number'; num.style.width='120px'; num.value = b.value||'';
-        num.oninput = ()=>{ b.value = num.value; touch(); renderStatsInto(c); };
-
-        const del = document.createElement('button'); del.className='dbtn'; del.textContent='删除';
-        del.onclick = ()=>{
-          const arr = (key==='base') ? it.base : it.special;
-          const p = arr.indexOf(b); if(p>=0) arr.splice(p,1);
+        const sel = document.createElement('select'); sel.style.flex = '1';
+        const optsList = (g >= 0) ? ATTR_GROUPS[g].list : [b.type];
+        sel.innerHTML = optsList.map(function(x){ return '<option' + (x === b.type ? ' selected' : '') + '>' + typeLabel(x) + '</option>'; }).join('');
+        sel.onchange = function(){ b.type = sel.value; touch(); if(!isLib) try{ renderStatsInto(c); }catch(e){} updateSum(); };
+        const num = document.createElement('input'); num.type = 'number'; num.style.width = '120px'; num.value = b.value || '';
+        num.oninput = function(){ b.value = num.value; touch(); if(!isLib) try{ renderStatsInto(c); }catch(e){} updateSum(); };
+        const del = document.createElement('button'); del.className = 'dbtn'; del.textContent = '删除';
+        del.onclick = function(){
+          const arr = (key === 'base') ? it.base : it.special;
+          const p = arr.indexOf(b); if(p >= 0) arr.splice(p, 1);
           touch(); renderItemDetail(c, box, idx, opts);
         };
         row.append(gsel, sel, num, del);
         al.appendChild(row);
       });
+      updateSum();
     };
     drawAttr();
-    d.querySelector('#addAttr').onclick = ()=>{ it.base.push({type:ITEM_BASE[0], value:0}); touch(); renderItemDetail(c, box, idx, opts); };
+    d.querySelector('#addAttr').onclick = function(){ it.base.push({type:ITEM_BASE[0], value:0}); touch(); renderItemDetail(c, box, idx, opts); };
 
     const el = d.querySelector('#effList');
-    const drawEff = ()=>{
+    const toggleBtn = d.querySelector('#effToggle');
+    const hiEl = d.querySelector('#effHi');
+    let effOpen = !itemEffCollapsed[it.id];
+    const drawEff = function(){
       el.innerHTML = '';
-      (it.effects||[]).forEach((e,i)=>{
-        const row = document.createElement('div'); row.className='rowline costrow'; row.style.marginBottom='6px';
-        const k = document.createElement('select'); k.style.flex='1';
-        k.innerHTML = EFF_KINDS.map(x=>'<option'+(x===e.kind?' selected':'')+'>'+x+'</option>').join('');
-        k.onchange = ()=>{ e.kind = k.value; touch(); };
-        const g = document.createElement('select'); g.style.width='90px';
-        g.innerHTML = SPEC_RANKS.map(x=>'<option'+(x===e.grade?' selected':'')+'>'+x+'</option>').join('');
-        g.onchange = ()=>{ e.grade = g.value; touch(); };
-        const r = document.createElement('select'); r.style.width='90px';
-        r.innerHTML = RARITY.map(x=>'<option'+(x===e.rarity?' selected':'')+'>'+x+'</option>').join('');
-        r.onchange = ()=>{ e.rarity = r.value; touch(); };
-        const t = document.createElement('input'); t.placeholder='具体效果'; t.style.flex='1'; t.value = e.detail||'';
-        t.oninput = ()=>{ e.detail = t.value; touch(); };
-        const del = document.createElement('button'); del.className='dbtn'; del.textContent='删除';
-        del.onclick = ()=>{ it.effects.splice(i,1); touch(); renderItemDetail(c, box, idx, opts); };
-        row.append(k, g, r, t, del);
+      const list = Array.isArray(it.effects) ? it.effects : [];
+      if(hiEl) hiEl.textContent = list.length ? list.map(function(e){ return [e.kind, e.grade, e.rarity, e.detail].filter(Boolean).join(' '); }).join('；') : '';
+      if(toggleBtn) toggleBtn.textContent = effOpen ? '收起' : '展开';
+      el.style.display = effOpen ? '' : 'none';
+      const addBtn = d.querySelector('#addEff'); if(addBtn) addBtn.style.display = effOpen ? '' : 'none';
+      if(!list.length){ el.innerHTML = '<div class="hint">无。</div>'; return; }
+      list.forEach(function(e, i){
+        if(!effOpen) return;
+        const row = document.createElement('div'); row.className = 'rowline costrow'; row.style.marginBottom = '6px';
+        const k = document.createElement('select'); k.style.flex = '1';
+        k.innerHTML = EFF_KINDS.map(function(x){ return '<option' + (x === e.kind ? ' selected' : '') + '>' + x + '</option>'; }).join('');
+        k.onchange = function(){ e.kind = k.value; touch(); drawEff(); };
+        const g = document.createElement('select'); g.style.width = '90px';
+        g.innerHTML = SPEC_RANKS.map(function(x){ return '<option' + (x === e.grade ? ' selected' : '') + '>' + x + '</option>'; }).join('');
+        g.onchange = function(){ e.grade = g.value; touch(); drawEff(); };
+        const r = document.createElement('select'); r.style.width = '90px';
+        r.innerHTML = RARITY.map(function(x){ return '<option' + (x === e.rarity ? ' selected' : '') + '>' + x + '</option>'; }).join('');
+        r.onchange = function(){ e.rarity = r.value; touch(); drawEff(); };
+        const t = document.createElement('input'); t.placeholder = '具体效果'; t.style.flex = '1'; t.value = e.detail || '';
+        t.oninput = function(){ e.detail = t.value; touch(); if(hiEl) hiEl.textContent = (it.effects || []).map(function(x){ return [x.kind, x.grade, x.rarity, x.detail].filter(Boolean).join(' '); }).join('；'); };
+        const cp = document.createElement('button'); cp.type = 'button'; cp.textContent = '复制';
+        cp.onclick = function(){ copyTextToClipboard([e.kind, e.grade, e.rarity, e.detail].filter(Boolean).join(' '), '已复制特效'); };
+        const del = document.createElement('button'); del.className = 'dbtn'; del.textContent = '删除';
+        del.onclick = function(){ it.effects.splice(i, 1); touch(); renderItemDetail(c, box, idx, opts); };
+        row.append(k, g, r, t, cp, del);
         el.appendChild(row);
       });
-      if(!(it.effects||[]).length) el.innerHTML = '<div class="hint">无。</div>';
     };
+    if(toggleBtn) toggleBtn.onclick = function(){ effOpen = !effOpen; itemEffCollapsed[it.id] = !effOpen; drawEff(); };
     drawEff();
-    d.querySelector('#addEff').onclick = ()=>{ it.effects = it.effects||[]; it.effects.push({kind:'附魔', grade:'E', rarity:'N'}); touch(); renderItemDetail(c, box, idx, opts); };
+    d.querySelector('#addEff').onclick = function(){ it.effects = it.effects || []; it.effects.push({kind:'附魔', grade:'E', rarity:'N', detail:''}); touch(); renderItemDetail(c, box, idx, opts); };
+  }
+
+  /* 标签 */
+  const tagAdd = d.querySelector('#itemTagAdd');
+  if(tagAdd) tagAdd.onclick = function(){
+    const inp = d.querySelector('#itemTagIn'); const t = String((inp && inp.value) || '').trim();
+    if(!t){ toast('请输入标签'); return; }
+    it.tags = Array.isArray(it.tags) ? it.tags : [];
+    if(it.tags.indexOf(t) < 0) it.tags.push(t);
+    touch(); renderItemDetail(c, box, idx, opts);
+  };
+  d.querySelectorAll('[data-tagdel]').forEach(function(x){
+    x.onclick = function(){
+      it.tags = (it.tags || []).filter(function(t){ return t !== x.dataset.tagdel; });
+      touch(); renderItemDetail(c, box, idx, opts);
+    };
+  });
+  const favBtn = d.querySelector('#favItemBtn');
+  if(favBtn) favBtn.onclick = function(){ it.fav = !it.fav; touch(); renderItemDetail(c, box, idx, opts); if(isLib) renderList('items'); else if(opts.onRefresh) opts.onRefresh(); };
+  const copySum = d.querySelector('#copyItemSum');
+  if(copySum) copySum.onclick = function(){ copyTextToClipboard(itemCopySummaryText(it, isLib ? cur() : c), '已复制物品摘要'); };
+
+  if(isLib){
+    d.querySelectorAll('[data-itemref-char]').forEach(function(btn){
+      btn.onclick = function(){
+        const id = btn.dataset.itemrefChar;
+        enterChar(id);
+        if(S.currentId === id){ charSec = 'bag'; saveUI(); renderProfile(); }
+      };
+    });
+    d.querySelectorAll('[data-refsp]').forEach(function(ch){
+      ch.onclick = function(){ abJumpSpell(ch.dataset.refsp); };
+    });
+    const pushAll = d.querySelector('#pushItemAll');
+    if(pushAll) pushAll.onclick = function(){
+      pushItemDef(it);
+      const holders = itemHolders(it.id);
+      holders.forEach(function(h){ itemLogPush(h.c, '图鉴同步', (it.name || '未命名') + ' 图鉴定义已同步到背包', ''); });
+      save(); toast('已推送到 ' + holders.length + ' 个持有角色');
+    };
+  } else {
+    const quickEq = d.querySelector('#quickEquip');
+    if(quickEq) quickEq.onclick = function(){ const ss = equipBagItem(c, it, ''); if(ss.length) refresh(); };
+    const quickUn = d.querySelector('#quickUnequip');
+    if(quickUn) quickUn.onclick = function(){ const off = unequipBagItem(c, it); if(off.length) refresh(); };
+    const useBtn = d.querySelector('#useItemBtn');
+    if(useBtn) useBtn.onclick = function(){
+      const wasLast = (Number(it.qty) || 1) <= 1;
+      const ok = useConsumableItem(c, it, function(){ if(wasLast){ bagSel = -1; } refresh(); });
+      if(!ok) return;
+    };
+    const pTg = d.querySelector('#passiveToggle');
+    if(pTg) pTg.onchange = function(){
+      c.itemPassive = (c.itemPassive && typeof c.itemPassive === 'object') ? c.itemPassive : {};
+      c.itemPassive[it.id] = !!pTg.checked;
+      itemLogPush(c, '被动开关', (it.name || '未命名') + (pTg.checked ? ' 已启用' : ' 已关闭'), it.id);
+      save(); toast((pTg.checked ? '已启用：' : '已关闭：') + (it.name || '未命名'));
+    };
+    const splitBtn = d.querySelector('#splitItemBtn');
+    if(splitBtn) splitBtn.onclick = function(){
+      promptBox('拆分出多少件？当前共 ' + (Number(it.qty) || 1) + ' 件', '1', function(v){
+        if(splitBagItem(c, it, Number(v), function(){ refresh(); })){}
+      }, {yes:'拆分'});
+    };
+    const trBtn = d.querySelector('#transferItemBtn');
+    if(trBtn) trBtn.onclick = function(){
+      const others = (S.chars || []).filter(function(ch){ return ch && ch !== c; });
+      if(!others.length){ toast('没有其他角色可以接收'); return; }
+      openPicker({
+        title:'转移给角色',
+        items:others.map(function(ch){ return {id:ch.id, name:ch.name || '未命名角色', meta:'物品 ' + ((ch.items || []).length) + ' 种'}; }),
+        emptyText:'没有其他角色',
+        onPick:function(id){
+          const target = others.find(function(ch){ return ch.id === id; });
+          if(target) transferBagItem(c, it, target, function(){ bagSel = -1; refresh(); });
+        }
+      });
+    };
+    const stBtn = d.querySelector('#stashItemBtn');
+    if(stBtn) stBtn.onclick = function(){
+      ensureContainers(c);
+      Object.keys(c.equip || {}).forEach(function(k){ if(c.equip[k] === it.id) delete c.equip[k]; });
+      c.stash.push(JSON.parse(JSON.stringify(it)));
+      itemLogPush(c, '暂存', (it.name || '未命名') + ' ×' + (Number(it.qty) || 1) + ' 移至暂存区', it.id);
+      c.items.splice(idx, 1); bagSel = -1; save(); toast('已移至暂存区'); refresh();
+    };
+    const sellBtn = d.querySelector('#sellItemBtn');
+    if(sellBtn) sellBtn.onclick = function(){
+      const val = Math.max(0, Number(it.costVal) || 0);
+      promptBox('出售多少件？当前 ' + (Number(it.qty) || 1) + ' 件，单价 ' + (it.costCur || '金元') + ' ' + round2(val), '1', function(v){
+        let n = Math.floor(Number(v) || 0); const total = Math.max(1, Number(it.qty) || 1);
+        if(n <= 0 || n > total){ toast('数量无效'); return; }
+        const amount = round2(val * n);
+        const nm = it.name || '未命名';
+        if(total - n <= 0){ Object.keys(c.equip || {}).forEach(function(k){ if(c.equip[k] === it.id) delete c.equip[k]; }); c.items.splice(idx, 1); bagSel = -1; }
+        else it.qty = total - n;
+        itemLogPush(c, '出售', nm + ' ×' + n + '，价值 ' + (it.costCur || '金元') + ' ' + amount, it.id);
+        if(ADMIN()){
+          if(amount > 0){
+            c.ledger = Array.isArray(c.ledger) ? c.ledger : [];
+            c.ledger.push({id:uid(), kind:'in', cur:it.costCur || '金元', amount:amount, note:'出售物品：' + nm + '×' + n, t:Date.now()});
+          }
+          toast('已出售 ' + nm + ' ×' + n + (amount > 0 ? '，收入 ' + round2(amount) : ''));
+        } else {
+          toast('已移除 ' + nm + ' ×' + n + '；出售收入需要管理员记录');
+        }
+        save(); refresh();
+      }, {yes:'出售'});
+    };
+    const dsBtn = d.querySelector('#discardItemBtn');
+    if(dsBtn) dsBtn.onclick = function(){
+      promptBox('丢弃多少件？当前 ' + (Number(it.qty) || 1) + ' 件', '1', function(v){
+        let n = Math.floor(Number(v) || 0); const total = Math.max(1, Number(it.qty) || 1);
+        if(n <= 0 || n > total){ toast('数量无效'); return; }
+        const nm = it.name || '未命名';
+        if(total - n <= 0){ Object.keys(c.equip || {}).forEach(function(k){ if(c.equip[k] === it.id) delete c.equip[k]; }); c.items.splice(idx, 1); bagSel = -1; }
+        else it.qty = total - n;
+        itemLogPush(c, '丢弃', nm + ' ×' + n, it.id);
+        save(); toast('已丢弃 ' + nm + ' ×' + n); refresh();
+      }, {yes:'丢弃'});
+    };
   }
 }
-
 function statRowModel(c, isSummon){
   const d = derived(c);
   const ex = equipBonuses(c);
@@ -5380,27 +5951,36 @@ function renderItemEditor(i){
     return;
   }
   const it = arr[i];
+  ensureItemDefaults(it);
   box.innerHTML = '<div id="itemDetail"></div>';
+  const doDelete = function(){
+    confirmBox('删除图鉴里的「' + (it.name || '未命名物品') + '」？\n' + itemDeletePreview(it), function(){
+      S.cdxDel = S.cdxDel || {};
+      if(it.id) S.cdxDel['items:' + it.id] = Date.now();
+      const idx = (S.itemLib || []).indexOf(it);
+      if(idx >= 0) S.itemLib.splice(idx, 1);
+      sel.items = -1; save(); renderList('items'); renderDetail('items'); renderTools();
+    });
+  };
   const holder = {items: arr, slots: slotPool(), equip: {}};
   renderItemDetail(holder, box, i, {
     lib:true,
-    onDelete(){
-      confirmBox('删除图鉴里的「' + (it.name || '未命名物品') + '」？已经复制到背包里的那一份不受影响。', () => {
-        S.cdxDel = S.cdxDel || {};
-        if(it.id) S.cdxDel['items:' + it.id] = Date.now();
-        const idx = (S.itemLib || []).indexOf(it);
-        if(idx >= 0) S.itemLib.splice(idx, 1);
-        sel.items = -1; save(); renderList('items'); renderDetail('items'); renderTools();
-      });
-    },
-    onChange(){ renderList('items'); },
-    onRename(v){
-      const row = [...document.querySelectorAll('#list .item')].find(r => r.dataset.iid === it.id);
+    onDelete:doDelete,
+    onChange:function(){ renderList('items'); },
+    onRename:function(v){
+      const row = [].slice.call(document.querySelectorAll('#list .item')).find(function(r){ return r.dataset.iid === it.id; });
       const nm = row && row.querySelector('.nm');
       if(nm) nm.textContent = v || '未命名物品';
     }
   });
-}/* 列表栏：筛选与排序各自独立、同时可用 */
+  const foot = document.createElement('div'); foot.className = 'ab-foot item-foot';
+  foot.innerHTML = '<span class="ab-saved item-foot-saved">已自动保存 ' + fmtHMS(window.__lastSavedAt || Date.now()) + '</span><span class="ab-foot-sp"></span>' +
+    '<button type="button" class="tg-btn item-foot-copy">复制</button><button type="button" class="tg-btn tg-danger item-foot-del">删除</button>';
+  box.appendChild(foot);
+  const cp = foot.querySelector('.item-foot-copy'); if(cp) cp.onclick = function(){ dupItem('items'); };
+  const dl = foot.querySelector('.item-foot-del'); if(dl) dl.onclick = doDelete;
+}
+/* 列表栏：筛选与排序各自独立、同时可用 */
 function renderListBar(kind){
   const box = $('#subtabs');
   UI.foldBar = UI.foldBar || {};
@@ -5419,12 +5999,19 @@ function renderListBar(kind){
     const shown = (abShownCount[kind] == null) ? total : abShownCount[kind];
     titleBar = '<div class="ab-titlebar"><b>' + (kind === 'spells' ? '魔法图鉴' : '专长图鉴') + '</b>' +
       '<span class="ab-tcounts" id="abTitleCounts">共 ' + total + ' 条 · 当前显示 ' + shown + ' 条</span></div>';
+  } else if(kind === 'items'){
+    const ivArr = S.itemLib || [];
+    const total = ivArr.length;
+    const shown = (abShownCount[kind] == null) ? total : abShownCount[kind];
+    const cc = ITEM_CATS.map(function(cat){ return cat + ' ' + ivArr.filter(function(x){ return x && x.cat === cat; }).length; }).join(' · ');
+    titleBar = '<div class="ab-titlebar"><b>物品图鉴</b><span class="ab-tcounts" id="abTitleCounts">共 ' + total + ' 条 · 当前显示 ' + shown + ' 条</span><span class="hint" id="abCatCounts" style="margin-left:8px">' + cc + '</span></div>';
   }
-  const filterNames = isAb ? abActiveFilters(kind) : [];
-  const tgLabel = isAb ? abFilterBtnText(kind) : '筛选与排序';
+  const isFlt = isAb || kind === 'items';
+  const filterNames = isFlt ? abActiveFilters(kind) : [];
+  const tgLabel = isFlt ? abFilterBtnText(kind) : '筛选与排序';
   box.innerHTML = pageBar + titleBar +
     '<div class="lbar-head">'+
-      '<input id="barQ" class="bar-q" type="text" placeholder="' + (isAb ? '搜索名称 / 描述 / 效果 / 公式' : '搜索名称') + '" value="'+esc(qText[kind]||'')+'">'+
+      '<input id="barQ" class="bar-q" type="text" placeholder="' + (isAb ? '搜索名称 / 描述 / 效果 / 公式' : (kind === 'items' ? '搜索名称 / 说明 / 效果 / 魔法 / 特效' : '搜索名称')) + '" value="'+esc(qText[kind]||'')+'">'+
       toolBtnsHtml(kind)+
       '<button type="button" id="lbarTg" class="lbar-tg"' + (filterNames.length ? ' title="当前筛选：' + esc(filterNames.join('、')) + '"' : '') + '>'+
         '<span class="lbar-caret">'+(open ? '▾' : '▸')+'</span><span>'+esc(tgLabel)+'</span>'+
@@ -5465,7 +6052,7 @@ function renderListBar(kind){
   const bb = box.querySelector('.bt-bulk');
   if(bb) bb.onclick = ()=>{ abBulk.on = !abBulk.on; if(!abBulk.on) abBulk.sel[kind] = {}; renderListBar(kind); renderList(kind); };
   const bh = box.querySelector('.bt-health');
-  if(bh) bh.onclick = ()=>openAbHealth();
+  if(bh) bh.onclick = ()=> (kind === 'items' ? openItemHealth() : openAbHealth());
   box.querySelectorAll('[data-effpage]').forEach(function(el){
     el.onclick = function(){
       effPage = el.dataset.effpage === 'reactions' ? 'reactions' : 'eff';
@@ -5483,6 +6070,8 @@ function toolBtnsHtml(kind){
   h += '<button type="button" class="tg-btn tg-danger bt-del">删除</button>';
   if(kind==='spells' || kind==='specs'){
     h += '<button type="button" class="tg-btn bt-bulk'+(abBulk.on?' on':'')+'">'+(abBulk.on?'退出批量':'批量')+'</button>';
+  }
+  if(kind==='spells' || kind==='specs' || kind==='items'){
     h += '<button type="button" class="tg-btn bt-health">健康检查</button>';
   }
   return '<span class="lbar-tools">'+h+'</span>';
@@ -5515,6 +6104,9 @@ function filterPaneHtml(kind){
         return '<span class="stab '+(itemF.sub===c?'on':'')+'" data-isub="'+esc(c)+'">'+esc(c)+'</span>';
       }).join('');
     }
+    html += '<span class="sep" style="margin:0 4px"></span>';
+    html += '<select class="fsel" id="fIRar"><option value="全部"'+((itemF.rar||'全部')==='全部'?' selected':'')+'>全部稀有度</option>'+RARITY.map(function(x){ return '<option'+(itemF.rar===x?' selected':'')+'>'+x+'</option>'; }).join('')+'</select>';
+    html += '<select class="fsel" id="fIGrade"><option value="全部"'+((itemF.grade||'全部')==='全部'?' selected':'')+'>全部位阶</option>'+SPEC_RANKS.map(function(x){ return '<option'+(itemF.grade===x?' selected':'')+'>'+x+'</option>'; }).join('')+'</select>';
     return html;
   }
   const list = (kind==='spells') ? S.purposes : S.specTypes;
@@ -5572,6 +6164,10 @@ function bindFilterPane(kind, box){
       itemF.sub = fs.value;
       renderList(kind); renderListBar(kind);
     };
+    const fr = box.querySelector('#fIRar');
+    if(fr) fr.onchange = function(){ itemF.rar = fr.value; saveUI(); renderList(kind); renderListBar(kind); };
+    const fg = box.querySelector('#fIGrade');
+    if(fg) fg.onchange = function(){ itemF.grade = fg.value; saveUI(); renderList(kind); renderListBar(kind); };
     return;
   }
   if(kind==='races'){
@@ -5641,6 +6237,8 @@ function currentSubFilter(kind, it){
   }
   if(kind==='items'){
     if(itemF.cat!=='全部' && (it.cat||'')!==itemF.cat) return false;
+    if((itemF.rar||'全部')!=='全部' && (it.rarity||'N')!==itemF.rar) return false;
+    if((itemF.grade||'全部')!=='全部' && (it.grade||'')!==itemF.grade) return false;
     if(itemF.sub!=='全部'){
       if(itemF.cat==='装备'){ if(!itemSlots(it).includes(itemF.sub)) return false; }
       else if(itemF.cat==='素材'){ if((it.mclass||'生物')!==itemF.sub) return false; }
@@ -5682,9 +6280,9 @@ function renderList(kind){
     const nmE = {spells:'魔法', specs:'专长', races:'种族', effLib:'状态', items:'物品', summonLib:'召唤物', reactions:'反应'}[kind] || '条目';
     const noData = !arr.length;
     let eh = '<div class="hint" style="padding:10px">'+(noData ? ('图鉴里还没有' + nmE + '。') : '没有符合筛选条件的条目。')+'</div>';
-    if(noData && (kind==='spells'||kind==='specs')){
+    if(noData && (kind==='spells'||kind==='specs'||kind==='items')){
       eh += '<div style="padding:0 10px 10px"><button type="button" class="primary ab-empty-add">＋ 新建' + nmE + '</button></div>';
-    } else if(isAb && abActiveFilters(kind).length){
+    } else if((isAb || kind === 'items') && abActiveFilters(kind).length){
       eh += '<div style="padding:0 10px 10px"><button type="button" class="ab-clearflt ab-clearflt2">清除全部筛选</button></div>';
     }
     box.innerHTML = eh;
@@ -5716,7 +6314,13 @@ function renderList(kind){
         if(abBulk.sel[kind] && abBulk.sel[kind][i]) row.classList.add('bulk-sel');
       }
     }
-    if(kind==='items') row.dataset.iid = it.id||'';
+    if(kind==='items'){
+      row.dataset.iid = it.id||'';
+      const hs = itemHolders(it.id);
+      if(hs.length) nm += ' <span class="tag ab-holders" data-holders="'+i+'" title="点击查看持有角色">'+hs.length+' 人持有</span>';
+      row.dataset.hayRaw = bagItemHay(it);
+      row.dataset.hay = row.dataset.hayRaw;
+    }
     if(kind==='effLib'){
       const pk = effPolarKey(it);
       const pc = pk==='pos' ? 'background:#2f5d47' : (pk==='neg' ? 'background:#5d2f2f' : 'background:#3b4256');
@@ -5728,6 +6332,8 @@ function renderList(kind){
       row.dataset.hay = hayRaw.toLowerCase();
       const cbHtml = abBulk.on ? '<input type="checkbox" class="ab-cb" '+(abBulk.sel[kind] && abBulk.sel[kind][i] ? 'checked' : '')+' title="勾选此条目">' : '';
       row.innerHTML = '<div class="nm">'+cbHtml+nm+'</div><div class="sub ab-sub2">'+abSubHtml(kind,it)+'</div><div class="ab-match" hidden></div>';
+    } else if(kind === 'items'){
+      row.innerHTML = '<div class="nm">'+nm+'</div><div class="sub ab-sub2 item-sub2">'+itemSubHtml(it)+'</div><div class="ab-match" hidden></div>';
     } else {
       row.innerHTML = '<div class="nm">'+nm+'</div><div class="sub">'+esc(subInfo(kind,it))+'</div>';
     }
@@ -5750,9 +6356,11 @@ function renderList(kind){
     };
     const cb = row.querySelector('.ab-cb');
     if(cb) cb.onclick = (e)=>{ e.stopPropagation(); abBulk.sel[kind] = abBulk.sel[kind] || {}; abBulk.sel[kind][i] = cb.checked; row.classList.toggle('bulk-sel', cb.checked); renderListBar(kind); };
+    const hv = row.querySelector('.ab-holders');
+    if(hv) hv.onclick = (e)=>{ e.stopPropagation(); abShowPopover(hv, '<div class="ab-pop-title">持有角色</div>' + itemHoldersPopHtml(it)); };
     box.appendChild(row);
   });
-  if(isAb){
+  if(isAb || kind === 'items'){
     const cbBtn = document.createElement('button'); cbBtn.type = 'button'; cbBtn.className = 'ab-clearflt'; cbBtn.textContent = '清除全部筛选';
     cbBtn.hidden = !abActiveFilters(kind).length;
     cbBtn.onclick = ()=>abClearFilters(kind);
@@ -5811,10 +6419,11 @@ function addItem(kind){
     it = {id:uid(), name:'新反应', a:'', b:'', consume:[], gain:[], dmg:'', note:''};
   } else if(kind==='items'){
     const cat = (itemF.cat==='全部') ? '道具' : itemF.cat;
-    it = newItem(); it.cat = cat; it.name = '新' + cat;
+    it = newItem(); it.cat = cat; it.name = '新' + cat; ensureItemDefaults(it);
     S.itemLib = S.itemLib || []; S.itemLib.push(it);
     sel.items = S.itemLib.length - 1;
     save(); renderListBar(kind); renderList(kind); renderDetail(kind);
+    setTimeout(function(){ var el = document.querySelector('#detail [data-i="name"]'); if(el){ try{ el.focus(); if(el.select) el.select(); }catch(e){ __caught(e); } } }, 30);
     return;
   } else {
     const cu = sub.specs==='全部' ? (S.specTypes[0]||'被动') : sub.specs;
@@ -7033,12 +7642,18 @@ function abActiveFilters(kind){
     }
     if(filters.learn && filters.learn !== '全部') out.push(filters.learn);
   }
+  if(kind === 'items'){
+    if(itemF.cat && itemF.cat !== '全部') out.push('分类：' + itemF.cat);
+    if(itemF.sub && itemF.sub !== '全部') out.push(itemF.cat === '装备' ? ('部位：' + itemF.sub) : ('素材：' + itemF.sub));
+    if(itemF.rar && itemF.rar !== '全部') out.push('稀有度：' + itemF.rar);
+    if(itemF.grade && itemF.grade !== '全部') out.push('位阶：' + itemF.grade);
+  }
   return out;
 }
 function abUpdateTitle(kind){
-  if(kind !== 'spells' && kind !== 'specs') return;
+  if(kind !== 'spells' && kind !== 'specs' && kind !== 'items') return;
   var el = document.getElementById('abTitleCounts'); if(!el) return;
-  var total = (S[kind] || []).length;
+  var total = (kind === 'items' ? (S.itemLib || []) : (S[kind] || [])).length;
   var shown = (abShownCount[kind] == null) ? total : abShownCount[kind];
   el.textContent = '共 ' + total + ' 条 · 当前显示 ' + shown + ' 条';
 }
@@ -7048,7 +7663,7 @@ function abFilterBtnText(kind){
   return (n ? ('筛选与排序 · 筛选 ' + n) : '筛选与排序') + ' · ' + cfg.k + (cfg.dir === -1 ? '↓' : '↑');
 }
 function abUpdateFilterBtn(kind){
-  if(kind !== 'spells' && kind !== 'specs') return;
+  if(kind !== 'spells' && kind !== 'specs' && kind !== 'items') return;
   var tg = document.getElementById('lbarTg'); if(!tg) return;
   var sp = tg.querySelector('span:last-child'); if(sp) sp.textContent = abFilterBtnText(kind);
   var names = abActiveFilters(kind);
@@ -7062,6 +7677,7 @@ function abClearFilters(kind){
   sub[kind] = '全部';
   if(kind === 'spells'){ filters.ring = '全部'; filters.prof = '全部'; }
   else if(kind === 'specs'){ filters.rar = '全部'; filters.rank = '全部'; }
+  else if(kind === 'items'){ itemF.cat = '全部'; itemF.sub = '全部'; itemF.rar = '全部'; itemF.grade = '全部'; }
   filters.learn = '全部';
   saveUI();
   renderListBar(kind); renderList(kind); renderDetail(kind);
@@ -7815,6 +8431,43 @@ document.addEventListener('keydown', function(e){
   if(nr && nr.scrollIntoView) nr.scrollIntoView({block:'nearest'});
 });
 
+document.addEventListener('keydown', function(e){
+  if(e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+  if(!window.__appInit) return;
+  if(typeof charSec === 'undefined' || charSec !== 'bag') return;
+  const pane = document.getElementById('paneProfile'); if(!pane || pane.hidden) return;
+  if(document.querySelector('#cfMask,#pmMask,#pfMask,#pick-mask,#abHealthMask,#abVarMenu,#abPop,#ipMask,#bagMask,#lootMask')) return;
+  const tgt = e.target; const tag = (tgt && tgt.tagName) || '';
+  const isField = /^(INPUT|TEXTAREA|SELECT)$/.test(tag);
+  const c = cur(); if(!c) return;
+  if(e.key === 'Escape'){
+    if(bagQ){ e.preventDefault(); bagQ = ''; const inp = document.querySelector('#bagQ'); if(inp) inp.value = ''; saveUI(); const box = document.getElementById('pcontent'); if(box) renderBag(c, box); }
+    return;
+  }
+  if(isField) return;
+  if(e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return;
+  const box = document.getElementById('pcontent'); if(!box) return;
+  if(e.key === 'Enter'){
+    if(bagSel >= 0 && c.items[bagSel]){
+      e.preventDefault();
+      const el = box.querySelector('#itemDetail input, #itemDetail select, #itemDetail textarea, #itemDetail button');
+      if(el) el.focus();
+    }
+    return;
+  }
+  if(bagBulk && bagBulk.on) return;
+  const list = box.querySelector('#itemList'); if(!list) return;
+  const rows = Array.prototype.slice.call(list.querySelectorAll('.item'));
+  if(!rows.length) return;
+  e.preventDefault();
+  const curPos = rows.findIndex(function(el){ return Number(el.dataset.bagidx) === bagSel; });
+  let next = curPos < 0 ? 0 : curPos + (e.key === 'ArrowDown' ? 1 : -1);
+  next = Math.max(0, Math.min(rows.length - 1, next));
+  const idx = Number(rows[next].dataset.bagidx); if(isNaN(idx)) return;
+  bagSel = idx; saveUI(); renderBag(c, box);
+  const nr = box.querySelector('#itemList .item.sel'); if(nr && nr.scrollIntoView) nr.scrollIntoView({block:'nearest'});
+});
+
 /* ---------- 数据兜底校验 ---------- */
 function sanitizeAbilities(d){
   if(!d) return d;
@@ -7896,6 +8549,630 @@ function sanitizeAbilities(d){
   });
   return d;
 }
+/* ============================================================
+   v5.0 背包与物品管理增强
+   ============================================================ */
+let bagEditSync = false;
+let bagBulk = {on:false, sel:{}};
+let itemEffCollapsed = {};
+let bagShownIdx = [];
+let bagScrollMem = {};
+function bagFDefaults(){
+  return {cat:'全部', rar:'全部', grade:'全部', unequipped:false, equipped:false, hasEquip:false, hasBonus:false, hasSpell:false, hasEffect:false, tag:'全部', container:'全部'};
+}
+function bagFReset(){ const d = bagFDefaults(); Object.keys(bagF).forEach(function(k){ delete bagF[k]; }); Object.assign(bagF, d); bagQ = ''; }
+function ensureItemDefaults(it){
+  if(!it || typeof it !== 'object') return it;
+  if(!Array.isArray(it.tags)) it.tags = [];
+  else it.tags = it.tags.filter(function(x){ return typeof x === 'string' && x.trim(); }).map(function(x){ return x.trim(); });
+  it.act = (it.act === '被动') ? '被动' : '主动';
+  it.cool = Math.max(0, Math.floor(Number(it.cool) || 0));
+  it.useMax = (it.useMax === undefined || it.useMax === null) ? '' : String(it.useMax);
+  it.battleMax = (it.battleMax === undefined || it.battleMax === null) ? '' : String(it.battleMax);
+  if(it.desc == null) it.desc = ''; else it.desc = String(it.desc);
+  if(it.effect == null) it.effect = ''; else it.effect = String(it.effect);
+  if(it.rating == null) it.rating = ''; else it.rating = String(it.rating);
+  if(typeof it.costCur !== 'string' || !it.costCur) it.costCur = '金元';
+  if(it.costVal === undefined || it.costVal === null) it.costVal = ''; else it.costVal = String(it.costVal);
+  if(typeof it.container !== 'string') it.container = '';
+  it.fav = !!it.fav;
+  it.qty = Math.max(1, Math.floor(Number(it.qty) || 1));
+  return it;
+}
+function itemTotalWeight(it){ return (Number(it && it.weight) || 0) * (Math.max(1, Number(it && it.qty) || 1)); }
+function itemTotalVolume(it){ return (Number(it && it.volume) || 0) * (Math.max(1, Number(it && it.qty) || 1)); }
+function itemTotalValue(it){ return (Number(it && it.costVal) || 0) * (Math.max(1, Number(it && it.qty) || 1)); }
+function itemCurNames(c, curName){
+  const out = [];
+  if(c && Array.isArray(c.money)) c.money.forEach(function(m){ if(m && m.name && out.indexOf(m.name) < 0) out.push(m.name); });
+  ['金元','经验','天赋点','属性点'].forEach(function(x){ if(out.indexOf(x) < 0) out.push(x); });
+  if(curName && out.indexOf(curName) < 0) out.unshift(curName);
+  return out;
+}
+function bagItemHay(it){
+  const spNames = [];
+  itemSpellIds(it).forEach(function(id){
+    const sp = (S.spells || []).find(function(x){ return x.id === id; });
+    if(sp && sp.name) spNames.push(sp.name);
+  });
+  const effTxt = (Array.isArray(it.effects) ? it.effects : []).map(function(e){ return e ? [e.kind, e.grade, e.rarity, e.detail].filter(Boolean).join(' ') : ''; }).join(' ');
+  let originName = '';
+  if(it.origin){
+    try{ originName = pathOfNode(it.origin) || ''; }catch(e){ originName = ''; }
+  }
+  return [it.name, it.cat, it.grade, it.rarity, it.mclass, it.quality, it.costCur, it.costVal, it.desc, it.effect, it.rating,
+    (it.tags || []).join(' '), spNames.join(' '), effTxt, originName].filter(Boolean).join(' ').toLowerCase();
+}
+function itemHolders(libId){
+  const out = [];
+  (S.chars || []).forEach(function(ch){
+    let qty = 0; const slots = [];
+    (ch.items || []).forEach(function(x){
+      if(!x || x.src !== libId) return;
+      qty += Math.max(1, Number(x.qty) || 1);
+      Object.keys(ch.equip || {}).forEach(function(sl){ if(ch.equip[sl] === x.id) slots.push(sl); });
+    });
+    if(qty > 0) out.push({c:ch, qty:qty, slots:slots});
+  });
+  return out;
+}
+function itemRefInfo(it){
+  const holders = itemHolders(it.id).map(function(h){
+    return {id:h.c.id, name:h.c.name || '未命名角色', qty:h.qty, slots:h.slots};
+  });
+  const equippedCount = holders.reduce(function(a,h){ return a + h.slots.length; }, 0);
+  const craftSpells = (S.spells || []).filter(function(sp){ return sp && sp.craftId === it.id; }).map(function(sp){ return {id:sp.id, name:sp.name || '未命名魔法'}; });
+  const matSpells = (S.spells || []).filter(function(sp){
+    return sp && Array.isArray(sp.costs) && sp.costs.some(function(r){ return r && r.mode === 'special' && r.mat === it.id; });
+  }).map(function(sp){ return {id:sp.id, name:sp.name || '未命名魔法'}; });
+  return {holders:holders, equippedCount:equippedCount, craftSpells:craftSpells, matSpells:matSpells};
+}
+function itemDeletePreview(it){
+  const r = itemRefInfo(it);
+  const lines = [];
+  if(r.holders.length){
+    lines.push('· 持有角色 ' + r.holders.length + ' 人，合计 ' + r.holders.reduce(function(a,h){ return a + h.qty; }, 0) + ' 件：' + r.holders.map(function(h){ return h.name + ' ×' + h.qty + (h.slots.length ? '，已装备 ' + h.slots.join('/') : ''); }).join('；'));
+  } else lines.push('· 目前没有角色持有这件物品');
+  if(r.craftSpells.length) lines.push('· 制作魔法引用：' + r.craftSpells.map(function(x){ return x.name; }).join('、'));
+  if(r.matSpells.length) lines.push('· 作为魔法素材引用：' + r.matSpells.map(function(x){ return x.name; }).join('、'));
+  lines.push('删除后，已经复制到角色背包里的副本不受影响，但会失去与图鉴的同步。');
+  return lines.join('\n');
+}
+function itemHealthIssues(){
+  const issues = [];
+  const seen = {};
+  (S.itemLib || []).forEach(function(it, i){
+    if(!it) return;
+    const nm = String(it.name || '').trim();
+    if(!nm || nm === '未命名物品') issues.push({i:i, msg:'名称为空'});
+    if(['装备','素材','消耗品','道具'].indexOf(it.cat) < 0) issues.push({i:i, msg:'类型无效'});
+    if(Number(it.weight) < 0 || Number(it.volume) < 0) issues.push({i:i, msg:'重量或体积为负数'});
+    if(it.costVal !== '' && it.costVal != null && (isNaN(Number(it.costVal)) || Number(it.costVal) < 0)) issues.push({i:i, msg:'价格不是有效非负数字'});
+    if(it.cat === '装备' && !itemSlots(it).length) issues.push({i:i, msg:'装备未设置占用栏位'});
+    if(it.cat === '消耗品'){
+      if(it.cool === '' || isNaN(Number(it.cool)) || Number(it.cool) < 0 || Math.floor(Number(it.cool)) !== Number(it.cool)) issues.push({i:i, msg:'冷却不是有效的非负整数'});
+      ['useMax','battleMax'].forEach(function(k){
+        const v = it[k];
+        if(v !== '' && v != null && (isNaN(Number(v)) || Number(v) < 0 || Math.floor(Number(v)) !== Number(v))) issues.push({i:i, msg:(k === 'useMax' ? '使用次数上限' : '每场战斗次数') + '不是有效的非负整数'});
+      });
+      if(!String(it.effect || '').trim()) issues.push({i:i, msg:'消耗品未填写效果说明'});
+    }
+    if(nm){ const key = nm + '|' + (it.cat || ''); if(seen[key] != null) issues.push({i:i, msg:'与「' + nm + '」同名同类型'}); else seen[key] = i; }
+  });
+  return issues;
+}
+function openItemHealth(){
+  const issues = itemHealthIssues();
+  const old = document.getElementById('itemHealthMask'); if(old) old.remove();
+  const mask = document.createElement('div'); mask.id = 'itemHealthMask'; mask.className = 'ab-mask';
+  const modal = document.createElement('div'); modal.className = 'ab-modal';
+  let html = '<div class="ab-modal-h"><b>物品条目健康检查</b><span class="ab-hcount">共 ' + issues.length + ' 处疑似问题</span><button type="button" class="dbtn" id="itemHealthClose">关闭</button></div>';
+  if(!issues.length) html += '<div class="hint" style="padding:18px 14px">没有发现疑似配置问题。</div>';
+  else issues.forEach(function(x){
+    const it = S.itemLib[x.i];
+    html += '<button type="button" class="ab-hrow" data-ihi="' + x.i + '"><span class="ab-hname">' + esc((it && it.name) || '未命名物品') + '</span><span class="ab-hmsg">' + esc(x.msg) + '</span></button>';
+  });
+  modal.innerHTML = html; mask.appendChild(modal); document.body.appendChild(mask);
+  const close = function(){ document.removeEventListener('keydown', onKey); mask.remove(); };
+  const onKey = function(e){ if(e.key === 'Escape'){ e.preventDefault(); close(); } };
+  document.addEventListener('keydown', onKey);
+  mask.addEventListener('click', function(e){ if(e.target === mask) close(); });
+  modal.querySelector('#itemHealthClose').onclick = close;
+  modal.querySelectorAll('.ab-hrow').forEach(function(btn){
+    btn.onclick = function(){
+      const i = Number(btn.dataset.ihi); close();
+      if(S.itemLib && S.itemLib[i]) jumpToCodexItem(S.itemLib[i].id);
+    };
+  });
+}
+function jumpToCodexItem(id){
+  const arr = S.itemLib || [];
+  let i = arr.findIndex(function(x){ return x && x.id === id; });
+  if(i < 0){ toast('图鉴里找不到这件物品'); return; }
+  if(tab !== 'items') setTab('items');
+  sel.items = i; renderList('items'); renderDetail('items'); renderListBar('items');
+  const pane = $('#paneCodex'); if(pane) pane.scrollTop = 0;
+}
+function itemLogPush(c, op, text, itemId){
+  if(!c) return;
+  c.itemLog = Array.isArray(c.itemLog) ? c.itemLog : [];
+  c.itemLog.unshift({t:Date.now(), op:op || '记录', text:String(text || ''), itemId:itemId || '', by:myUser()});
+  if(c.itemLog.length > 150) c.itemLog.length = 150;
+}
+function openBagLog(c){
+  const old = document.getElementById('bagLogMask'); if(old) old.remove();
+  const mask = document.createElement('div'); mask.id = 'bagLogMask'; mask.className = 'ab-mask';
+  const modal = document.createElement('div'); modal.className = 'ab-modal'; modal.style.maxWidth = '620px';
+  const logs = Array.isArray(c.itemLog) ? c.itemLog : [];
+  let h = '<div class="ab-modal-h"><b>物品流水 · ' + esc(c.name || '未命名角色') + '</b><span class="ab-hcount">' + logs.length + ' 条</span><button type="button" class="dbtn" id="bagLogClose">关闭</button></div>';
+  if(!logs.length) h += '<div class="hint" style="padding:18px 14px">还没有物品流水记录。</div>';
+  else {
+    h += '<div class="ab-pop-body" style="max-height:60vh;overflow:auto;padding:6px 12px 12px">';
+    logs.forEach(function(l){
+      h += '<div class="rowline" style="padding:6px 0;border-bottom:1px solid #303744;gap:8px;align-items:flex-start"><span class="hint" style="flex:0 0 130px">' + esc(fmtDT(l.t)) + '</span><span class="tag" style="flex:0 0 auto">' + esc(l.op || '记录') + '</span><span style="flex:1">' + esc(l.text || '') + '</span><span class="hint" style="flex:0 0 auto">' + esc(l.by || '') + '</span></div>';
+    });
+    h += '</div>';
+  }
+  modal.innerHTML = h; mask.appendChild(modal); document.body.appendChild(mask);
+  const close = function(){ document.removeEventListener('keydown', onKey); mask.remove(); };
+  const onKey = function(e){ if(e.key === 'Escape'){ e.preventDefault(); close(); } };
+  document.addEventListener('keydown', onKey);
+  mask.addEventListener('click', function(e){ if(e.target === mask) close(); });
+  modal.querySelector('#bagLogClose').onclick = close;
+}
+function ensureContainers(c){
+  if(!c) return;
+  c.containers = Array.isArray(c.containers) ? c.containers.filter(function(x){ return x && typeof x === 'object'; }) : [];
+  c.containers.forEach(function(ct){
+    if(!ct.id) ct.id = uid();
+    ct.name = String(ct.name || '未命名容器');
+    ct.capWeight = Math.max(0, Number(ct.capWeight) || 0);
+    ct.capVolume = Math.max(0, Number(ct.capVolume) || 0);
+  });
+  c.stash = Array.isArray(c.stash) ? c.stash.filter(function(x){ return x && typeof x === 'object'; }) : [];
+  c.stash.forEach(function(it){ if(!it.id) it.id = uid(); ensureItemDefaults(it); });
+}
+function containerById(c, id){ return (c && Array.isArray(c.containers) ? c.containers : []).find(function(x){ return x && x.id === id; }) || null; }
+function containerName(c, id){ const ct = containerById(c, id); return ct ? ct.name : ''; }
+function containerStats(c, id){
+  let qty = 0, w = 0, v = 0, n = 0;
+  (c.items || []).forEach(function(it){
+    if(!it || it.container !== id) return;
+    n++; qty += Math.max(1, Number(it.qty) || 1); w += itemTotalWeight(it); v += itemTotalVolume(it);
+  });
+  return {n:n, qty:qty, weight:w, volume:v};
+}
+function containerSelectHtml(c, val, idAttr, noneText){
+  let h = '<option value="">' + esc(noneText || '不放入容器') + '</option>';
+  (c.containers || []).forEach(function(ct){
+    h += '<option value="' + esc(ct.id) + '"' + (ct.id === val ? ' selected' : '') + '>' + esc(ct.name) + '</option>';
+  });
+  return h;
+}
+function bagAddStack(c, lib, qty, containerId){
+  qty = Math.max(1, Math.floor(Number(qty) || 1));
+  const cid = containerId || '';
+  let exist = null;
+  if(lib.cat !== '装备'){
+    exist = (c.items || []).find(function(x){ return x && x !== null && x.src === lib.id && (x.cat || '') !== '装备' && (x.container || '') === cid; });
+  }
+  if(exist){
+    exist.qty = Math.max(1, Number(exist.qty) || 1) + qty;
+    return {item:exist, merged:true, qty:qty};
+  }
+  const copy = JSON.parse(JSON.stringify(lib));
+  copy.id = uid(); copy.qty = qty; copy.src = lib.id; copy.container = cid;
+  copy.fav = false; copy._ts = undefined;
+  ensureItemDefaults(copy);
+  c.items.push(copy);
+  return {item:copy, merged:false, qty:qty};
+}
+function openBagStorage(c, mode, after){
+  ensureContainers(c);
+  const old = document.getElementById('bagStorageMask'); if(old) old.remove();
+  const mask = document.createElement('div'); mask.id = 'bagStorageMask'; mask.className = 'ab-mask';
+  const modal = document.createElement('div'); modal.className = 'ab-modal'; modal.style.maxWidth = '640px';
+  let h = '<div class="ab-modal-h"><b>' + (mode === 'stash' ? '暂存区' : '容器与分区') + ' · ' + esc(c.name || '未命名角色') + '</b><span class="ab-hcount">' + (mode === 'stash' ? ((c.stash || []).length + ' 种物品') : ((c.containers || []).length + ' 个容器')) + '</span><button type="button" class="dbtn" id="bagStorageClose">关闭</button></div>';
+  if(mode === 'containers'){
+    h += '<div class="ab-pop-body" style="padding:8px 12px 4px;max-height:42vh;overflow:auto">';
+    if(!(c.containers || []).length) h += '<div class="hint" style="padding:8px 0">还没有容器，先新建一个。</div>';
+    (c.containers || []).forEach(function(ct){
+      const st = containerStats(c, ct.id);
+      const overW = ct.capWeight > 0 && st.weight > ct.capWeight;
+      const overV = ct.capVolume > 0 && st.volume > ct.capVolume;
+      h += '<div class="rowline bag-ctrow" style="align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #303744">' +
+        '<b style="flex:1">' + esc(ct.name) + '</b>' +
+        '<span class="hint">' + st.n + ' 种 / ' + st.qty + ' 件</span>' +
+        '<span style="' + (overW ? 'color:#f0a0a0' : 'color:#b7c0cc') + '">' + round2(st.weight) + (ct.capWeight > 0 ? (' / ' + ct.capWeight) : '') + 'kg</span>' +
+        '<span style="' + (overV ? 'color:#f0a0a0' : 'color:#b7c0cc') + '">' + round2(st.volume) + (ct.capVolume > 0 ? (' / ' + ct.capVolume) : '') + 'm³</span>' +
+        '<button type="button" class="dbtn" data-ctdel="' + esc(ct.id) + '">删除</button></div>';
+    });
+    h += '</div><div class="rowline" style="padding:8px 12px 12px;gap:6px;flex-wrap:wrap;align-items:center">' +
+      '<input id="ctName" placeholder="容器名称" style="flex:1;min-width:120px">' +
+      '<input id="ctCapW" type="number" min="0" step="0.1" placeholder="承重kg" style="width:100px">' +
+      '<input id="ctCapV" type="number" min="0" step="0.1" placeholder="容量m³" style="width:100px">' +
+      '<button type="button" class="primary" id="ctAdd">新建容器</button></div>';
+  } else {
+    h += '<div class="ab-pop-body" style="padding:8px 12px 12px;max-height:56vh;overflow:auto">';
+    if(!(c.stash || []).length) h += '<div class="hint" style="padding:8px 0">暂存区是空的。背包物品详情里的「移至暂存区」可以把物品临时放到这里。</div>';
+    (c.stash || []).forEach(function(it, i){
+      h += '<div class="rowline" style="align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #303744">' +
+        '<b style="flex:1">' + esc(it.name || '未命名') + '</b>' +
+        '<span class="hint">' + esc(it.cat || '') + ' · ×' + (Number(it.qty) || 1) + ' · ' + round2(itemTotalWeight(it)) + 'kg</span>' +
+        '<button type="button" data-stashget="' + i + '">取回背包</button></div>';
+    });
+    h += '</div>';
+  }
+  modal.innerHTML = h; mask.appendChild(modal); document.body.appendChild(mask);
+  const close = function(){ document.removeEventListener('keydown', onKey); mask.remove(); };
+  const onKey = function(e){ if(e.key === 'Escape'){ e.preventDefault(); close(); } };
+  document.addEventListener('keydown', onKey);
+  mask.addEventListener('click', function(e){ if(e.target === mask) close(); });
+  modal.querySelector('#bagStorageClose').onclick = close;
+  if(mode === 'containers'){
+    modal.querySelector('#ctAdd').onclick = function(){
+      const nm = String(modal.querySelector('#ctName').value || '').trim();
+      if(!nm){ toast('请输入容器名称'); return; }
+      c.containers.push({id:uid(), name:nm, capWeight:Math.max(0, Number(modal.querySelector('#ctCapW').value) || 0), capVolume:Math.max(0, Number(modal.querySelector('#ctCapV').value) || 0)});
+      save(); close(); openBagStorage(c, mode, after); if(after) after();
+    };
+    modal.querySelectorAll('[data-ctdel]').forEach(function(btn){
+      btn.onclick = function(){
+        const id = btn.dataset.ctdel; const ct = containerById(c, id);
+        confirmBox('删除容器「' + (ct ? ct.name : '') + '」？里面的物品会回到背包本身，不会被删除。', function(){
+          (c.items || []).forEach(function(it){ if(it.container === id) it.container = ''; });
+          c.containers = c.containers.filter(function(x){ return x.id !== id; });
+          save(); close(); openBagStorage(c, mode, after); if(after) after();
+        });
+      };
+    });
+  } else {
+    modal.querySelectorAll('[data-stashget]').forEach(function(btn){
+      btn.onclick = function(){
+        const i = Number(btn.dataset.stashget); const it = c.stash[i]; if(!it) return;
+        c.stash.splice(i, 1);
+        const lib = it.src ? findLibItem(it.src) : null;
+        let added;
+        if(lib){ added = bagAddStack(c, lib, it.qty || 1, it.container || ''); }
+        else { ensureItemDefaults(it); c.items.push(it); added = {item:it, merged:false}; }
+        itemLogPush(c, '取回', (it.name || '未命名') + ' ×' + (it.qty || 1) + ' 从暂存区取回背包', added.item.id);
+        save(); close(); openBagStorage(c, mode, after); if(after) after();
+        toast('已取回：' + (it.name || '未命名'));
+      };
+    });
+  }
+}
+function openLootDistributor(defaultChar, source){
+  const chars = S.chars || [];
+  if(!chars.length){ toast('还没有角色'); return; }
+  const old = document.getElementById('lootMask'); if(old) old.remove();
+  const mask = document.createElement('div'); mask.id = 'lootMask'; mask.className = 'ab-mask';
+  const modal = document.createElement('div'); modal.className = 'ab-modal'; modal.style.maxWidth = '760px';
+  const defId = defaultChar && defaultChar.id ? defaultChar.id : chars[0].id;
+  const libs = (S.itemLib || []).slice();
+  let h = '<div class="ab-modal-h"><b>战利品分配</b><span class="ab-hcount">按行选择物品、数量与接收角色</span><button type="button" class="dbtn" id="lootClose">关闭</button></div>';
+  h += '<div style="padding:8px 12px 4px"><div class="rowline" style="gap:8px"><span class="ltag">来源</span><input id="lootSource" style="flex:1" value="' + esc(source || '手动战利品') + '"></div></div>';
+  h += '<div class="ab-pop-body" style="padding:4px 12px 8px;max-height:52vh;overflow:auto">';
+  if(!libs.length) h += '<div class="hint" style="padding:10px 0">图鉴里还没有物品，先到物品图鉴新建。</div>';
+  else libs.forEach(function(it, i){
+    h += '<div class="rowline loot-row" style="gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid #303744">' +
+      '<input type="checkbox" class="loot-ck" data-li="' + i + '" title="勾选作为战利品">' +
+      '<span style="flex:1;min-width:110px">' + esc(it.name || '未命名') + ' <span class="hint">' + esc(it.cat || '') + ' · ' + esc(itemLibSub(it)) + '</span></span>' +
+      '<input type="number" class="loot-qty" data-li="' + i + '" min="1" step="1" value="1" style="width:64px">' +
+      '<select class="loot-tgt" data-li="' + i + '" style="width:130px">' + chars.map(function(ch){ return '<option value="' + esc(ch.id) + '"' + (ch.id === defId ? ' selected' : '') + '>' + esc(ch.name || '未命名角色') + '</option>'; }).join('') + '</select></div>';
+  });
+  h += '</div><div class="rowline" style="padding:6px 12px 12px;justify-content:flex-end;gap:8px"><span class="hint" id="lootHint" style="margin-right:auto"></span><button type="button" id="lootCancel">取消</button><button type="button" class="primary" id="lootOk">分配战利品</button></div>';
+  modal.innerHTML = h; mask.appendChild(modal); document.body.appendChild(mask);
+  const close = function(){ document.removeEventListener('keydown', onKey); mask.remove(); };
+  const onKey = function(e){ if(e.key === 'Escape'){ e.preventDefault(); close(); } };
+  document.addEventListener('keydown', onKey);
+  mask.addEventListener('click', function(e){ if(e.target === mask) close(); });
+  modal.querySelector('#lootClose').onclick = close;
+  modal.querySelector('#lootCancel').onclick = close;
+  modal.querySelector('#lootOk').onclick = function(){
+    const src = String(modal.querySelector('#lootSource').value || '').trim() || '战利品';
+    let done = 0;
+    modal.querySelectorAll('.loot-ck').forEach(function(ck){
+      if(!ck.checked) return;
+      const i = Number(ck.dataset.li); const it = libs[i]; if(!it) return;
+      const q = modal.querySelector('.loot-qty[data-li="' + i + '"]');
+      const tg = modal.querySelector('.loot-tgt[data-li="' + i + '"]');
+      const qty = Math.max(1, Math.floor(Number(q && q.value) || 1));
+      const target = chars.find(function(ch){ return ch.id === (tg && tg.value); });
+      if(!target) return;
+      target.items = Array.isArray(target.items) ? target.items : [];
+      const added = bagAddStack(target, it, qty, '');
+      itemLogPush(target, '战利品', (it.name || '未命名') + ' ×' + qty + ' · 来源：' + src, added.item.id);
+      done++;
+    });
+    if(!done){ toast('请至少勾选一件战利品'); return; }
+    save(); close(); toast('已分配 ' + done + ' 条战利品');
+    if(typeof renderProfile === 'function' && charSec === 'bag') { try{ renderProfile(); }catch(e){ __caught(e); } }
+  };
+}
+function itemEquipPreview(c, it, slot){
+  if(!c || !it || it.cat !== '装备') return '';
+  const eq = Object.assign({}, c.equip || {});
+  Object.keys(eq).forEach(function(k){ if(eq[k] === it.id) delete eq[k]; });
+  if(slot){
+    eq[slot] = it.id;
+  } else {
+    let ss = itemSlots(it).filter(function(s){ return s; });
+    if(!ss.length) ss = ['主手'];
+    ss.forEach(function(s){ eq[s] = it.id; });
+  }
+  let c2; try{ c2 = Object.assign({}, c, {equip:eq}); }catch(e){ return ''; }
+  let d1, d2, f1, f2, d3, f3;
+  try{ d1 = derived(c); d2 = derived(c2); f1 = finals(c); f2 = finals(c2); }catch(e){ return ''; }
+  try{ const c3 = Object.assign({}, c, {equip:c.equip || {}}); d3 = derived(c3); f3 = finals(c3); }catch(e){}
+  const parts = [];
+  const curF = f3 || f1, curD = d3 || d1;
+  PK.forEach(function(p){
+    const a = Number(curF[p[0]]) || 0, b = Number(f2[p[0]]) || 0;
+    if(a !== b) parts.push(p[1] + ' ' + (b - a > 0 ? '+' : '') + (b - a));
+  });
+  [['hp','生命上限'],['mp','魔力上限'],['ap','行动点'],['cap','负重上限'],['dmg','伤害'],['move','移速']].forEach(function(pair){
+    const a = Number(curD[pair[0]]) || 0, b = Number(d2[pair[0]]) || 0;
+    if(Math.round(a * 100) !== Math.round(b * 100)) parts.push(pair[1] + ' ' + (b - a > 0 ? '+' : '') + round2(b - a));
+  });
+  if(curD.stateName !== d2.stateName) parts.push('负重状态 ' + curD.stateName + ' → ' + d2.stateName);
+  return parts.join(' · ');
+}
+function equipPickMeta(c, g, sl){
+  const conflictId = (c.equip || {})[sl];
+  const cf = (c.items || []).find(function(x){ return x.id === conflictId; });
+  const parts = [(g.rarity || 'N'), (g.grade || 'E'), '总重 ' + round2(itemTotalWeight(g)) + 'kg'];
+  if(itemBonusText(g)) parts.push(itemBonusText(g));
+  if(cf && cf.id !== g.id) parts.push('将替换 ' + (cf.name || '未命名'));
+  else if(cf && cf.id === g.id) parts.push('已装备');
+  const pv = itemEquipPreview(c, g, sl);
+  if(pv) parts.push('替换后 ' + pv);
+  return parts.join(' · ');
+}
+function equipBagItem(c, it, slot){
+  if(!c || !it || it.cat !== '装备') return [];
+  c.equip = (c.equip && typeof c.equip === 'object') ? c.equip : {};
+  let ss = slot ? [slot] : itemSlots(it).slice();
+  if(!ss.length) ss = ['主手'];
+  const pool = c.slots ? ((c.slots.eq || []).concat(c.slots.acc || [])) : [];
+  let use = ss.filter(function(s){ return !pool.length || pool.indexOf(s) >= 0; });
+  if(!use.length){ toast('角色栏位里没有该装备可用的部位'); return []; }
+  const replaced = [];
+  use.forEach(function(s){
+    const old = c.equip[s];
+    if(old && old !== it.id){ const oldIt = (c.items || []).find(function(x){ return x.id === old; }); if(oldIt) replaced.push(oldIt); }
+  });
+  Object.keys(c.equip).forEach(function(k){ if(c.equip[k] === it.id) delete c.equip[k]; });
+  use.forEach(function(s){ c.equip[s] = it.id; });
+  itemLogPush(c, '装备', (it.name || '未命名') + ' 装备到 ' + use.join('/') + (replaced.length ? '，替换 ' + replaced.map(function(x){ return x.name || '未命名'; }).join('、') : ''), it.id);
+  save();
+  toast('已装备：' + (it.name || '未命名'));
+  return use;
+}
+function unequipBagItem(c, it){
+  if(!c || !it) return [];
+  const off = [];
+  Object.keys(c.equip || {}).forEach(function(k){ if(c.equip[k] === it.id){ off.push(k); delete c.equip[k]; } });
+  if(off.length){ itemLogPush(c, '卸下', (it.name || '未命名') + ' 从 ' + off.join('/') + ' 卸下', it.id); save(); toast('已卸下：' + (it.name || '未命名')); }
+  return off;
+}
+function splitBagItem(c, it, n, after){
+  const total = Math.max(1, Number(it.qty) || 1);
+  n = Math.floor(Number(n) || 0);
+  if(n <= 0 || n >= total){ toast('拆分数量需要大于 0 且小于当前数量'); return false; }
+  const copy = JSON.parse(JSON.stringify(it));
+  copy.id = uid(); copy.qty = n; copy.fav = false; copy._ts = undefined;
+  it.qty = total - n;
+  c.items.push(copy);
+  itemLogPush(c, '拆分', (it.name || '未命名') + ' 拆出 ' + n + ' 件，剩余 ' + it.qty + ' 件', it.id);
+  save();
+  toast('已拆出 ' + n + ' 件');
+  if(after) after();
+  return true;
+}
+function transferBagItem(c, it, target, after){
+  if(!c || !it || !target || target === c) return false;
+  const idx = c.items.indexOf(it); if(idx < 0) return false;
+  const off = [];
+  Object.keys(c.equip || {}).forEach(function(k){ if(c.equip[k] === it.id){ off.push(k); delete c.equip[k]; } });
+  c.items.splice(idx, 1);
+  target.items = Array.isArray(target.items) ? target.items : [];
+  let dest = null;
+  if((it.cat || '') !== '装备'){
+    dest = target.items.find(function(x){ return x && x.src && x.src === it.src && (x.cat || '') !== '装备' && !x.container; });
+  }
+  const qty = Math.max(1, Number(it.qty) || 1);
+  if(dest){ dest.qty = Math.max(1, Number(dest.qty) || 1) + qty; }
+  else { const cp = JSON.parse(JSON.stringify(it)); cp.id = uid(); cp.container = ''; cp.fav = false; target.items.push(cp); dest = cp; }
+  itemLogPush(c, '转出', (it.name || '未命名') + ' ×' + qty + ' 转给 ' + (target.name || '未命名角色') + (off.length ? '，同时卸下 ' + off.join('/') : ''), it.id);
+  itemLogPush(target, '转入', (it.name || '未命名') + ' ×' + qty + ' 来自 ' + (c.name || '未命名角色'), dest.id);
+  save();
+  toast('已转移给 ' + (target.name || '未命名角色'));
+  if(after) after();
+  return true;
+}
+function itemCooldownLeft(c, it){ return Math.max(0, Math.floor(Number(c.itemCool && c.itemCool[it.id]) || 0)); }
+function itemUseInfo(c, it){
+  const totalUsed = Math.max(0, Math.floor(Number(c.itemUse && c.itemUse[it.id]) || 0));
+  const battleUsed = Math.max(0, Math.floor(Number(c.itemBattle && c.itemBattle[it.id]) || 0));
+  const maxUse = Math.max(0, Math.floor(Number(it.useMax) || 0));
+  const bMax = Math.max(0, Math.floor(Number(it.battleMax) || 0));
+  return {cool:itemCooldownLeft(c, it), totalUsed:totalUsed, battleUsed:battleUsed, maxUse:maxUse, bMax:bMax};
+}
+function itemUseBlocked(c, it){
+  const u = itemUseInfo(c, it);
+  if(u.cool > 0) return '冷却中，还剩 ' + u.cool + ' 回合';
+  if(u.maxUse > 0 && u.totalUsed >= u.maxUse) return '已达到使用次数上限 ' + u.maxUse + ' 次';
+  if(u.bMax > 0 && u.battleUsed >= u.bMax) return '本场战斗已使用 ' + u.battleUsed + ' / ' + u.bMax + ' 次';
+  return '';
+}
+function useConsumableItem(c, it, after){
+  if(!c || !it || it.cat !== '消耗品') return false;
+  if((it.act || '主动') === '被动'){ toast('被动消耗品请在被动效果开关中启用'); return false; }
+  const blocked = itemUseBlocked(c, it); if(blocked){ toast(blocked); return false; }
+  c.itemCool = (c.itemCool && typeof c.itemCool === 'object') ? c.itemCool : {};
+  c.itemUse = (c.itemUse && typeof c.itemUse === 'object') ? c.itemUse : {};
+  c.itemBattle = (c.itemBattle && typeof c.itemBattle === 'object') ? c.itemBattle : {};
+  c.itemPassive = (c.itemPassive && typeof c.itemPassive === 'object') ? c.itemPassive : {};
+  const id = it.id, nm = it.name || '未命名消耗品';
+  const cool = Math.max(0, Math.floor(Number(it.cool) || 0));
+  const qty = Math.max(1, Number(it.qty) || 1);
+  const idx = c.items.indexOf(it);
+  c.itemCool[id] = cool;
+  c.itemUse[id] = Math.max(0, Number(c.itemUse[id]) || 0) + 1;
+  c.itemBattle[id] = Math.max(0, Number(c.itemBattle[id]) || 0) + 1;
+  itemLogPush(c, '使用', nm + ' 使用 1 次' + (cool > 0 ? '，进入 ' + cool + ' 回合冷却' : '') + '，剩余 ' + (qty > 1 ? (qty - 1) : 0) + ' 件', id);
+  if(qty > 1){ it.qty = qty - 1; }
+  else {
+    if(idx >= 0) c.items.splice(idx, 1);
+    Object.keys(c.equip || {}).forEach(function(k){ if(c.equip[k] === id) delete c.equip[k]; });
+  }
+  save();
+  toast('已使用：' + nm + (cool > 0 ? '，冷却 ' + cool + ' 回合' : ''));
+  if(after) after();
+  return true;
+}
+function bagPassiveItems(c){
+  const seen = {}, out = [];
+  (c.items || []).forEach(function(it){
+    if(!it || it.cat !== '消耗品' || (it.act || '主动') !== '被动') return;
+    const key = it.src || it.name || it.id;
+    if(seen[key]) return; seen[key] = 1;
+    out.push(it);
+  });
+  return out;
+}
+function itemCoolList(c){
+  const out = [];
+  const cool = c.itemCool || {};
+  (c.items || []).forEach(function(it){
+    if(!it || !cool[it.id]) return;
+    const n = Math.floor(Number(cool[it.id]) || 0);
+    if(n > 0) out.push({id:it.id, name:it.name || '未命名', left:n});
+  });
+  return out;
+}
+function itemCoolSummary(c){
+  const list = itemCoolList(c);
+  return list.length ? list.map(function(x){ return x.name + ' 冷却 ' + x.left + ' 回合'; }).join('、') : '';
+}
+function tickItemCooldown(){
+  let changed = false;
+  (S.chars || []).forEach(function(c){
+    if(!c || !c.itemCool || typeof c.itemCool !== 'object') return;
+    Object.keys(c.itemCool).forEach(function(k){
+      const n = Math.max(0, Math.floor(Number(c.itemCool[k]) || 0)) - 1;
+      if(n > 0) c.itemCool[k] = n; else delete c.itemCool[k];
+      changed = true;
+    });
+  });
+  if(changed && typeof save === 'function'){ try{ save(); }catch(e){ __caught(e); } }
+  return changed;
+}
+function resetBattleItemUses(){
+  (S.chars || []).forEach(function(c){ if(c) c.itemBattle = {}; });
+}
+function itemCopySummaryText(it, c){
+  const lines = [];
+  lines.push('【' + (it.name || '未命名物品') + '】');
+  lines.push('类型：' + (it.cat || '道具') + (it.grade ? ' · ' + it.grade + '阶' : '') + (it.rarity ? ' · ' + it.rarity : ''));
+  lines.push('数量：' + (Number(it.qty) || 1));
+  if(Number(it.weight) || Number(it.volume)) lines.push('重量：' + round2(itemTotalWeight(it)) + 'kg · 体积：' + round2(itemTotalVolume(it)) + 'm³');
+  if(it.costVal !== '' && it.costVal != null) lines.push('价格：' + (it.costCur || '金元') + ' ' + it.costVal);
+  if(it.rating) lines.push('评价：' + it.rating);
+  if(it.desc) lines.push('说明：' + it.desc);
+  if(it.effect) lines.push('效果：' + it.effect);
+  if(it.cat === '装备'){
+    const ss = itemSlots(it); if(ss.length) lines.push('占用栏位：' + ss.join('/'));
+    const bt = itemBonusText(it); if(bt) lines.push('数值加成：' + bt);
+    const sps = itemSpellIds(it).map(function(id){ const sp = (S.spells || []).find(function(x){ return x.id === id; }); return sp ? (sp.name || '未命名') : id; });
+    if(sps.length) lines.push('内置魔法：' + sps.join('、'));
+    (it.effects || []).forEach(function(e){ if(!e) return; lines.push('特效：' + [e.kind, e.grade, e.rarity, e.detail].filter(Boolean).join(' ')); });
+  }
+  if(c && it.cat === '消耗品'){
+    lines.push('使用类型：' + (it.act || '主动') + ' · 冷却：' + (Number(it.cool) || 0) + ' 回合');
+    if(Number(it.useMax) > 0) lines.push('使用次数上限：' + it.useMax);
+    if(Number(it.battleMax) > 0) lines.push('每场战斗次数：' + it.battleMax);
+  }
+  if((it.tags || []).length) lines.push('标签：' + it.tags.join('、'));
+  return lines.join('\n');
+}
+function copyTextToClipboard(text, okMsg){
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ toast(okMsg || '已复制'); }, function(){ toast('复制失败'); });
+      return;
+    }
+  }catch(e){ __caught(e); }
+  try{
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast(okMsg || '已复制');
+  }catch(e){ toast('复制失败'); }
+}
+function bagSummaryStats(c){
+  const items = c.items || [];
+  const eqMap = equippedIdMap(c);
+  let totalQty = 0, equipped = 0, unequipped = 0;
+  items.forEach(function(it){
+    const q = Math.max(1, Number(it.qty) || 1); totalQty += q;
+    if(eqMap[it.id]) equipped++; else unequipped++;
+  });
+  const w = bagWeight(c), cap = derived(c).cap, vol = bagVolume(c), vcap = bagVolumeCap(c);
+  return {kinds:items.length, totalQty:totalQty, equipped:equipped, unequipped:unequipped, weight:w, cap:cap, volume:vol, volCap:vcap,
+    wPct:cap > 0 ? Math.round(w / cap * 100) : (w > 0 ? 100 : 0), vPct:vcap > 0 ? Math.round(vol / vcap * 100) : (vol > 0 ? 100 : 0)};
+}
+function overviewBagCardsHtml(c){
+  const s = bagSummaryStats(c);
+  const cools = itemCoolList(c);
+  const passives = bagPassiveItems(c);
+  let h = '<div class="card"><h3>背包概览</h3><div class="ovgrid">' +
+    '<div class="ovcell"><div class="k">物品种类</div><div class="v">' + s.kinds + '</div></div>' +
+    '<div class="ovcell"><div class="k">物品总数</div><div class="v">' + s.totalQty + '</div></div>' +
+    '<div class="ovcell"><div class="k">已装备</div><div class="v">' + s.equipped + '</div></div>' +
+    '<div class="ovcell"><div class="k">未装备</div><div class="v">' + s.unequipped + '</div></div>' +
+    '<div class="ovcell"><div class="k">负重占比</div><div class="v" style="' + (s.wPct > 100 ? 'color:#f0a0a0' : '') + '">' + s.wPct + '%</div></div>' +
+    '<div class="ovcell"><div class="k">体积占比</div><div class="v" style="' + (s.vPct > 100 ? 'color:#f0a0a0' : '') + '">' + s.vPct + '%</div></div>' +
+    '</div></div>';
+  h += '<div class="card"><h3>消耗品状态</h3>';
+  if(!passives.length && !cools.length) h += '<div class="hint">没有被动消耗品，也没有正在冷却的消耗品。</div>';
+  if(passives.length){
+    h += '<div class="hint" style="margin-bottom:4px">被动效果开关</div>';
+    passives.forEach(function(it){
+      const on = !!(c.itemPassive && c.itemPassive[it.id]);
+      h += '<label class="rowline" style="gap:8px;align-items:center;padding:3px 0;cursor:pointer"><input type="checkbox" data-ovpassive="' + esc(it.id) + '"' + (on ? ' checked' : '') + '><span>' + esc(it.name || '未命名') + '</span><span class="hint">' + esc(it.effect || '') + '</span></label>';
+    });
+  }
+  if(cools.length){
+    h += '<div class="hint" style="margin:6px 0 2px">冷却中的消耗品</div><div class="chips">' +
+      cools.map(function(x){ return '<span class="chip on">' + esc(x.name) + ' · 剩余 ' + x.left + ' 回合</span>'; }).join('') + '</div>';
+  }
+  h += '</div>';
+  return h;
+}
+function bindOverviewBagCards(box, c){
+  box.querySelectorAll('[data-ovpassive]').forEach(function(cb){
+    cb.onchange = function(){
+      if(!c.itemPassive || typeof c.itemPassive !== 'object') c.itemPassive = {};
+      c.itemPassive[cb.dataset.ovpassive] = !!cb.checked;
+      save(); toast((cb.checked ? '已启用：' : '已关闭：') + ((bagPassiveItems(c).find(function(x){ return x.id === cb.dataset.ovpassive; }) || {}).name || '被动效果'));
+    };
+  });
+}
+
+function itemSubHtml(it){
+  const l1 = [it.cat || '道具', (it.grade ? it.grade + '阶' : ''), (it.rarity || 'N'), (it.mclass && it.cat === '素材' ? it.mclass : '')].filter(Boolean).join(' · ');
+  const price = (it.costVal !== '' && it.costVal != null) ? ((it.costCur || '金元') + ' ' + it.costVal) : '未定价';
+  const l2 = [('重量 ' + round2(Number(it.weight) || 0) + 'kg'), ('体积 ' + round2(Number(it.volume) || 0) + 'm³'), ('价值 ' + price)].join(' · ');
+  return '<div>' + esc(l1) + '</div><div>' + esc(l2) + '</div>';
+}
+function itemHoldersPopHtml(it){
+  const hs = itemHolders(it.id);
+  if(!hs.length) return '<div class="ab-pop-body">目前没有角色持有这件物品。</div>';
+  return '<div class="ab-pop-body">' + hs.map(function(h){
+    return '<div style="padding:2px 0">' + esc(h.c.name || '未命名角色') + ' ×' + h.qty + (h.slots.length ? ' <span class="hint">已装备 ' + esc(h.slots.join('/')) + '</span>' : '') + '</div>';
+  }).join('') + '</div>';
+}
+
 /* ---------- 导出 / 导入 ---------- */
 function exportJson(){
   const o = Object.assign({}, S);
@@ -11066,6 +12343,30 @@ details.fb-ring[open]>summary{margin-bottom:6px}
 .ab-pop-title{font-size:11px;color:#8f9bb0;margin-bottom:3px}
 .ab-empty{}
 .tg-danger .x{}
+
+/* v5.0 背包物品管理 */
+.bag-tools{flex-wrap:wrap;gap:4px}
+.bag-row-ck{margin-right:2px;vertical-align:middle}
+.bag-grp-head{display:flex;align-items:center;gap:6px;padding:5px 8px;margin:8px 0 4px;background:#262d38;border:1px solid #343d4b;border-radius:7px;cursor:pointer;user-select:none;font-size:13px}
+.bag-grp-head:hover{background:#2c3441}
+.bag-grp-caret{width:12px;color:#9aa6b6}
+.bag-grp-head .hint{margin-left:auto;font-size:11px}
+.bag-over-txt{color:#f0a0a0}
+.bag-cttag{background:#3b4a63!important}
+.bag-tag{background:#3d4a3f!important;font-size:11px}
+.bag-star{font-size:14px}
+.item-spchip{display:inline-flex;align-items:center;gap:4px}
+.item-spx{cursor:pointer;color:#f0a0a0;font-weight:700;padding:0 2px}
+.item-lr{font-size:10px;color:#8a94a6}
+.item-lr.on{color:#7dd3a0}
+.item-tagx{cursor:pointer;color:#f0a0a0;margin-left:2px}
+.item-sub2{white-space:normal!important;line-height:1.45;font-size:11px}
+.item-foot{position:sticky;bottom:0;z-index:6}
+.bag-ctrow b{min-width:80px}
+.item-ref-char{cursor:pointer}
+.item-ref-go{cursor:pointer}
+.loot-row:hover{background:#2a313d}
+
 </style>
 <script id="fight-module">
 /* ===================== 战斗工具 ===================== */
@@ -12601,6 +13902,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     C.surprise = sneaky;
     C.round = sneaky.length ? 0 : 1;
     refillChgs();
+    resetBattleItemUses();
     /* 新一场战斗：只留下开战前的「加入战斗」记录，上一场的过程清掉 */
     C.log = (C.log || []).filter(function(l){ return l && l.pre; });
     C.units.forEach(function(u){
@@ -12870,7 +14172,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     var won = w && myC === w;
     return '<div class="fb-card fb-result"><div class="fb-ct">战斗结束</div>' +
       '<div class="fb-result-body">第 ' + C.result.round + ' 回合 · ' + (w ? (campName(w) + ' 获胜') : '无存活单位') + (myC ? (won ? '（你方获胜）' : '（你方战败）') : '') + '</div>' +
-      '<div class="fb-row"><button id="fbResultClose">知道了</button>' + (isAdmin() ? '<button id="fbResultReset">清空战场</button>' : '') + '</div></div>';
+      '<div class="fb-row"><button id="fbResultClose">知道了</button><button id="fbLootBtn">分配战利品</button>' + (isAdmin() ? '<button id="fbResultReset">清空战场</button>' : '') + '</div></div>';
   }
   function checkBattleEnd(){
     if(!C || !C.started) return false;
@@ -12907,6 +14209,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
         hpTo: Math.max(0, Math.round(Number(u.hp) || 0)),
         mpFrom: hpm ? hpm.mNow : undefined, mpMax: hpm ? hpm.mMax : undefined,
         mpTo: Math.max(0, Math.round(Number(u.mp) || 0)),
+        coolLine: itemCoolSummary(src.obj),
         log: logLines,
         txt: '第 ' + C.round + ' 回合 ' + (won ? '获胜' : '战败')
       });
@@ -12932,6 +14235,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     if(i >= o.length){
       C.units.forEach(function(x){ fireEff(x, 'roundEnd'); });
       i = 0; C.round++;
+      tickItemCooldown();
       var gone = [];
       C.units.forEach(function(x){
         if(x.kind !== 'summon') return;
@@ -14286,6 +15590,7 @@ details.fb-ring[open]>summary{margin-bottom:6px}
     if(nx) nx.onclick = function(){ if(nx.disabled) return; confirmBox('结束本回合，轮到下一个单位？', function(){ nextTurn(); }); };
     var rs = q('#fbReset'); if(rs) rs.onclick = resetBattle;
     var rc = q('#fbResultClose'); if(rc) rc.onclick = function(){ C.result = null; commit(); };
+    var flb = q('#fbLootBtn'); if(flb) flb.onclick = function(){ openLootDistributor(cur(), '第 ' + ((C.result && C.result.round) || C.round || 1) + ' 回合战斗'); };
     var rr = q('#fbResultReset'); if(rr) rr.onclick = function(){ C.result = null; resetBattle(); };
     pane.querySelectorAll('[data-logi]').forEach(function(el){
       el.onclick = function(){ rewindLog(Number(el.dataset.logi)); };

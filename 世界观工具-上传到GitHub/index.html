@@ -863,8 +863,12 @@ const DEFAULT_REACTIONS = [
   {id:'rex3', name:'熄灭（示例）', a:'', b:'', consume:[], gain:[], dmg:'', note:'示例：把 a 选为「燃烧」、b 选为「潮湿」，移除两种状态不附加。'}
 ];
 /* 版本与更新日志：每次更新版号 +0.1，并写出实现的功能 */
-const APP_VERSION = '4.8';
+const APP_VERSION = '4.9';
 const APP_CHANGELOG = [
+  {v:'4.9', d:'2026-12-21', items:[
+    '专长获取消耗固定为天赋点，按稀有度与位阶公式自动计算，不可再添加其他消耗项',
+    '魔法学习前置固定显示所需天赋点，其他前置默认留空，可继续添加并选择天赋、种族、地点、势力与装备'
+  ]},
   {v:'4.8', d:'2026-12-21', items:[
     '管理员新建角色默认所有货币类型各 99999 并记入账单',
     '能力列表支持搜索名称、描述、效果与数值公式并提示命中位置，副标题精简为两行，学习人数可点看角色名单',
@@ -2071,6 +2075,11 @@ function specTpCost(s){
   const ki = Math.max(0, SPEC_RANKS.indexOf(String((s && s.rank) || 'E')));
   return Math.round(Math.pow(10, ri) * Math.pow(2, ki));
 }
+function syncSpecCost(it){
+  if(!it) return it;
+  it.costs = [{k:'天赋点', v:String(specTpCost(it))}];
+  return it;
+}
 /* 花天赋点：余额不够就什么都不动 */
 function payTp(c, cost, note){
   cost = Math.max(0, Math.round(Number(cost) || 0));
@@ -2351,6 +2360,7 @@ function bindSpellDiff(box, it){
   const out = box.querySelector('#diffCost');
   const refresh = ()=>{
     if(out) out.textContent = '消耗天赋点：' + spellTpCost(it) + '　' + (Number(it.ring)||0) + ' 环 × 难度 ' + (Number(it.diff)||0);
+    const tpEl = box.querySelector('#preChipss .tpfix span'); if(tpEl) tpEl.textContent = '天赋点：' + spellTpCost(it);
   };
   if(inp){
     inp.value = (it.diff === '' || it.diff == null) ? 1 : it.diff;
@@ -2447,6 +2457,8 @@ function abPreHasCycle(root){
 function preHtml(obj, tag, noLabel){
   const pre = preNorm(obj);
   const hasChar = !!cur();
+  const isSpell = Array.isArray(obj.cats) || obj.ring !== undefined;
+  const tpChip = isSpell ? '<span class="chip on pre tpfix" title="学习此魔法消耗的天赋点，按环位与学习难度计算"><span>天赋点：' + esc(String(spellTpCost(obj))) + '</span></span>' : '';
   const chips = pre.map(function(x, i){
     const ok = abPreSatisfied(x);
     const st = hasChar ? (ok ? ' ok' : ' miss') : '';
@@ -2454,7 +2466,7 @@ function preHtml(obj, tag, noLabel){
     return '<span class="chip on pre' + st + '" title="' + esc(tip) + '"><span class="ab-link pre-go" data-pre-go="' + i + '">' + esc(preTypeName(x.t)) + '：' + esc(preFindName(x)) + '</span><span class="x prex" data-pre-rm="' + i + '">×</span></span>';
   }).join('');
   return '<div class="fld">' + (noLabel ? '' : '<label>学习前置</label>') +
-    (chips ? '<div class="chips" id="preChips' + tag + '">' + chips + '</div>' : '') +
+    ((tpChip || chips) ? '<div class="chips" id="preChips' + tag + '">' + tpChip + chips + '</div>' : '') +
     '<div class="rowline" style="margin-top:6px"><button id="preAdd' + tag + '">＋ 添加前置</button></div></div>';
 }
 function bindPre(box, obj, tag, rerender){
@@ -5807,7 +5819,7 @@ function addItem(kind){
   } else {
     const cu = sub.specs==='全部' ? (S.specTypes[0]||'被动') : sub.specs;
     it = {id:uid(), name:'新专长', types:[cu], uses:['非战斗'], blocks:[], rarity:'N', rank:'E', effect:(S.effects[0]||'核心'),
-      costs:[{k:'经验', v:''}], desc:'', pre:[]};
+      costs:[{k:'天赋点', v:'1'}], desc:'', pre:[]};
   }
   sel[kind] = insertSorted(kind, it);   // 按当前排序插入，而不是一律放末尾
   save(); renderListBar(kind); renderList(kind); renderDetail(kind);
@@ -6429,6 +6441,7 @@ function specBlocksHtml(it){
 }
 function specDetailHtml(i){
   const it = S.specs[i];
+  syncSpecCost(it);
   const types = it.types||[];
   const limit = RANK_LIMIT[cur() ? cur().rank : '魔女'] || RANK_LIMIT['魔女'];
   const over = !limit.includes(it.rank);
@@ -6452,7 +6465,7 @@ function specDetailHtml(i){
       '</div>',
     '</div>',
     (isCombatSpec(it) ? specBlocksHtml(it) : ''),
-    '<div class="card"><h3>获取消耗</h3><div class="ab-costlabel">获取消耗</div><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button>'+specTpLine(it)+'</div>',
+    '<div class="card"><h3>获取消耗</h3><div class="ab-costlabel">获取消耗</div><div id="costBox"><div class="costrow"><input value="天赋点" readonly aria-label="消耗类型"><input id="specCostVal" value="'+specTpCost(it)+'" readonly aria-label="消耗数量"><span class="ab-lock">🔒 固定</span></div></div>'+specTpLine(it)+'</div>',
     '<div class="card"><h3>学习前置</h3>'+preHtml(it, 'p', true)+'</div>'
   ].join('');
 }
@@ -6527,10 +6540,11 @@ function bindSpecDetail(i){
       };
     });
   }
-  const rank = box.querySelector('[data-f="rank"]'); if(rank) rank.onchange = ()=>renderDetail('specs');
-  const rar = box.querySelector('[data-f="rarity"]'); if(rar) rar.onchange = ()=>renderDetail('specs');
-  bindCosts(box, it, ()=>renderDetail('specs'));
-  box.querySelector('#addCost').onclick = ()=>{ it.costs.push({k:'',v:''}); save(); renderDetail('specs'); };
+  const rankEl = box.querySelector('[data-f="rank"]');
+  const rarEl = box.querySelector('[data-f="rarity"]');
+  const syncNow = ()=>{ if(rankEl) it.rank = rankEl.value; if(rarEl) it.rarity = rarEl.value; syncSpecCost(it); save(); renderDetail('specs'); };
+  if(rankEl) rankEl.onchange = syncNow;
+  if(rarEl) rarEl.onchange = syncNow;
 }
 function effectsCard(){
   const open = !!abEffOpen;
@@ -7869,12 +7883,7 @@ function sanitizeAbilities(d){
     if(SPEC_RANKS.indexOf(sp.rank) < 0) sp.rank = 'E';
     if(Array.isArray(d.effects) && d.effects.length && d.effects.indexOf(sp.effect) < 0) sp.effect = d.effects[0];
     if(sp.effect == null) sp.effect = '';
-    if(!Array.isArray(sp.costs) || !sp.costs.length){
-      sp.costs = [{k:'', v:''}];
-    } else {
-      sp.costs = sp.costs.filter(function(r){ return r && typeof r === 'object'; }).map(function(r){ return {k: r.k == null ? '' : String(r.k), v: r.v == null ? '' : String(r.v)}; });
-      if(!sp.costs.length) sp.costs = [{k:'', v:''}];
-    }
+    syncSpecCost(sp);
     if(!Array.isArray(sp.blocks)) sp.blocks = [];
     sp.blocks = sp.blocks.filter(function(b){ return b && typeof b === 'object'; });
     sp.blocks.forEach(function(b){

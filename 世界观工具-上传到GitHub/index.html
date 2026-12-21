@@ -863,8 +863,28 @@ const DEFAULT_REACTIONS = [
   {id:'rex3', name:'熄灭（示例）', a:'', b:'', consume:[], gain:[], dmg:'', note:'示例：把 a 选为「燃烧」、b 选为「潮湿」，移除两种状态不附加。'}
 ];
 /* 版本与更新日志：每次更新版号 +0.1，并写出实现的功能 */
-const APP_VERSION = '4.7';
+const APP_VERSION = '4.8';
 const APP_CHANGELOG = [
+  {v:'4.8', d:'2026-12-21', items:[
+    '管理员新建角色默认所有货币类型各 99999 并记入账单',
+    '能力列表支持搜索名称、描述、效果与数值公式并提示命中位置，副标题精简为两行，学习人数可点看角色名单',
+    '列表保留切换页签前的滚动位置，选中项高亮左侧色条，空图鉴提供新建按钮，筛选时底部提供清除全部筛选',
+    '新增批量选择模式，可批量改环位、熟练度、位阶、稀有度、用途、类型，以及批量复制与删除',
+    '搜索与筛选与排序合并提示当前生效数量与排序名，健康检查入口集中列出配置疑似问题并可点击跳转',
+    '详情顶部新增吸顶锚点条与底部固定操作条，保存时间实时显示，保存失败标出未保存原因',
+    '能力详情基础字段改两列排布，名称独占整行，时间与范围宽屏双列，详情最大宽度限制',
+    '战斗小节可折叠，默认只展开消耗与战斗结算，添加效果按钮移到战斗结算顶部，显示战斗结算摘要条与消耗合计胶囊',
+    '射程支持不限开关，数值字段加入步进按钮，射程、范围、吟唱、冷却、学习难度、消耗均可用加减调整',
+    '名称留空失焦自动回填未命名魔法或专长，新建后自动聚焦名称，描述与效果文本域自动增高并显示字数',
+    '效果项支持上移、下移、复制、删除，公式输入新增插入变量菜单',
+    '学习难度旁实时显示天赋点公式，非管理员禁用并显示锁标识，专长获取消耗与天赋点消耗分行显示',
+    '专长触发时机块可折叠并显示时机名与效果数量，支持复制时机块，主动被动切换自动调整时机并弹提示',
+    '特效选项改为可折叠全局卡片并显示共享引用计数，新增被引用面板，角色、装备、模板成员、前置、状态与召唤物均可点击跳转',
+    '施加状态显示极性、持续与摘要，召唤效果显示被召唤物生命魔力行动力与体型摘要',
+    '列表与详情支持方向键切换条目、回车进入详情，复制条目自动编号，删除前列出学会角色与退回天赋点',
+    '数据载入时对单条魔法与专长做校验修正，避免异常条目造成整页报错',
+    '状态与专长效果项同步支持上移、下移、复制排序'
+  ]},
   {v:'4.7', d:'2026-12-21', items:[
     '角色页新增「概览」首屏：身份头部、可调整生命与魔力条、六边形六维属性图、内容计数与最近战斗记录',
     '角色页顶部固定身份条并显示保存时间，左导航加计数徽标，切换分区回顶部并记住每个角色上次所在分区',
@@ -1536,7 +1556,7 @@ function normalizeBlockOps(list, pool, isSpec){
   });
 }
 let loadIssues = [];
-function load(){ return sanitizeLists(loadInner()); }
+function load(){ const d = sanitizeLists(loadInner()); try{ sanitizeAbilities(d); }catch(e){ __caught(e); } return d; }
 function loadInner(){
   loadIssues = [];
   try{
@@ -1949,9 +1969,11 @@ function save(){
     LS.set(LSK.char, JSON.stringify(S));
     window.__dataDirty = Date.now();
     window.__lastSavedAt = window.__dataDirty;
+    window.__abSaveErr = null;
+    if(typeof abMarkSaved === 'function') abMarkSaved(window.__lastSavedAt);
     try{ const sEl = document.getElementById('pSavedAt'); if(sEl) sEl.textContent = '已保存 ' + fmtHMS(window.__lastSavedAt); }catch(e){ __caught(e); }
     if(window.__cloudAuto) window.__cloudAuto();
- }catch(e){ toast('保存失败：'+e.message+''); }
+ }catch(e){ window.__abSaveErr = (e && e.message) ? e.message : String(e); toast('保存失败：'+window.__abSaveErr+''); if(typeof abMarkUnsaved === 'function') abMarkUnsaved(window.__abSaveErr); }
   finally{ allowEmptySave = false; }
 }
 function restoreLastChars(){
@@ -2098,6 +2120,20 @@ function grantInitAttr(c){
   c.ledger = Array.isArray(c.ledger) ? c.ledger : [];
   if(c.ledger.some(function(r){ return r && r.note === '初始属性点' && r.cur === ATTR_CUR; })) return;
   c.ledger.push({id:uid(), kind:'in', cur:ATTR_CUR, amount:INIT_ATTR_POINTS, note:'初始属性点', t:Date.now()});
+}
+/* 管理员新建角色：所有货币类型默认各 99999，写进账单 */
+const ADMIN_INIT_MONEY = 99999;
+function grantAdminMoney(c){
+  if(!c) return;
+  c.ledger = Array.isArray(c.ledger) ? c.ledger : [];
+  (function(){ try{ moneyList(c); }catch(e){ __caught(e); } })();
+  var note = '管理员初始资金';
+  c.talentPoints = ADMIN_INIT_MONEY;
+  if(c.ledger.some(function(r){ return r && r.note === note; })) return;
+  (c.money || []).forEach(function(m){
+    if(!m || !m.name || m.name === TP_CUR) return;
+    c.ledger.push({id:uid(), kind:'in', cur:m.name, amount:ADMIN_INIT_MONEY, note:note, t:Date.now()});
+  });
 }
 /* 装备加成按来源拆解：{ 属性名: ['长剑 +2', ...] } */
 function equipBonusSources(c){
@@ -2308,7 +2344,7 @@ function ADMIN(){ return !!(window.__perm && window.__perm.admin && window.__per
 function specTpLine(it){
   const ri = Math.max(0, RARITY.indexOf(String(it.rarity || 'N')));
   const ki = Math.max(0, SPEC_RANKS.indexOf(String(it.rank || 'E')));
-  return '<div class="hint">天赋点消耗：<b>' + specTpCost(it) + '</b>　基础 1 × 稀有度 10^' + ri + ' × 位阶 2^' + ki + '</div>';
+  return '<div class="hint ab-tpline"><b>天赋点消耗：' + specTpCost(it) + '</b>　基础 1 × 稀有度 10^' + ri + ' × 位阶 2^' + ki + '</div>';
 }
 function bindSpellDiff(box, it){
   const inp = box.querySelector('#diffVal');
@@ -2382,10 +2418,40 @@ function preFindName(x){
   })[0];
  return hit ? hit.name : (x.name || '已删除');
 }
+function abPreAbilityNodes(obj){
+  var out = [];
+  (obj && obj.pre || []).forEach(function(x){
+    if(!x) return;
+    if(PRE_TYPES.some(function(p){ return p[0] === x.t; })) return;
+    var list = (x.t === 'spec') ? (S.specs || []) : (x.t === 'spell' ? (S.spells || []) : (S.spells || []).concat(S.specs || []));
+    var hit = list.filter(function(a){ return a && (a.id === x.id || (x.name && a.name === x.name)); })[0];
+    if(hit) out.push(hit);
+  });
+  return out;
+}
+function abPreHasCycle(root){
+  var seen = {}, stack = {};
+  function dfs(node){
+    if(!node) return false;
+    var key = node.id || node.name;
+    if(stack[key]) return true;
+    if(seen[key]) return false;
+    seen[key] = 1; stack[key] = 1;
+    var next = abPreAbilityNodes(node);
+    for(var i = 0; i < next.length; i++){ if(dfs(next[i])) return true; }
+    delete stack[key];
+    return false;
+  }
+  return dfs(root);
+}
 function preHtml(obj, tag, noLabel){
   const pre = preNorm(obj);
+  const hasChar = !!cur();
   const chips = pre.map(function(x, i){
-    return '<span class="chip on" data-pre-rm="' + i + '">' + esc(preTypeName(x.t)) + '：' + esc(preFindName(x)) + ' ×</span>';
+    const ok = abPreSatisfied(x);
+    const st = hasChar ? (ok ? ' ok' : ' miss') : '';
+    const tip = preTypeName(x.t) + '：' + preFindName(x) + (hasChar ? (ok ? ' · 已满足' : ' · 未满足') : ' · 未选择角色');
+    return '<span class="chip on pre' + st + '" title="' + esc(tip) + '"><span class="ab-link pre-go" data-pre-go="' + i + '">' + esc(preTypeName(x.t)) + '：' + esc(preFindName(x)) + '</span><span class="x prex" data-pre-rm="' + i + '">×</span></span>';
   }).join('');
   return '<div class="fld">' + (noLabel ? '' : '<label>学习前置</label>') +
     (chips ? '<div class="chips" id="preChips' + tag + '">' + chips + '</div>' : '') +
@@ -2394,7 +2460,7 @@ function preHtml(obj, tag, noLabel){
 function bindPre(box, obj, tag, rerender){
   preNorm(obj);
   box.querySelectorAll('[data-pre-rm]').forEach(function(ch){
-    ch.onclick = ()=>{ obj.pre.splice(Number(ch.dataset.preRm), 1); save(); rerender(); };
+    ch.onclick = (e)=>{ if(e && e.stopPropagation) e.stopPropagation(); obj.pre.splice(Number(ch.dataset.preRm), 1); save(); rerender(); };
   });
   const add = box.querySelector('#preAdd' + tag);
   if(!add) return;
@@ -2418,6 +2484,8 @@ function bindPre(box, obj, tag, rerender){
           onPick:(idx)=>{
             const n = cands[Number(idx)];
             if(!n) return;
+            var trial = {id:obj.id, name:obj.name, pre:(obj.pre || []).concat([{t:type, id:n.id, name:n.name}])};
+            if(abPreHasCycle(trial)){ toast('不能添加：会形成前置循环引用'); return; }
             obj.pre.push({t:type, id:n.id, name:n.name});
             save(); rerender();
           }
@@ -2633,7 +2701,7 @@ window.__authAPI = {
     var c = blankChar();
     c.name = nm;
     c.owner = String(name || '溪月');
-    grantInitAttr(c);
+    if(window.__perm && window.__perm.admin && window.__perm.admin()) grantAdminMoney(c); else grantInitAttr(c);
     S.chars.push(c);
     try{ save(); }catch(e){ __caught(e); }
     return c.id;
@@ -2652,7 +2720,7 @@ window.__authAPI = {
     var c = blankChar();
     c.name = uname;
     c.owner = uname;
-    if(!(window.__perm && window.__perm.admin && window.__perm.admin())) grantInitAttr(c);
+    if(window.__perm && window.__perm.admin && window.__perm.admin()) grantAdminMoney(c); else grantInitAttr(c);
     S.chars.push(c);
     try{ save(); }catch(e){ __caught(e); }
     return c.id;
@@ -2782,7 +2850,7 @@ function renderRoster(){
   $('#newChar').onclick = ()=>{
     if(!canMakeChar()){ toast('每个账号只能创建一个角色，需要更多请联系管理员'); return; }
     const c=blankChar();
-    if(!(window.__perm && window.__perm.admin && window.__perm.admin())) grantInitAttr(c);
+    if(window.__perm && window.__perm.admin && window.__perm.admin()) grantAdminMoney(c); else grantInitAttr(c);
     S.chars.push(c); S.currentId=c.id; charSec = 'overview'; save(); setTab('char');
   };
   const rb = box.querySelector('#restoreChars');
@@ -3035,9 +3103,29 @@ function renderTools(){
 }function applyListFilter(kind){
   const box = $('#list'); if(!box) return;
   const q = String(qText[kind]||'').trim().toLowerCase();
+  let shown = 0;
   box.querySelectorAll('.item').forEach(el=>{
-    el.style.display = (!q || el.textContent.toLowerCase().includes(q)) ? '' : 'none';
+    const hay = el.dataset.hay || el.textContent.toLowerCase();
+    const txt = el.textContent.toLowerCase();
+    const vis = !q || hay.includes(q) || txt.includes(q);
+    el.style.display = vis ? '' : 'none';
+    if(vis) shown++;
+    const mh = el.querySelector('.ab-match');
+    if(mh){
+      if(q && vis && !txt.includes(q)){
+        const raw = el.dataset.hayRaw || hay;
+        const idx = hay.indexOf(q);
+        const start = Math.max(0, idx - 10);
+        const snip = raw.slice(start, idx + q.length + 24);
+        mh.textContent = '命中：…' + snip + '…';
+        mh.hidden = false;
+      } else { mh.hidden = true; mh.textContent = ''; }
+    }
   });
+  abShownCount[kind] = shown;
+  if(typeof abUpdateTitle === 'function') abUpdateTitle(kind);
+  if(typeof abUpdateClearBtn === 'function') abUpdateClearBtn(kind);
+  if(typeof abUpdateFilterBtn === 'function') abUpdateFilterBtn(kind);
 }
 function toggleFav(kind, id){
   const c = cur();
@@ -3080,7 +3168,8 @@ function delCodex(kind){
   const delName = arr[i].name || '未命名';
   const delBack = (kind==='spells') ? spellTpCost(arr[i]) : ((kind==='specs') ? specTpCost(arr[i]) : 0);
   const delTpKey = (kind==='spells') ? 'spell:' : (kind==='specs' ? 'spec:' : '');
-  confirmBox(warn + '删除「'+delName+'」？', function(){
+  var refWarn = (typeof abDeletePreview === 'function') ? abDeletePreview(kind, arr[i], id) : '';
+  confirmBox(warn + refWarn + '删除「'+delName+'」？', function(){
     S.cdxDel = S.cdxDel || {};
     S.cdxDel[kind + ':' + id] = Date.now();   // 删除墓碑：合并时压过旧副本
     arr.splice(i,1);
@@ -3116,7 +3205,7 @@ function dupItem(kind){
   if(i<0 || !arr[i]){ toast('先在左侧选中一条'); return; }
   const copy = JSON.parse(JSON.stringify(arr[i]));
   copy.id = uid();
-  copy.name = (arr[i].name||'未命名') + ' 副本';
+  copy.name = nextCopyName(arr, arr[i].name || '未命名');
   arr.push(copy);
   sel[kind] = arr.length-1;
   save(); renderList(kind); renderDetail(kind); renderTools();
@@ -5303,7 +5392,8 @@ function renderItemEditor(i){
 function renderListBar(kind){
   const box = $('#subtabs');
   UI.foldBar = UI.foldBar || {};
-  const open = !!UI.foldBar[kind];              /* 默认收起，点一下才展开 */
+  const open = !!UI.foldBar[kind];
+  const isAb = (kind === 'spells' || kind === 'specs');
   let pageBar = '';
   if(tab === 'effLib'){
     pageBar = '<div class="eff-pagebar" style="display:flex;gap:6px;padding:8px 10px 2px">' +
@@ -5311,14 +5401,24 @@ function renderListBar(kind){
       '<span class="stab' + (effPage === 'reactions' ? ' on' : '') + '" data-effpage="reactions">反应</span>' +
       '</div>';
   }
-  box.innerHTML = pageBar +
+  let titleBar = '';
+  if(isAb){
+    const total = (S[kind] || []).length;
+    const shown = (abShownCount[kind] == null) ? total : abShownCount[kind];
+    titleBar = '<div class="ab-titlebar"><b>' + (kind === 'spells' ? '魔法图鉴' : '专长图鉴') + '</b>' +
+      '<span class="ab-tcounts" id="abTitleCounts">共 ' + total + ' 条 · 当前显示 ' + shown + ' 条</span></div>';
+  }
+  const filterNames = isAb ? abActiveFilters(kind) : [];
+  const tgLabel = isAb ? abFilterBtnText(kind) : '筛选与排序';
+  box.innerHTML = pageBar + titleBar +
     '<div class="lbar-head">'+
-      '<input id="barQ" class="bar-q" type="text" placeholder="搜索名称" value="'+esc(qText[kind]||'')+'">'+
+      '<input id="barQ" class="bar-q" type="text" placeholder="' + (isAb ? '搜索名称 / 描述 / 效果 / 公式' : '搜索名称') + '" value="'+esc(qText[kind]||'')+'">'+
       toolBtnsHtml(kind)+
-      '<button type="button" id="lbarTg" class="lbar-tg">'+
-        '<span class="lbar-caret">'+(open ? '▾' : '▸')+'</span><span>筛选与排序</span>'+
+      '<button type="button" id="lbarTg" class="lbar-tg"' + (filterNames.length ? ' title="当前筛选：' + esc(filterNames.join('、')) + '"' : '') + '>'+
+        '<span class="lbar-caret">'+(open ? '▾' : '▸')+'</span><span>'+esc(tgLabel)+'</span>'+
       '</button>'+
     '</div>'+
+    (isAb ? abBulkBarHtml(kind) : '')+
     '<div class="lbar-body" id="lbarBody"'+(open ? '' : ' hidden')+'>'+
       (filterPaneHtml(kind) ? '<div class="lrow"><span class="ltag">筛选</span>'+filterPaneHtml(kind)+'</div>' : '')+
       '<div class="lrow"><span class="ltag">排序</span>'+sortPaneHtml(kind)+'</div>'+
@@ -5332,6 +5432,7 @@ function renderListBar(kind){
   };
   bindFilterPane(kind, box);
   bindSortPane(kind, box);
+  if(isAb) bindBulkBar(kind, box);
   if(kind === 'items') bindSlotBar(box, function(focusName){
     save(); renderListBar(kind); renderList(kind); renderDetail(kind);
     if(focusName){
@@ -5349,6 +5450,10 @@ function renderListBar(kind){
   if(bd){ bd.disabled = !hasSel(); bd.onclick = ()=>dupItem(kind); }
   const bx = box.querySelector('.bt-del');
   if(bx){ bx.disabled = !hasSel(); bx.onclick = ()=>delCodex(kind); }
+  const bb = box.querySelector('.bt-bulk');
+  if(bb) bb.onclick = ()=>{ abBulk.on = !abBulk.on; if(!abBulk.on) abBulk.sel[kind] = {}; renderListBar(kind); renderList(kind); };
+  const bh = box.querySelector('.bt-health');
+  if(bh) bh.onclick = ()=>openAbHealth();
   box.querySelectorAll('[data-effpage]').forEach(function(el){
     el.onclick = function(){
       effPage = el.dataset.effpage === 'reactions' ? 'reactions' : 'eff';
@@ -5364,6 +5469,10 @@ function toolBtnsHtml(kind){
   let h = '<button type="button" class="tg-main bt-add">＋ '+nm+'</button>';
   if(kind!=='races') h += '<button type="button" class="tg-btn bt-dup">复制</button>';
   h += '<button type="button" class="tg-btn tg-danger bt-del">删除</button>';
+  if(kind==='spells' || kind==='specs'){
+    h += '<button type="button" class="tg-btn bt-bulk'+(abBulk.on?' on':'')+'">'+(abBulk.on?'退出批量':'批量')+'</button>';
+    h += '<button type="button" class="tg-btn bt-health">健康检查</button>';
+  }
   return '<span class="lbar-tools">'+h+'</span>';
 }
 function filterPaneHtml(kind){
@@ -5544,12 +5653,13 @@ function currentSubFilter(kind, it){
   return true;
 }
 function renderList(kind){
-  const arr = (kind==='items') ? (S.itemLib||[]) : S[kind];
+  const arr = (kind==='items') ? (S.itemLib||[]) : (S[kind]||[]);
   const box = $('#list');
   const c = cur();
-  let items = arr.map((it,i)=>({it,i})).filter(x=>currentSubFilter(kind,x.it));
- // 收藏置顶
-  if(kind==='spells' || kind==='specs'){
+  const isAb = (kind === 'spells' || kind === 'specs');
+  let items = arr.map((it,i)=>({it,i})).filter(x=>x && currentSubFilter(kind,x.it));
+  // 收藏置顶
+  if(isAb){
     const favKey = (kind==='spells') ? 'favSpells' : 'favSpecs';
     const favs = (c && Array.isArray(c[favKey])) ? c[favKey] : [];
     items = sortRows(kind, items).sort((a,b)=>(favs.includes(a.it.id)?0:1)-(favs.includes(b.it.id)?0:1));
@@ -5558,40 +5668,89 @@ function renderList(kind){
   }
   if(items.length===0){
     const nmE = {spells:'魔法', specs:'专长', races:'种族', effLib:'状态', items:'物品', summonLib:'召唤物', reactions:'反应'}[kind] || '条目';
-    box.innerHTML = '<div class="hint" style="padding:10px">'+(arr.length ? '没有符合筛选条件的条目。' : ('图鉴里还没有' + nmE + '，点上方「＋ ' + nmE + '」新建。'))+'</div>';
+    const noData = !arr.length;
+    let eh = '<div class="hint" style="padding:10px">'+(noData ? ('图鉴里还没有' + nmE + '。') : '没有符合筛选条件的条目。')+'</div>';
+    if(noData && (kind==='spells'||kind==='specs')){
+      eh += '<div style="padding:0 10px 10px"><button type="button" class="primary ab-empty-add">＋ 新建' + nmE + '</button></div>';
+    } else if(isAb && abActiveFilters(kind).length){
+      eh += '<div style="padding:0 10px 10px"><button type="button" class="ab-clearflt ab-clearflt2">清除全部筛选</button></div>';
+    }
+    box.innerHTML = eh;
+    const ea = box.querySelector('.ab-empty-add'); if(ea) ea.onclick = ()=>addItem(kind);
+    const cf = box.querySelector('.ab-clearflt2'); if(cf) cf.onclick = ()=>abClearFilters(kind);
     if(kind==='spells'||kind==='specs'||kind==='effLib') renderTools();
+    abShownCount[kind] = 0;
+    if(typeof abUpdateTitle === 'function') abUpdateTitle(kind);
     return;
   }
+  const keepScroll = abListScroll[kind] || 0;
   box.innerHTML = '';
   items.forEach(({it,i})=>{
     const row = document.createElement('div');
     row.className = 'item' + (sel[kind]===i?' sel':'');
+    row.dataset.idx = i;
     let nm = esc(it.name||'未命名');
-    if(kind==='spells' || kind==='specs'){
+    if(isAb){
       const idList = (kind==='spells') ? ((c&&c.spellIds)||[]) : ((c&&c.specIds)||[]);
       const favList = (kind==='spells') ? ((c&&c.favSpells)||[]) : ((c&&c.favSpecs)||[]);
       const fav = favList.includes(it.id);
       const learned = idList.includes(it.id);
+      const nLearn = abLearnersOf(kind, it.id).length;
       nm = '<span class="starBtn" style="cursor:pointer;color:'+(fav?'var(--gold)':'#6f7a8a')+'" title="收藏 / 取消收藏">'+(fav?'★':'☆')+'</span> '+nm+
-        (learned ? ' <span class="tag" style="background:#3f7d58">已学会</span>' : '');
+        (learned ? ' <span class="tag" style="background:#3f7d58">已学会</span>' : '') +
+        (nLearn ? ' <span class="tag ab-learners" data-learners="'+i+'" title="点击查看已学会的角色">'+nLearn+' 人已学</span>' : '');
+      if(abBulk.on){
+        row.classList.add('ab-bulk-row');
+        if(abBulk.sel[kind] && abBulk.sel[kind][i]) row.classList.add('bulk-sel');
+      }
     }
-    if(kind==='items'){
-      row.dataset.iid = it.id||'';
-    }
+    if(kind==='items') row.dataset.iid = it.id||'';
     if(kind==='effLib'){
       const pk = effPolarKey(it);
       const pc = pk==='pos' ? 'background:#2f5d47' : (pk==='neg' ? 'background:#5d2f2f' : 'background:#3b4256');
       nm += ' <span class="tag" style="'+pc+'">'+effPolarName(it).replace('状态','')+'</span>';
     }
-    row.innerHTML = '<div class="nm">'+nm+'</div><div class="sub">'+esc(subInfo(kind,it))+'</div>';
-    row.onclick = ()=>{ sel[kind]=i; renderList(kind); renderDetail(kind); if(kind==='spells'||kind==='specs'||kind==='effLib'||kind==='items'||kind==='summonLib') renderListBar(kind); };
+    if(isAb){
+      const hayRaw = abHay(kind, it);
+      row.dataset.hayRaw = hayRaw;
+      row.dataset.hay = hayRaw.toLowerCase();
+      const cbHtml = abBulk.on ? '<input type="checkbox" class="ab-cb" '+(abBulk.sel[kind] && abBulk.sel[kind][i] ? 'checked' : '')+' title="勾选此条目">' : '';
+      row.innerHTML = '<div class="nm">'+cbHtml+nm+'</div><div class="sub ab-sub2">'+abSubHtml(kind,it)+'</div><div class="ab-match" hidden></div>';
+    } else {
+      row.innerHTML = '<div class="nm">'+nm+'</div><div class="sub">'+esc(subInfo(kind,it))+'</div>';
+    }
+    row.onclick = ()=>{
+      if(isAb && abBulk.on){
+        abBulk.sel[kind] = abBulk.sel[kind] || {};
+        abBulk.sel[kind][i] = !abBulk.sel[kind][i];
+        renderList(kind); renderListBar(kind);
+        return;
+      }
+      sel[kind]=i; renderList(kind); renderDetail(kind); if(kind==='spells'||kind==='specs'||kind==='effLib'||kind==='items'||kind==='summonLib') renderListBar(kind);
+    };
     const st = row.querySelector('.starBtn');
     if(st) st.onclick = (e)=>{ e.stopPropagation(); toggleFav(kind, it.id); };
+    const lr = row.querySelector('.ab-learners');
+    if(lr) lr.onclick = (e)=>{
+      e.stopPropagation();
+      const names = abLearnersOf(kind, it.id).map(function(ch){ return ch.name || '未命名'; });
+      abShowPopover(lr, '<div class="ab-pop-title">已学会角色</div><div class="ab-pop-body">' + (names.length ? names.map(esc).join('、') : '暂无') + '</div>');
+    };
+    const cb = row.querySelector('.ab-cb');
+    if(cb) cb.onclick = (e)=>{ e.stopPropagation(); abBulk.sel[kind] = abBulk.sel[kind] || {}; abBulk.sel[kind][i] = cb.checked; row.classList.toggle('bulk-sel', cb.checked); renderListBar(kind); };
     box.appendChild(row);
   });
+  if(isAb){
+    const cbBtn = document.createElement('button'); cbBtn.type = 'button'; cbBtn.className = 'ab-clearflt'; cbBtn.textContent = '清除全部筛选';
+    cbBtn.hidden = !abActiveFilters(kind).length;
+    cbBtn.onclick = ()=>abClearFilters(kind);
+    box.appendChild(cbBtn);
+  }
   applyListFilter(kind);
+  box.scrollTop = keepScroll;
+  box.onscroll = ()=>{ abListScroll[kind] = box.scrollTop; };
   if(kind==='spells'||kind==='specs'||kind==='effLib') renderTools();
-  saveUI();   // 记住子分类 / 筛选 / 选中项
+  saveUI();
 }
 function subInfo(kind, it){
   if(kind==='spells'){
@@ -5652,6 +5811,12 @@ function addItem(kind){
   }
   sel[kind] = insertSorted(kind, it);   // 按当前排序插入，而不是一律放末尾
   save(); renderListBar(kind); renderList(kind); renderDetail(kind);
+  if(kind==='spells' || kind==='specs'){
+    setTimeout(function(){
+      var el = document.querySelector('#detail [data-f="name"]');
+      if(el){ try{ el.focus(); if(el.select) el.select(); }catch(e){ __caught(e); } }
+    }, 30);
+  }
 }
 
 /* ---------- 魔法详情 ---------- */
@@ -5781,6 +5946,7 @@ function bindCosts(root, obj, onChange){
 function renderDetailSpells(i){
   const it = S.spells[i];
   const box = $('#detail');
+  const _abCap = abCaptureDetailY('spells', i);
   const ring = Number(it.ring)||0;
   // 熟练度改为按阶段选择：把旧数据里的任意数值吸附到其所属阶段的起点值
   {
@@ -5794,8 +5960,8 @@ function renderDetailSpells(i){
   const combatSpell = (useKind === '战斗');
   const craftSpell = (useKind === '制作');
   const settleHtml = combatSpell
-    ? '<div class="spsec"><div class="spsec-t">战斗结算</div><div id="fxBox"></div>'+
-      '<button id="addFx" style="margin-top:6px">＋ 添加效果</button></div>'
+    ? '<div class="spsec"><div class="spsec-t">战斗结算</div>'+
+      '<button id="addFx" style="margin:0 0 8px">＋ 添加效果</button><div id="fxBox"></div></div>'
     : (craftSpell
       ? '<div class="spsec"><div class="spsec-t">战斗结算</div><div id="craftBox"><div class="grid">'+
           fld('物品种类','<select id="craftCat">'+ITEM_CATS.map(x=>'<option'+(String(it.craftCat||ITEM_CATS[0])===x?' selected':'')+'>'+x+'</option>').join('')+'</select>')+
@@ -5809,7 +5975,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
 
   box.innerHTML = [
     '<div class="card"><h3>魔法</h3>',
-      fld('名称','<input data-f="name">'),
+      '<div class="ab-name-fld">'+fld('名称','<input data-f="name">')+'</div><div class="duocol ab-two-col">',
       '<div class="fld"><label>用途</label><div class="chips" id="useChips">'+
         S.purposes.map(n=>'<span class="chip '+(uses.includes(n)?'on':'')+'" data-u="'+esc(n)+'">'+esc(n)+'</span>').join('')+
       '</div></div>',
@@ -5831,6 +5997,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
       '<div class="fld"><label>熟练度</label><div class="chips" id="profChips">'+
         PROF_STAGES.map((n,k)=>'<span class="chip '+((Number(it.prof)||0)===PROF_TH[k]?'on':'')+'" data-pf="'+PROF_TH[k]+'">'+esc(n)+'</span>').join('')+
       '</div></div>',
+      '</div>',
     '</div>',
     '<div class="card"><h3>战斗</h3>',
       '<div class="spsecs">',
@@ -5846,7 +6013,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
         '</div>',
         '<div class="spsec"><div class="spsec-t">范围</div>',
           '<div class="grid3">',
-            fld('射程','<input type="number" id="rangeVal" min="0" step="1" style="width:96px" placeholder="不限">'),
+            fld('射程','<div class="rowline ab-range-row"><input type="number" id="rangeVal" min="0" step="1" style="width:96px" placeholder="不限"><label class="ab-unlim"><input type="checkbox" id="rangeUnlim"> 不限</label></div>'),
             fld('范围','<input type="number" id="areaVal" min="0" step="1" style="width:96px">'),
             fld('命中判定','<select id="hitVal">'+
               '<option value="roll">近战/远程判定</option>'+
@@ -5865,9 +6032,10 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
     '<div class="card"><h3>学习前置 / 学习难度</h3>',
       '<div class="duocol">',
         '<div>'+preHtml(it, 's')+'</div>',
-        '<div>'+fld('学习难度','<div class="rowline"><input type="number" id="diffVal" style="width:110px" min="0" step="1"'+(ADMIN()?'':' disabled')+'><span class="hint" id="diffCost"></span></div>')+'</div>',
+        '<div>'+fld('学习难度','<div class="rowline"><input type="number" id="diffVal" style="width:110px" min="0" step="1"'+(ADMIN()?'':' disabled')+'>'+(ADMIN()?'':'<span class="ab-lock" title="仅管理员可修改学习难度">🔒 仅管理员</span>')+'<span class="hint" id="diffCost"></span></div>')+'</div>',
       '</div>',
-    '</div>'
+    '</div>',
+    '<div class="card"><h3>描述</h3>'+fld('说明','<textarea data-f="desc" style="min-height:96px"></textarea>')+'</div>'
   ].join('');
 
   bindFields(box, it);
@@ -5917,15 +6085,25 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
   const cv = box.querySelector('#chantVal'); if(cv){ cv.value = (it.chantVal===''||it.chantVal==null) ? 0 : it.chantVal; cv.oninput = ()=>{ it.chantVal = cv.value==='' ? 0 : (Number(cv.value)||0); save(); }; cv.onblur = ()=>{ cv.value = it.chantVal; }; }
   const cu = box.querySelector('#chantUnit'); if(cu){ cu.onchange = ()=>{ it.chantUnit=cu.value; save(); }; }
   const rv = box.querySelector('#rangeVal');
+  const ru = box.querySelector('#rangeUnlim');
+  const isUnlimRange = ()=> (it.range === null || it.range === undefined || it.range === '');
+  const syncRangeUnlim = ()=>{ const un = isUnlimRange(); if(ru) ru.checked = un; if(rv) rv.disabled = un; };
   if(rv){
-    rv.value = (it.range===null || it.range===undefined) ? '' : it.range;
+    rv.value = isUnlimRange() ? '' : it.range;
     rv.oninput = ()=>{
       if(rv.value === ''){ delete it.range; }
       else { it.range = Math.max(0, Math.floor(Number(rv.value)||0)); }
+      if(ru) ru.checked = isUnlimRange();
       save();
     };
-    rv.onblur = ()=>{ rv.value = (it.range===null || it.range===undefined) ? '' : it.range; renderList('spells'); };
+    rv.onblur = ()=>{ rv.value = isUnlimRange() ? '' : it.range; renderList('spells'); };
   }
+  if(ru) ru.onchange = ()=>{
+    if(ru.checked){ delete it.range; if(rv) rv.value = ''; }
+    else { if(isUnlimRange()) it.range = 0; if(rv) rv.value = it.range; }
+    save(); syncRangeUnlim(); renderList('spells');
+  };
+  syncRangeUnlim();
   const av = box.querySelector('#areaVal');
   if(av){
     av.value = Math.max(0, Math.floor(Number(it.area)||0));
@@ -5968,6 +6146,7 @@ const coolUnitOpts = v => COOL_UNITS.map(u=>'<option'+(u===v?' selected':'')+'>'
   const ku = box.querySelector('#coolUnit'); if(ku){ ku.onchange = ()=>{ it.coolUnit=ku.value; save(); }; }
   bindSpellCosts(box, it, ()=>renderDetailSpells(i));
   box.querySelector('#addCost').onclick = ()=>{ it.costs.push({mode:'normal', k:'魔力 MP', v:'', mat:'', qty:1, when:'once'}); save(); renderDetailSpells(i); };
+  abDecorateSpells(i, box, _abCap);
 }
 
 /* ---------- 专长详情 ---------- */
@@ -6106,6 +6285,7 @@ function opRowHtml(pre, bi, oi, o, opt){
     h += '<select data-' + pre + 'e="' + key + '">' + eopts + '</select>';
     h += '<span class="fxnum"><input data-' + pre + 't="' + key + '" value="' + esc(o.turns == null ? 2 : o.turns) + '" style="width:118px" title="持续回合，可写公式"><i>回合</i></span>';
     h += '<span class="fxnum"><input type="number" min="1" step="1" data-' + pre + 's="' + key + '" value="' + (Number(o.stacks) || 1) + '" title="每次施加的层数"><i>层</i></span>';
+    h += '<span class="fxmeta-wrap">' + abEffMetaHtml(o.eid, o.turns, o.stacks) + '</span>';
   }
   var sgn = function(o){
     var op = opSignOf(o);
@@ -6127,6 +6307,7 @@ function opRowHtml(pre, bi, oi, o, opt){
     if(!sopts2) sopts2 = '<option value="">图鉴里还没有召唤物</option>';
     h += '<select data-' + pre + 'sm="' + key + '">' + sopts2 + '</select>';
     h += '<span class="fxnum"><input data-' + pre + 't="' + key + '" value="' + esc(o.turns == null ? 0 : o.turns) + '" style="width:118px" title="持续回合，可写公式"><i>回合</i></span>';
+    h += '<span class="fxmeta-wrap">' + abSumMetaHtml(o.sid) + '</span>';
   } else if(o.k === 'vuln'){
     h += '<select data-' + pre + 'vdir="' + key + '" title="受到的伤害提高还是降低">' + VULN_DIRS.map(function(x){
       return '<option value="' + x[0] + '"' + ((o.dir || 'vul') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>';
@@ -6135,7 +6316,7 @@ function opRowHtml(pre, bi, oi, o, opt){
   } else if(o.k === 'dmg'){
     h += '<div class="fxwrap"><input data-' + pre + 'v="' + key + '" value="' + esc(o.v == null ? '1d6' : o.v) + '" placeholder="5d精神 / 传奇精神*2d协调+1.5"><span class="fxpv" data-' + pre + 'prev="' + key + '">' + esc(diceExprText(o.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10})) + '</span></div>';
   }
-  return h + '<button class="dbtn" data-' + pre + 'delop="' + key + '">×</button></div>';
+  return h + '<button class="dbtn" data-' + pre + 'up="' + key + '" title="上移">↑</button><button class="dbtn" data-' + pre + 'dn="' + key + '" title="下移">↓</button><button class="dbtn" data-' + pre + 'cp="' + key + '" title="复制">复制</button><button class="dbtn" data-' + pre + 'delop="' + key + '">×</button></div>';
 }
 function bindOpRows(box, it, pre, onChange){
   var pick = function(name){ return box.querySelectorAll('[data-' + pre + name + ']'); };
@@ -6180,6 +6361,17 @@ function bindOpRows(box, it, pre, onChange){
     el.onchange = function(){ onChange(); };
   });
   pick('vdir').forEach(function(el){ el.onchange = function(){ opOf(el, 'vdir').dir = (el.value === 'mit' ? 'mit' : 'vul'); onChange(); }; });
+  pick('up').forEach(function(el){ el.onclick = function(){ var q = el.dataset[pre + 'up'].split(':').map(Number); var ops = it.blocks[q[0]].ops; if(q[1] <= 0) return; var t = ops[q[1]]; ops[q[1]] = ops[q[1] - 1]; ops[q[1] - 1] = t; onChange(); }; });
+  pick('dn').forEach(function(el){ el.onclick = function(){ var q = el.dataset[pre + 'dn'].split(':').map(Number); var ops = it.blocks[q[0]].ops; if(q[1] >= ops.length - 1) return; var t = ops[q[1]]; ops[q[1]] = ops[q[1] + 1]; ops[q[1] + 1] = t; onChange(); }; });
+  pick('cp').forEach(function(el){ el.onclick = function(){ var q = el.dataset[pre + 'cp'].split(':').map(Number); var ops = it.blocks[q[0]].ops; var cp = JSON.parse(JSON.stringify(ops[q[1]])); cp.id = uid(); ops.splice(q[1] + 1, 0, cp); onChange(); }; });
+  box.querySelectorAll('.blockcard[data-bi]').forEach(function(bc){
+    var bi = Number(bc.dataset.bi);
+    abBindDragRows(bc, function(from, to){
+      var ops = it.blocks[bi] && it.blocks[bi].ops; if(!Array.isArray(ops)) return;
+      if(from < 0 || from >= ops.length || to < 0 || to >= ops.length) return;
+      var mv = ops.splice(from, 1)[0]; ops.splice(to, 0, mv); onChange();
+    }, '.oprow');
+  });
 }
 /* 时机块头：专长用 pre='sp'（data-spat / data-spaddop / data-spdelblock），状态库用 pre='' */
 function blockHeadHtml(pre, bi, b, addLabel, hints, trigs){
@@ -6221,12 +6413,16 @@ function specBlocksHtml(it){
     : EFF_TRIGGERS.filter(function(t){ return t[0] !== 'afterUse'; });
   it.blocks.forEach(function(b, bi){
     b.ops = Array.isArray(b.ops) ? b.ops : [];
+    let trName = b.at || '时机';
+    for(const t of EFF_TRIGGERS){ if(t[0] === b.at){ trName = t[1]; break; } }
     h += '<div class="blockcard" data-bi="'+bi+'">';
+    h += '<div class="ab-bfoldbar" data-spfoldbtn="'+bi+'"><span class="bcaret">▾</span><span class="ab-bfold-title">'+esc(trName)+'</span><span class="ab-ftag">'+b.ops.length+' 项效果</span><button type="button" class="dbtn" data-spfoldcp="'+bi+'">复制时机</button></div>';
     h += blockHeadHtml('sp', bi, b, '＋ 效果项', {}, trigs);
+    h += '<div class="bops" data-bops="'+bi+'">';
     b.ops.forEach(function(o, oi){
       h += opRowHtml('spop', bi, oi, o, {noVuln:true});
     });
-    h += '</div>';
+    h += '</div></div>';
   });
   h += '<button id="spAddBlock" class="primary" style="margin-top:6px">＋ 触发时机</button></div>';
   return h;
@@ -6238,7 +6434,7 @@ function specDetailHtml(i){
   const over = !limit.includes(it.rank);
   return [
     '<div class="card"><h3>专长</h3>',
-      fld('名称','<input data-f="name">'),
+      '<div class="ab-name-fld">'+fld('名称','<input data-f="name">')+'</div><div class="duocol ab-two-col">',
  '<div class="fld"><label>类型</label><div class="chips" id="typeChips">'+
         S.specTypes.map(n=>'<span class="chip '+(types.includes(n)?'on':'')+'" data-t="'+esc(n)+'">'+esc(n)+'</span>').join('')+
       '</div></div>',
@@ -6253,10 +6449,10 @@ function specDetailHtml(i){
         fld('位阶','<select data-f="rank">'+SPEC_RANKS.map(r=>'<option>'+r+'</option>').join('')+'</select>'),
         (isCombatSpec(it) ? '' : fld('特效','<select data-f="effect">'+S.effects.map(e=>'<option>'+esc(e)+'</option>').join('')+'</select>')),
       '</div>',
-
+      '</div>',
     '</div>',
     (isCombatSpec(it) ? specBlocksHtml(it) : ''),
-    '<div class="card"><h3>获取消耗</h3><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button>'+specTpLine(it)+'</div>',
+    '<div class="card"><h3>获取消耗</h3><div class="ab-costlabel">获取消耗</div><div id="costBox">'+costRows(it.costs)+'</div><button id="addCost" style="margin-top:4px">＋ 增加消耗项</button>'+specTpLine(it)+'</div>',
     '<div class="card"><h3>学习前置</h3>'+preHtml(it, 'p', true)+'</div>'
   ].join('');
 }
@@ -6272,11 +6468,13 @@ function bindSpecDetail(i){
       else it.types.push(n);
       if(it.types.indexOf('主动') < 0) it.castType = '主动';
       it.blocks = Array.isArray(it.blocks) ? it.blocks : [];
+      let moved = 0;
       it.blocks.forEach(function(b){
         if(!b) return;
-        if(it.types.indexOf('主动') >= 0 && b.at === 'always') b.at = 'afterUse';
-        else if(it.types.indexOf('主动') < 0 && b.at === 'afterUse') b.at = 'always';
+        if(it.types.indexOf('主动') >= 0 && b.at === 'always'){ b.at = 'afterUse'; moved++; }
+        else if(it.types.indexOf('主动') < 0 && b.at === 'afterUse'){ b.at = 'always'; moved++; }
       });
+      if(moved) toast('已自动调整 ' + moved + ' 个时机块：' + (it.types.indexOf('主动') >= 0 ? '常驻改为使用后' : '使用后改为常驻'));
       save(); renderList('specs'); renderDetail('specs');
     };
   });
@@ -6306,6 +6504,28 @@ function bindSpecDetail(i){
     };
     box.querySelectorAll('[data-spopdelop]').forEach(el=>{ el.onclick = function(){ const q=el.dataset.spopdelop.split(':').map(Number); it.blocks[q[0]].ops.splice(q[1],1); andSave(); rerender(); }; });
     bindOpRows(box, it, 'spop', function(){ andSave(); rerender(); });
+    box.querySelectorAll('[data-spfoldbtn]').forEach(function(btn){
+      btn.onclick = function(e){
+        if(e.target && e.target.closest && e.target.closest('button[data-spfoldcp]')) return;
+        const bi = Number(btn.dataset.spfoldbtn);
+        const wrap = box.querySelector('[data-bops="' + bi + '"]'); if(!wrap) return;
+        const hid = wrap.hasAttribute('hidden');
+        if(hid) wrap.removeAttribute('hidden'); else wrap.setAttribute('hidden', '');
+        const c = btn.querySelector('.bcaret'); if(c) c.textContent = hid ? '▾' : '▸';
+      };
+    });
+    box.querySelectorAll('[data-spfoldcp]').forEach(function(btn){
+      btn.onclick = function(e){
+        e.stopPropagation();
+        const bi = Number(btn.dataset.spfoldcp);
+        const src = it.blocks[bi]; if(!src) return;
+        const cp = JSON.parse(JSON.stringify(src));
+        cp.id = uid();
+        (cp.ops || []).forEach(function(o){ o.id = uid(); });
+        it.blocks.splice(bi + 1, 0, cp);
+        save(); renderList('specs'); renderDetail('specs'); toast('已复制时机块');
+      };
+    });
   }
   const rank = box.querySelector('[data-f="rank"]'); if(rank) rank.onchange = ()=>renderDetail('specs');
   const rar = box.querySelector('[data-f="rarity"]'); if(rar) rar.onchange = ()=>renderDetail('specs');
@@ -6313,9 +6533,19 @@ function bindSpecDetail(i){
   box.querySelector('#addCost').onclick = ()=>{ it.costs.push({k:'',v:''}); save(); renderDetail('specs'); };
 }
 function effectsCard(){
- return '<div class="card"><h3>特效选项</h3><div id="effectList">'+
-    S.effects.map((e,i)=>'<div class="rowline" style="margin-bottom:6px"><input data-eff="'+i+'" value="'+esc(e)+'" style="flex:1"><button class="dbtn" data-effdel="'+i+'">删除</button></div>').join('')+
-    '</div><button id="addEff">＋ 添加特效</button></div>';
+  const open = !!abEffOpen;
+  const specs = S.specs || [];
+  const usedCount = specs.filter(function(s){ return s && !isCombatSpec(s) && s.effect; }).length;
+  let html = '<div class="card ab-effcard" id="abSecEff"><div class="ab-foldhead" id="effFoldBtn" role="button" tabindex="0">' +
+    '<span class="lbar-caret">' + (open ? '▾' : '▸') + '</span><span>特效选项</span>' +
+    '<span class="ab-shared">全局共享 · ' + specs.length + ' 条专长中有 ' + usedCount + ' 条使用特效</span></div>';
+  html += '<div id="effectList"' + (open ? '' : ' hidden') + '>';
+  html += S.effects.map(function(e, i){
+    const n = specs.filter(function(s){ return s && !isCombatSpec(s) && s.effect === e; }).length;
+    return '<div class="rowline" style="margin-bottom:6px"><input data-eff="' + i + '" value="' + esc(e) + '" style="flex:1"><span class="ab-refcnt" title="引用此特效的专长数">' + n + ' 处引用</span><button class="dbtn" data-effdel="' + i + '">删除</button></div>';
+  }).join('');
+  html += '</div><button id="addEff" style="margin-top:6px"' + (open ? '' : ' hidden') + '>＋ 添加特效</button></div>';
+  return html;
 }
 function bindEffects(){
   const box = $('#detail');
@@ -6326,7 +6556,18 @@ function bindEffects(){
     el.onclick = ()=>{ if(S.effects.length<=1){ toast('至少要保留一个特效'); return; } S.effects.splice(Number(el.dataset.effdel),1); save(); renderDetail('specs'); };
   });
   const add = box.querySelector('#addEff');
-  if(add) add.onclick = ()=>{ S.effects.push('新特效'); save(); renderDetail('specs'); };
+  if(add) add.onclick = ()=>{ S.effects.push('新特效'); abEffOpen = true; save(); renderDetail('specs'); };
+  const fold = box.querySelector('#effFoldBtn');
+  if(fold){
+    const toggle = function(){
+      abEffOpen = !abEffOpen;
+      const list = box.querySelector('#effectList'); if(list) list.hidden = !abEffOpen;
+      const btn = box.querySelector('#addEff'); if(btn) btn.hidden = !abEffOpen;
+      fold.querySelector('.lbar-caret').textContent = abEffOpen ? '▾' : '▸';
+    };
+    fold.onclick = toggle;
+    fold.onkeydown = function(e){ if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggle(); } };
+  }
 }
 function renderDetail(kind){
   const box = $('#detail');
@@ -6342,6 +6583,7 @@ function renderDetail(kind){
   if(kind==='summonLib'){ renderSummonLibDetail(sel.summonLib, box); return; }
   if(kind==='items'){ renderItemEditor(sel.items); return; }
   const i = sel.specs;
+  const _abCap = abCaptureDetailY('specs', i);
   let html = '';
   if(i>=0 && S.specs[i]) html += specDetailHtml(i);
   else html += '<div class="hint" style="padding:8px 0 14px">在左侧选择一条专长，或点上方「＋ 专长」新建。</div>';
@@ -6350,6 +6592,7 @@ function renderDetail(kind){
   box.innerHTML = html;
   if(i>=0 && S.specs[i]) bindSpecDetail(i);
   bindEffects();
+  if(i>=0 && S.specs[i]) abDecorateSpecs(i, box, _abCap);
 }
 function reactionStateOpts(cur){
   var opts = (S.effLib||[]).map(function(e){ return '<option value="' + e.id + '"' + (e.id === cur ? ' selected' : '') + '>' + esc(e.name || '未命名') + '</option>'; }).join('');
@@ -6459,6 +6702,7 @@ function fxRowsHtml(list){
       if(!sopts) sopts = '<option value="">图鉴里还没有召唤物</option>';
       row += '<select data-fxsm="'+x+'">'+sopts+'</select>';
       row += '<span class="fxnum"><input data-fxt="'+x+'" value="'+esc(f.turns==null?0:f.turns)+'" style="width:118px" title="持续回合，可写公式"><i>回合</i></span>';
+      row += '<span class="fxmeta-wrap">'+abSumMetaHtml(f.sid)+'</span>';
     } else if(f.k === 'eff'){
       let opts = (S.effLib||[]).map(e=>'<option value="'+e.id+'"'+(f.eid===e.id?' selected':'')+'>'+esc(e.name||'未命名')+'</option>').join('');
  if(f.eid && !(S.effLib||[]).some(e=>e.id===f.eid)) opts += '<option value="'+esc(f.eid)+'" selected></option>';
@@ -6471,10 +6715,11 @@ function fxRowsHtml(list){
         row += '<span class="fxnum"><input data-fxt="'+x+'" value="'+esc(f.turns==null?2:f.turns)+'" style="width:118px" title="持续回合，可写公式"><i>回合</i></span>';
       }
       row += '<span class="fxnum"><input type="number" min="1" step="1" data-fxst="'+x+'" value="'+(Number(f.stacks)||1)+'"><i>层</i></span>';
+      row += '<span class="fxmeta-wrap">'+abEffMetaHtml(f.eid, f.turns, f.stacks)+'</span>';
     } else {
       row += '<div class="fxwrap"><input data-fxv="'+x+'" value="'+esc(f.v==null?'1d6':f.v)+'" placeholder="5d精神 / 2d6+3"><span class="fxpv">'+esc(diceExprText(f.v, {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}))+'</span></div>';
     }
-    row += '<button class="dbtn" data-delfx="'+x+'">×</button></div>';
+    row += '<button class="dbtn" data-fxup="'+x+'" title="上移">↑</button><button class="dbtn" data-fxdn="'+x+'" title="下移">↓</button><button class="dbtn" data-fxcp="'+x+'" title="复制">复制</button><button class="dbtn" data-delfx="'+x+'">×</button></div>';
     return row;
   }).join('');
 }
@@ -6494,6 +6739,30 @@ function bindCraft(box, it){
   fill();
   cat.onchange = ()=>{ it.craftCat = cat.value; fill(); save(); };
   item.onchange = ()=>{ it.craftId = item.value; save(); };
+}
+function abBindDragRows(container, onMove, rowSel){
+  if(!container) return;
+  var rows = Array.prototype.slice.call(container.querySelectorAll(rowSel || '.oprow'));
+  rows.forEach(function(row, idx){
+    row.draggable = true;
+    if(row.dataset.abDrag) return;
+    row.dataset.abDrag = '1';
+    row.addEventListener('dragstart', function(e){
+      if(e.target !== row && e.target.closest && e.target.closest('input,select,textarea,button')){ e.preventDefault(); return; }
+      container.__abDragFrom = idx;
+      row.classList.add('dragging');
+      try{ e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(idx)); }catch(err){ __caught(err); }
+    });
+    row.addEventListener('dragend', function(){ row.classList.remove('dragging'); container.__abDragFrom = -1; });
+    row.addEventListener('dragover', function(e){ e.preventDefault(); try{ e.dataTransfer.dropEffect = 'move'; }catch(err){} });
+    row.addEventListener('drop', function(e){
+      e.preventDefault();
+      var from = container.__abDragFrom;
+      container.__abDragFrom = -1;
+      if(from == null || from < 0 || from === idx) return;
+      onMove(from, idx);
+    });
+  });
 }
 function bindFx(box, it, i){
   const fbox = box.querySelector('#fxBox');
@@ -6527,6 +6796,10 @@ function bindFx(box, it, i){
   fbox.querySelectorAll('[data-fxt]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxt); const s=String(el.value||'').trim(); own()[x].turns = (s===''||/^-?\d+(\.\d+)?$/.test(s)) ? (Number(s)||0) : s; save(); }; });
   fbox.querySelectorAll('[data-fxst]').forEach(el=>{ el.oninput = ()=>{ const x=Number(el.dataset.fxst); own()[x].stacks = Math.max(1, Number(el.value)||1); save(); }; });
   fbox.querySelectorAll('[data-delfx]').forEach(el=>{ el.onclick = ()=>{ own().splice(Number(el.dataset.delfx),1); save(); refresh(); renderList('spells'); }; });
+  fbox.querySelectorAll('[data-fxup]').forEach(el=>{ el.onclick = ()=>{ const x = Number(el.dataset.fxup), a = own(); if(x <= 0) return; const t = a[x]; a[x] = a[x-1]; a[x-1] = t; save(); refresh(); }; });
+  fbox.querySelectorAll('[data-fxdn]').forEach(el=>{ el.onclick = ()=>{ const x = Number(el.dataset.fxdn), a = own(); if(x >= a.length - 1) return; const t = a[x]; a[x] = a[x+1]; a[x+1] = t; save(); refresh(); }; });
+  fbox.querySelectorAll('[data-fxcp]').forEach(el=>{ el.onclick = ()=>{ const x = Number(el.dataset.fxcp), a = own(); const cp = JSON.parse(JSON.stringify(a[x])); cp.id = uid(); a.splice(x+1, 0, cp); save(); refresh(); renderList('spells'); }; });
+  abBindDragRows(fbox, function(from, to){ const a = own(); const mv = a.splice(from, 1)[0]; a.splice(to, 0, mv); save(); refresh(); }, '.oprow');
 }
 function renderDetailEff(i){
   const box = $('#detail');
@@ -6583,6 +6856,7 @@ function renderDetailEff(i){
   if(ab) ab.onclick = function(){ it.blocks.push({id:uid(), at:'turnStart', ops:[{id:uid(), k:'dmg', v:'1d6'}]}); saveAnd(); renderDetailEff(i); };
   box.querySelectorAll('[data-opdelop]').forEach(function(el){ el.onclick = function(){ const p=el.dataset.opdelop.split(':').map(Number); it.blocks[p[0]].ops.splice(p[1],1); saveAnd(); renderDetailEff(i); }; });
   bindOpRows(box, it, 'op', function(){ saveAnd(); renderDetailEff(i); });
+  try{ abDecorEff(i, box); }catch(e){ __caught(e); }
 }
 function renderDetailRaces(i){
   const box = $('#detail');
@@ -6646,6 +6920,973 @@ function renderDetailRaces(i){
     });
   };
 }
+/* ================= v4.8 能力图鉴体验增强 ================= */
+var abListScroll = {};
+var abDetailY = {};
+var abLastDetailKey = '';
+var abOpenSec = {};
+var abShownCount = {};
+var abBulk = {on:false, sel:{spells:{}, specs:{}}};
+var abEffOpen = false;
+var abSpecState = {};
+
+function abCurrentKey(){ return tab==='spells' ? ('spells:'+sel.spells) : (tab==='specs' ? ('specs:'+sel.specs) : ''); }
+function abInitDetailScrollWatch(){
+  var box = document.getElementById('detail'); if(!box || box.__abScrollWatch) return;
+  box.__abScrollWatch = 1;
+  box.addEventListener('scroll', function(){
+    var k = abCurrentKey(); if(k) abDetailY[k] = box.scrollTop;
+  });
+}
+function abCaptureDetailY(kind, i){
+  var key = kind + ':' + i;
+  var y = (abLastDetailKey === key) ? (abDetailY[key] || 0) : 0;
+  return {key:key, y:y};
+}
+function abRestoreDetailY(box, cap){
+  if(!box || !cap) return;
+  abLastDetailKey = cap.key;
+  abDetailY[cap.key] = cap.y;
+  box.scrollTop = cap.y;
+  setTimeout(function(){ try{ if(abLastDetailKey === cap.key && box.isConnected) box.scrollTop = cap.y; }catch(e){ __caught(e); } }, 0);
+}
+
+function abLearnersOf(kind, id){
+  return (S.chars || []).filter(function(c){ return c && ((kind === 'spells' ? c.spellIds : c.specIds) || []).indexOf(id) >= 0; });
+}
+function abSubHtml(kind, it){
+  if(kind === 'spells'){
+    const ring = Number(it.ring) || 0;
+    const rg = (it.range === null || it.range === undefined || it.range === '') ? null : Math.max(0, Math.floor(Number(it.range) || 0));
+    const ar = Math.max(0, Math.floor(Number(it.area) || 0));
+    const u = (it.uses || []).join('/') || '未设用途';
+    return '<div class="ab-subline">' + esc(ring + '环 · ' + spellRankName(ring) + ' · ' + stagesOf(it.prof)) + '</div>' +
+      '<div class="ab-subline">' + esc(u + ' · 射程 ' + (rg === null ? '不限' : (rg === 0 ? '同格' : rg + '格')) + ' · 范围 ' + (ar ? ar + '格' : '单体')) + '</div>';
+  }
+  if(kind === 'specs'){
+    const ty = (it.types || []).join('/') || '未设类型';
+    const use = specUseName(it);
+    const eff = isCombatSpec(it) ? (((it.blocks || []).length) ? (it.blocks.length + ' 个时机') : '未设效果') : (it.effect || '');
+    return '<div class="ab-subline">' + esc((it.rarity || 'N') + ' · ' + (it.rank || 'E') + ' · ' + ty) + '</div>' +
+      '<div class="ab-subline">' + esc(use + (eff ? ' · ' + eff : '')) + '</div>';
+  }
+  return esc(subInfo(kind, it));
+}
+function abHay(kind, it){
+  var parts = [it.name || '', subInfo(kind, it)];
+  if(kind === 'spells'){
+    parts.push(it.desc || '', it.effect || '', it.look || '', (it.cats || []).join(' '), (it.prins || []).join(' '), (it.pre || []).map(function(x){ return x && x.name; }).join(' '));
+    var fxTxt = function(arr){
+      (arr || []).forEach(function(f){
+        if(!f) return;
+        if(f.k === 'dmg') parts.push(String(f.v == null ? '' : f.v));
+        else if(f.k === 'eff'){ const e = (S.effLib || []).find(function(x){ return x.id === f.eid; }); if(e) parts.push(e.name || ''); }
+        else if(f.k === 'sum'){ const sm = (S.summonLib || []).find(function(x){ return x.id === f.sid; }); if(sm) parts.push(sm.name || ''); }
+      });
+    };
+    fxTxt(it.fx);
+    if(it.fxByProf && typeof it.fxByProf === 'object') Object.keys(it.fxByProf).forEach(function(k){ fxTxt(it.fxByProf[k]); });
+    (it.costs || []).forEach(function(r){
+      if(!r) return;
+      parts.push(r.k || '', r.v == null ? '' : String(r.v), r.qty ? String(r.qty) : '');
+      if(r.mode === 'special'){ const m = (S.itemLib || []).find(function(x){ return x.id === r.mat; }); if(m) parts.push(m.name || ''); }
+    });
+  } else {
+    parts.push(it.desc || '', it.effect || '', (it.uses || []).join(' '), (it.types || []).join(' '));
+    (it.blocks || []).forEach(function(b){
+      (b.ops || []).forEach(function(o){
+        if(!o) return;
+        parts.push(o.v == null ? '' : String(o.v));
+        if(o.k === 'apply'){ const e = (S.effLib || []).find(function(x){ return x.id === o.eid; }); if(e) parts.push(e.name || ''); }
+        if(o.k === 'sum'){ const sm = (S.summonLib || []).find(function(x){ return x.id === o.sid; }); if(sm) parts.push(sm.name || ''); }
+      });
+    });
+    (it.costs || []).forEach(function(r){ if(r) parts.push(r.k || '', r.v == null ? '' : String(r.v)); });
+  }
+  return parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+}
+function abActiveFilters(kind){
+  var out = [];
+  if(String(qText[kind] || '').trim()) out.push('搜索');
+  if(kind === 'spells' || kind === 'specs'){
+    if((sub[kind] || '全部') !== '全部') out.push((kind === 'spells' ? '用途：' : '类型：') + sub[kind]);
+    if(kind === 'spells'){
+      if(filters.ring && filters.ring !== '全部') out.push(filters.ring + '环');
+      if(filters.prof && filters.prof !== '全部') out.push('熟练度：' + filters.prof);
+    } else {
+      if(filters.rar && filters.rar !== '全部') out.push('稀有度：' + filters.rar);
+      if(filters.rank && filters.rank !== '全部') out.push('位阶：' + filters.rank);
+    }
+    if(filters.learn && filters.learn !== '全部') out.push(filters.learn);
+  }
+  return out;
+}
+function abUpdateTitle(kind){
+  if(kind !== 'spells' && kind !== 'specs') return;
+  var el = document.getElementById('abTitleCounts'); if(!el) return;
+  var total = (S[kind] || []).length;
+  var shown = (abShownCount[kind] == null) ? total : abShownCount[kind];
+  el.textContent = '共 ' + total + ' 条 · 当前显示 ' + shown + ' 条';
+}
+function abFilterBtnText(kind){
+  var cfg = LIST_SORT[kind] || {k:'名称', dir:1};
+  var n = abActiveFilters(kind).length;
+  return (n ? ('筛选与排序 · 筛选 ' + n) : '筛选与排序') + ' · ' + cfg.k + (cfg.dir === -1 ? '↓' : '↑');
+}
+function abUpdateFilterBtn(kind){
+  if(kind !== 'spells' && kind !== 'specs') return;
+  var tg = document.getElementById('lbarTg'); if(!tg) return;
+  var sp = tg.querySelector('span:last-child'); if(sp) sp.textContent = abFilterBtnText(kind);
+  var names = abActiveFilters(kind);
+  tg.title = names.length ? ('当前筛选：' + names.join('、')) : '当前未启用筛选';
+}
+function abUpdateClearBtn(kind){
+  var cb = document.querySelector('#list .ab-clearflt'); if(cb) cb.hidden = !abActiveFilters(kind).length;
+}
+function abClearFilters(kind){
+  qText[kind] = '';
+  sub[kind] = '全部';
+  if(kind === 'spells'){ filters.ring = '全部'; filters.prof = '全部'; }
+  else if(kind === 'specs'){ filters.rar = '全部'; filters.rank = '全部'; }
+  filters.learn = '全部';
+  saveUI();
+  renderListBar(kind); renderList(kind); renderDetail(kind);
+  toast('已清除全部筛选');
+}
+
+/* ---------- 前置满足判断与跳转 ---------- */
+function abPreSatisfied(x){
+  const c = cur(); if(!c || !x) return false;
+  if(x.t === 'talent') return !!(c.talent && Number(c.talent[x.id]) > 0);
+  if(x.t === 'race'){
+    const r = (S.races || []).find(function(v){ return v.id === x.id; });
+    const nm = r ? r.name : x.name;
+    return !!nm && c.race === nm;
+  }
+  if(x.t === 'place') return !!(c.loc && Object.keys(c.loc).some(function(k){ return c.loc[k] === x.id; }));
+  if(x.t === 'fac') return Array.isArray(c.facs) && c.facs.indexOf(x.id) >= 0;
+  if(x.t === 'equip') return (c.items || []).some(function(it){ return it && (it.id === x.id || it.src === x.id); });
+  return false;
+}
+function abJumpSpell(id){
+  const idx = (S.spells || []).findIndex(function(x){ return x && x.id === id; });
+  if(idx < 0){ toast('目标魔法已删除'); return false; }
+  sel.spells = idx; setTab('spells'); return true;
+}
+function abJumpSpec(id){
+  const idx = (S.specs || []).findIndex(function(x){ return x && x.id === id; });
+  if(idx < 0){ toast('目标专长已删除'); return false; }
+  sel.specs = idx; setTab('specs'); return true;
+}
+function abJumpItem(id){
+  const idx = (S.itemLib || []).findIndex(function(x){ return x && x.id === id; });
+  if(idx < 0){ toast('目标物品已删除'); return false; }
+  itemF.cat = '全部'; itemF.sub = '全部'; sel.items = idx;
+  setTab('items'); return true;
+}
+function abJumpEff(id){
+  const idx = (S.effLib || []).findIndex(function(x){ return x && x.id === id; });
+  if(idx < 0){ toast('目标状态已删除'); return false; }
+  effPage = 'eff'; filters.polar = '全部'; sel.effLib = idx;
+  setTab('effLib'); return true;
+}
+function abJumpSummon(id){
+  const idx = (S.summonLib || []).findIndex(function(x){ return x && x.id === id; });
+  if(idx < 0){ toast('目标召唤物已删除'); return false; }
+  sel.summonLib = idx; setTab('summonLib'); return true;
+}
+function abJumpChar(id){
+  const c = (S.chars || []).find(function(x){ return x && x.id === id; });
+  if(!c){ toast('目标角色已删除'); return false; }
+  const old = S.currentId;
+  if(typeof enterChar === 'function') enterChar(id); else { S.currentId = id; save(); setTab('char'); }
+  if(S.currentId === id){
+    try{ charSec = 'ability'; saveUI(); renderProfile(); }catch(e){ __caught(e); }
+    return true;
+  }
+  if(old) void old;
+  return false;
+}
+function abJumpPre(x){
+  if(!x) return;
+  if(x.t === 'talent'){ setTab('tree'); }
+  else if(x.t === 'race'){
+    const idx = (S.races || []).findIndex(function(r){ return r.id === x.id; });
+    if(idx >= 0){ sel.races = idx; setTab('races'); } else toast('前置种族已删除');
+  } else if(x.t === 'place'){
+    if(window.__mpJump && window.__mpJump('node', x.id)) setTab('map'); else toast('前置地点已删除');
+  } else if(x.t === 'fac'){
+    if(window.__mpJump && window.__mpJump('fac', x.id)) setTab('map'); else toast('前置势力已删除');
+  } else if(x.t === 'equip'){ abJumpItem(x.id); }
+}
+
+/* ---------- 状态 / 召唤物 摘要与跳转 ---------- */
+function abEffMetaHtml(eid, turns, stacks){
+  const e = (S.effLib || []).find(function(x){ return x.id === eid; });
+  if(!e) return eid ? '<span class="fxmeta ab-warn">状态已删除</span>' : '';
+  const pol = effPolarKey(e);
+  const dur = effPermanent(e) ? '常驻' : ('持续 ' + ((turns == null || turns === '') ? 2 : turns) + ' 回合');
+  const st = Math.max(1, Number(stacks) || 1);
+  return '<span class="fxmeta ' + pol + '"><span class="ab-link" data-go-eff="' + esc(e.id) + '">' + esc(e.name || '未命名') + '</span> · ' +
+    esc(effPolarName(e).replace('状态', '') + ' · ' + dur + (st > 1 ? ' · ' + st + ' 层' : '') + ' · ' + effSummary(e)) + '</span>';
+}
+function abSumMetaHtml(sid){
+  const sm = (S.summonLib || []).find(function(x){ return x.id === sid; });
+  if(!sm) return sid ? '<span class="fxmeta ab-warn">召唤物已删除</span>' : '';
+  let dv = {hp:'-', mp:'-', ap:'-'};
+  try{ const d = derived(sm); dv = {hp:d.hp, mp:d.mp, ap:d.ap}; }catch(e){ __caught(e); }
+  return '<span class="fxmeta"><span class="ab-link" data-go-sum="' + esc(sm.id) + '">' + esc(sm.name || '未命名') + '</span> · HP ' +
+    esc(String(dv.hp)) + ' · MP ' + esc(String(dv.mp)) + ' · AP ' + esc(String(dv.ap)) + ' · 体型 ' + esc(String(sm.size == null ? 2 : sm.size)) + '</span>';
+}
+
+/* ---------- 复制编号 ---------- */
+function nextCopyName(arr, name){
+  const root = String(name || '未命名').replace(/ 副本(?: \d+)?$/, '');
+  const names = (arr || []).map(function(x){ return x && x.name; });
+  if(names.indexOf(root + ' 副本') < 0) return root + ' 副本';
+  let n = 2;
+  while(names.indexOf(root + ' 副本 ' + n) >= 0) n++;
+  return root + ' 副本 ' + n;
+}
+
+/* ---------- 列表小弹层 ---------- */
+function abShowPopover(anchor, html){
+  var old = document.getElementById('abPop'); if(old) old.remove();
+  var pop = document.createElement('div'); pop.id = 'abPop'; pop.className = 'ab-pop'; pop.innerHTML = html;
+  document.body.appendChild(pop);
+  try{
+    var r = anchor.getBoundingClientRect();
+    var w = Math.min(280, pop.offsetWidth || 220);
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+    pop.style.top = Math.max(8, Math.min(window.innerHeight - 80, r.bottom + 4)) + 'px';
+  }catch(e){ __caught(e); }
+  var close = function(){ document.removeEventListener('mousedown', onDoc, true); document.removeEventListener('click', onDoc, true); document.removeEventListener('keydown', onKey, true); pop.remove(); };
+  var onDoc = function(e){ if(pop.contains(e.target)) return; close(); };
+  var onKey = function(e){ if(e.key === 'Escape') close(); };
+  setTimeout(function(){ document.addEventListener('mousedown', onDoc, true); document.addEventListener('click', onDoc, true); document.addEventListener('keydown', onKey, true); }, 0);
+}
+
+/* ---------- 批量选择模式 ---------- */
+function abBulkIds(kind){ return Object.keys(abBulk.sel[kind] || {}).filter(function(k){ return abBulk.sel[kind][k]; }).map(Number).filter(function(i){ return i >= 0 && (S[kind] || [])[i]; }).sort(function(a,b){ return a-b; }); }
+function abBulkBarHtml(kind){
+  if(!abBulk.on || (kind !== 'spells' && kind !== 'specs')) return '';
+  const ids = abBulkIds(kind);
+  let h = '<div class="ab-bulkbar" id="abBulkBar"><span class="ab-bulkcount">已选 ' + ids.length + ' 条</span>';
+  h += '<button type="button" class="tg-btn" id="bkAll">全选显示项</button><button type="button" class="tg-btn" id="bkNone">取消全选</button>';
+  if(kind === 'spells'){
+    h += '<span class="ab-bulksep"></span><select class="fsel" id="bkRing"><option value="">环位…</option>' +
+      Array.from({length:13}, function(_,k){ return '<option value="' + k + '">' + k + '环</option>'; }).join('') + '</select>';
+    h += '<button type="button" class="tg-btn" data-bkapply="ring">应用</button>';
+    h += '<select class="fsel" id="bkProf"><option value="">熟练度…</option>' +
+      PROF_STAGES.map(function(x,i){ return '<option value="' + i + '">' + esc(x) + '</option>'; }).join('') + '</select>';
+    h += '<button type="button" class="tg-btn" data-bkapply="prof">应用</button>';
+  } else {
+    h += '<span class="ab-bulksep"></span><select class="fsel" id="bkRar"><option value="">稀有度…</option>' +
+      RARITY.map(function(x){ return '<option value="' + esc(x) + '">' + esc(x) + '</option>'; }).join('') + '</select>';
+    h += '<button type="button" class="tg-btn" data-bkapply="rar">应用</button>';
+    h += '<select class="fsel" id="bkRank"><option value="">位阶…</option>' +
+      SPEC_RANKS.map(function(x){ return '<option value="' + esc(x) + '">' + esc(x) + '</option>'; }).join('') + '</select>';
+    h += '<button type="button" class="tg-btn" data-bkapply="rank">应用</button>';
+  }
+  h += '<select class="fsel" id="bkUse"><option value="">' + (kind === 'spells' ? '用途…' : '类型…') + '</option>' +
+    (kind === 'spells' ? S.purposes : S.specTypes).map(function(x){ return '<option value="' + esc(x) + '">' + esc(x) + '</option>'; }).join('') + '</select>';
+  h += '<button type="button" class="tg-btn" data-bkapply="use">应用</button>';
+  h += '<span class="ab-bulksep"></span><button type="button" class="tg-btn" id="bkCopy">复制</button><button type="button" class="tg-btn tg-danger" id="bkDel">删除</button>';
+  h += '<button type="button" class="tg-btn" id="bkExit">退出批量</button></div>';
+  return h;
+}
+function abBulkApply(kind, act){
+  const idxs = abBulkIds(kind);
+  if(!idxs.length){ toast('请先勾选条目'); return; }
+  const arr = S[kind] || [];
+  if(act === 'ring'){
+    const el = document.getElementById('bkRing'); if(!el || el.value === ''){ toast('先选择目标环位'); return; }
+    idxs.forEach(function(i){ const it = arr[i]; if(it){ it.ring = Number(el.value) || 0; } });
+    save(); toast('已修改 ' + idxs.length + ' 条魔法的环位');
+  } else if(act === 'prof'){
+    const el = document.getElementById('bkProf'); if(!el || el.value === ''){ toast('先选择目标熟练度'); return; }
+    const pf = PROF_TH[Number(el.value)] || 0;
+    idxs.forEach(function(i){ const it = arr[i]; if(it){ it.prof = pf; } });
+    save(); toast('已修改 ' + idxs.length + ' 条魔法的熟练度');
+  } else if(act === 'rar'){
+    const el = document.getElementById('bkRar'); if(!el || el.value === ''){ toast('先选择目标稀有度'); return; }
+    idxs.forEach(function(i){ const it = arr[i]; if(it){ it.rarity = el.value; } });
+    save(); toast('已修改 ' + idxs.length + ' 条专长的稀有度');
+  } else if(act === 'rank'){
+    const el = document.getElementById('bkRank'); if(!el || el.value === ''){ toast('先选择目标位阶'); return; }
+    idxs.forEach(function(i){ const it = arr[i]; if(it){ it.rank = el.value; } });
+    save(); toast('已修改 ' + idxs.length + ' 条专长的位阶');
+  } else if(act === 'use'){
+    const el = document.getElementById('bkUse'); if(!el || el.value === ''){ toast(kind === 'spells' ? '先选择目标用途' : '先选择目标类型'); return; }
+    idxs.forEach(function(i){
+      const it = arr[i]; if(!it) return;
+      if(kind === 'spells'){ it.uses = [el.value]; migrateSpellTime([it]); }
+      else {
+        it.types = [el.value];
+        if(it.types.indexOf('主动') < 0) it.castType = '主动';
+        it.blocks = Array.isArray(it.blocks) ? it.blocks : [];
+        it.blocks.forEach(function(b){
+          if(!b) return;
+          if(it.types.indexOf('主动') >= 0 && b.at === 'always') b.at = 'afterUse';
+          else if(it.types.indexOf('主动') < 0 && b.at === 'afterUse') b.at = 'always';
+        });
+      }
+    });
+    save(); toast('已修改 ' + idxs.length + ' 条条目的' + (kind === 'spells' ? '用途' : '类型'));
+  }
+  renderListBar(kind); renderList(kind); renderDetail(kind);
+}
+function abDeleteAbilities(kind, idxs){
+  const arr = S[kind] || [];
+  if(!idxs.length) return;
+  const names = idxs.map(function(i){ return (arr[i] && arr[i].name) || '未命名'; });
+  const delBacks = {};
+  idxs.forEach(function(i){
+    if(!arr[i]) return;
+    const id = arr[i].id;
+    delBacks[id] = (kind === 'spells') ? spellTpCost(arr[i]) : specTpCost(arr[i]);
+  });
+  let learners = 0, refundTotal = 0;
+  (S.chars || []).forEach(function(c){
+    if(!c) return;
+    const listKey = kind === 'spells' ? 'spellIds' : 'specIds';
+    const mine = (c[listKey] || []).filter(function(id){ return idxs.some(function(i){ return arr[i] && arr[i].id === id; }); });
+    learners += mine.length;
+  });
+  const yes = function(){
+    S.cdxDel = S.cdxDel || {};
+    const ids = idxs.map(function(i){ return arr[i] && arr[i].id; }).filter(Boolean);
+    let refundAll = 0;
+    (S.chars || []).forEach(function(c){
+      if(!c) return;
+      if(kind === 'spells'){
+        ids.forEach(function(id){
+          if((c.spellIds || []).indexOf(id) < 0) return;
+          c.spellIds = c.spellIds.filter(function(x){ return x !== id; });
+          if(c.spellProf) delete c.spellProf[id];
+          const paid = takeTpPaid(c, 'spell:' + id, delBacks[id] || 0);
+          if(paid){ refundAll += refundTp(c, paid, '退回魔法删除'); }
+        });
+      } else {
+        ids.forEach(function(id){
+          if((c.specIds || []).indexOf(id) < 0) return;
+          c.specIds = c.specIds.filter(function(x){ return x !== id; });
+          if(c.template) c.template.members = (c.template.members || []).filter(function(x){ return x !== id; });
+          const paid = takeTpPaid(c, 'spec:' + id, delBacks[id] || 0);
+          if(paid){ refundAll += refundTp(c, paid, '退回专长删除'); }
+        });
+      }
+    });
+    ids.forEach(function(id){ S.cdxDel[kind + ':' + id] = Date.now(); });
+    for(let k = idxs.length - 1; k >= 0; k--){ arr.splice(idxs[k], 1); }
+    sel[kind] = -1;
+    abBulk.sel[kind] = {};
+    save(); renderListBar(kind); renderList(kind); renderDetail(kind); renderTools();
+    toast('已删除 ' + ids.length + ' 条' + (kind === 'spells' ? '魔法' : '专长') + (refundAll ? ('，退回 ' + refundAll + ' 天赋点') : ''));
+  };
+  confirmBox('确定删除选中的 ' + idxs.length + ' 条' + (kind === 'spells' ? '魔法' : '专长') + '：' + names.slice(0, 6).join('、') + (names.length > 6 ? ' 等' : '') +
+    '\n涉及 ' + learners + ' 条角色学习记录，删除后会从角色能力中移除并退回天赋点。\n确定删除？', yes);
+}
+function bindBulkBar(kind, box){
+  const bar = box.querySelector('#abBulkBar'); if(!bar) return;
+  const ensureSet = function(){ if(!abBulk.sel[kind]) abBulk.sel[kind] = {}; return abBulk.sel[kind]; };
+  const allBtn = bar.querySelector('#bkAll');
+  if(allBtn) allBtn.onclick = function(){
+    const set = ensureSet();
+    const list = document.getElementById('list');
+    if(list) list.querySelectorAll('.item').forEach(function(el){ if(el.style.display === 'none') return; const i = Number(el.dataset.idx); if(!isNaN(i)) set[i] = true; });
+    renderList(kind); renderListBar(kind);
+  };
+  const noneBtn = bar.querySelector('#bkNone');
+  if(noneBtn) noneBtn.onclick = function(){ abBulk.sel[kind] = {}; renderList(kind); renderListBar(kind); };
+  bar.querySelectorAll('[data-bkapply]').forEach(function(btn){ btn.onclick = function(){ abBulkApply(kind, btn.dataset.bkapply); }; });
+  const cp = bar.querySelector('#bkCopy');
+  if(cp) cp.onclick = function(){
+    if(!ADMIN()){ toast('只有管理员能复制图鉴条目'); return; }
+    const ids = abBulkIds(kind); if(!ids.length){ toast('请先勾选条目'); return; }
+    const arr = S[kind] || [];
+    ids.forEach(function(i){
+      const src = arr[i]; if(!src) return;
+      const copy = JSON.parse(JSON.stringify(src));
+      copy.id = uid();
+      copy.name = nextCopyName(arr, src.name);
+      arr.push(copy);
+    });
+    save(); toast('已复制 ' + ids.length + ' 条'); renderListBar(kind); renderList(kind); renderDetail(kind);
+  };
+  const del = bar.querySelector('#bkDel');
+  if(del) del.onclick = function(){
+    if(!ADMIN()){ toast('只有管理员能删除图鉴条目'); return; }
+    const ids = abBulkIds(kind); if(!ids.length){ toast('请先勾选条目'); return; }
+    abDeleteAbilities(kind, ids);
+  };
+  const ex = bar.querySelector('#bkExit');
+  if(ex) ex.onclick = function(){ abBulk.on = false; abBulk.sel[kind] = {}; renderListBar(kind); renderList(kind); };
+}
+
+/* ---------- 删除确认 / 健康检查 ---------- */
+function abDeletePreview(kind, it, id){
+  if(kind !== 'spells' && kind !== 'specs') return '';
+  const learners = abLearnersOf(kind, id);
+  const delBack = (kind === 'spells') ? spellTpCost(it) : specTpCost(it);
+  const delTpKey = (kind === 'spells') ? 'spell:' : 'spec:';
+  const parts = [];
+  if(learners.length){
+    let total = 0;
+    const each = learners.map(function(c){
+      const key = delTpKey + id;
+      const paid = (c.tpPaid && c.tpPaid[key] != null) ? (Number(c.tpPaid[key]) || 0) : delBack;
+      total += paid;
+      return (c.name || '未命名') + (paid ? (' 退 ' + paid + ' 点') : '');
+    });
+    parts.push('已学会角色 ' + learners.length + ' 个：' + each.join('、') + '　合计退回 ' + total + ' 天赋点');
+  } else {
+    parts.push('还没有角色学会此条目');
+  }
+  if(kind === 'specs'){
+    const tmpl = (S.chars || []).filter(function(c){ return c && c.template && (c.template.members || []).indexOf(id) >= 0; });
+    if(tmpl.length) parts.push('同时作为模板成员的角色：' + tmpl.map(function(c){ return c.name || '未命名'; }).join('、'));
+  }
+  return parts.join('\n') + '\n';
+}
+function abHealthIssues(){
+  const out = [];
+  const effIds = (S.effLib || []).map(function(x){ return x && x.id; });
+  const sumIds = (S.summonLib || []).map(function(x){ return x && x.id; });
+  const spellNameCount = {};
+  (S.spells || []).forEach(function(sp){ const nm = String((sp && sp.name) || '').trim(); if(nm) spellNameCount[nm] = (spellNameCount[nm] || 0) + 1; });
+  (S.spells || []).forEach(function(it, i){
+    if(!it) return;
+    const nm = String(it.name || '').trim();
+    if(!nm) out.push({kind:'spells', i:i, msg:'名称为空'});
+    else if(spellNameCount[nm] > 1) out.push({kind:'spells', i:i, msg:'存在同名魔法'});
+    const costs = (it.costs || []).filter(function(r){ return r && ((r.mode === 'special' && r.mat) || (r.mode !== 'special' && String(r.v == null ? '' : r.v).trim() !== '')); });
+    if(!costs.length) out.push({kind:'spells', i:i, msg:'未设消耗'});
+    const fx = Array.isArray(it.fx) ? it.fx : [];
+    const isCombat = (it.uses || [])[0] === '战斗';
+    if(isCombat && !fx.length) out.push({kind:'spells', i:i, msg:'战斗魔法未设效果项'});
+    if(isCombat && (Number(it.ring) || 0) === 0) out.push({kind:'spells', i:i, msg:'标成战斗魔法但环位为 0'});
+    if(Number(it.ring) < 0 || Number(it.ring) > 12 || !isFinite(Number(it.ring))) out.push({kind:'spells', i:i, msg:'环位数值越界'});
+    const badRef = function(f){
+      if(!f) return;
+      if(f.k === 'eff' && f.eid && effIds.indexOf(f.eid) < 0) out.push({kind:'spells', i:i, msg:'施加状态引用了已删除状态'});
+      if(f.k === 'sum' && f.sid && sumIds.indexOf(f.sid) < 0) out.push({kind:'spells', i:i, msg:'召唤效果引用了已删除召唤物'});
+    };
+    fx.forEach(badRef);
+    if(it.fxByProf && typeof it.fxByProf === 'object') Object.keys(it.fxByProf).forEach(function(k){ (it.fxByProf[k] || []).forEach(badRef); });
+    if(abPreHasCycle(it)) out.push({kind:'spells', i:i, msg:'学习前置存在循环引用'});
+    (it.pre || []).forEach(function(x){ if(x && preFindName(x) === '已删除') out.push({kind:'spells', i:i, msg:'学习前置引用了已删除条目：' + (x.name || preTypeName(x.t))}); });
+  });
+  const specNameCount = {};
+  (S.specs || []).forEach(function(sp){ const nm = String((sp && sp.name) || '').trim(); if(nm) specNameCount[nm] = (specNameCount[nm] || 0) + 1; });
+  (S.specs || []).forEach(function(it, i){
+    if(!it) return;
+    const nm = String(it.name || '').trim();
+    if(!nm) out.push({kind:'specs', i:i, msg:'名称为空'});
+    else if(specNameCount[nm] > 1) out.push({kind:'specs', i:i, msg:'存在同名专长'});
+    const costs = (it.costs || []).filter(function(r){ return r && String(r.v == null ? '' : r.v).trim() !== ''; });
+    if(!costs.length) out.push({kind:'specs', i:i, msg:'未设获取消耗'});
+    if(SPEC_RANKS.indexOf(it.rank) < 0) out.push({kind:'specs', i:i, msg:'位阶非法：' + String(it.rank)});
+    if(RARITY.indexOf(it.rarity) < 0) out.push({kind:'specs', i:i, msg:'稀有度非法：' + String(it.rarity)});
+    if(isCombatSpec(it)){
+      const blocks = Array.isArray(it.blocks) ? it.blocks : [];
+      const ops = [];
+      blocks.forEach(function(b){ (b && b.ops || []).forEach(function(o){ ops.push(o); }); });
+      if(!ops.length) out.push({kind:'specs', i:i, msg:'战斗专长未设效果项'});
+      ops.forEach(function(o){
+        if(!o) return;
+        if(o.k === 'apply' && o.eid && effIds.indexOf(o.eid) < 0) out.push({kind:'specs', i:i, msg:'施加状态引用了已删除状态'});
+        if(o.k === 'sum' && o.sid && sumIds.indexOf(o.sid) < 0) out.push({kind:'specs', i:i, msg:'召唤效果引用了已删除召唤物'});
+      });
+    } else if(it.effect && Array.isArray(S.effects) && S.effects.length && S.effects.indexOf(it.effect) < 0){
+      out.push({kind:'specs', i:i, msg:'特效不在全局特效列表：' + it.effect});
+    }
+    if(abPreHasCycle(it)) out.push({kind:'specs', i:i, msg:'学习前置存在循环引用'});
+    (it.pre || []).forEach(function(x){ if(x && preFindName(x) === '已删除') out.push({kind:'specs', i:i, msg:'学习前置引用了已删除条目：' + (x.name || preTypeName(x.t))}); });
+  });
+  return out;
+}
+function openAbHealth(){
+  const issues = abHealthIssues();
+  const old = document.getElementById('abHealthMask'); if(old) old.remove();
+  const mask = document.createElement('div'); mask.id = 'abHealthMask'; mask.className = 'ab-mask';
+  const modal = document.createElement('div'); modal.className = 'ab-modal';
+  let html = '<div class="ab-modal-h"><b>能力条目健康检查</b><span class="ab-hcount">共 ' + issues.length + ' 处疑似问题</span><button type="button" class="dbtn" id="abHealthClose">关闭</button></div>';
+  if(!issues.length){
+    html += '<div class="hint" style="padding:18px 14px">没有发现疑似配置问题。</div>';
+  } else {
+    ['spells','specs'].forEach(function(k){
+      const rows = issues.filter(function(x){ return x.kind === k; });
+      if(!rows.length) return;
+      html += '<div class="ab-hgroup">' + (k === 'spells' ? '魔法' : '专长') + ' · ' + rows.length + ' 条</div>';
+      rows.forEach(function(x){
+        const it = S[k][x.i];
+        html += '<button type="button" class="ab-hrow" data-hk="' + k + '" data-hi="' + x.i + '"><span class="ab-hname">' + esc((it && it.name) || '未命名') + '</span><span class="ab-hmsg">' + esc(x.msg) + '</span></button>';
+      });
+    });
+  }
+  modal.innerHTML = html;
+  mask.appendChild(modal);
+  document.body.appendChild(mask);
+  const onKey = function(e){ if(e.key === 'Escape'){ e.preventDefault(); close(); } };
+  const close = function(){ document.removeEventListener('keydown', onKey); mask.remove(); };
+  document.addEventListener('keydown', onKey);
+  mask.addEventListener('click', function(e){ if(e.target === mask) close(); });
+  modal.querySelector('#abHealthClose').onclick = close;
+  modal.querySelectorAll('.ab-hrow').forEach(function(btn){
+    btn.onclick = function(){
+      const k = btn.dataset.hk, i = Number(btn.dataset.hi);
+      const it = S[k] && S[k][i];
+      close();
+      if(!it) return;
+      if(k === 'spells') abJumpSpell(it.id); else abJumpSpec(it.id);
+    };
+  });
+}
+
+/* ---------- 详情小工具 ---------- */
+function abCostSumText(it){
+  const rows = (it && Array.isArray(it.costs) ? it.costs : []).filter(function(r){
+    return r && ((r.mode === 'special' && r.mat && Number(r.qty || 1) >= 1) || (r.mode !== 'special' && String(r.v == null ? '' : r.v).trim() !== ''));
+  });
+  if(!rows.length) return '无消耗';
+  return rows.map(function(r){
+    if(r.mode === 'special'){
+      const m = (S.itemLib || []).find(function(x){ return x.id === r.mat; });
+      return (m ? (m.name || '素材') : '素材') + ' ×' + (Number(r.qty) || 1);
+    }
+    return (r.k || '魔力 MP') + ' ' + String(r.v).trim();
+  }).join(' · ');
+}
+function abFxSummary(it, stage){
+  const arr = effSpellFx(it, stage) || [];
+  const dmg = [], eff = [], sum = [];
+  arr.forEach(function(f){
+    if(!f) return;
+    if(f.k === 'dmg') dmg.push(diceExprText(f.v || '', {zhuo:10,bao:10,xie:10,fan:10,jing:10,xing:10}));
+    else if(f.k === 'eff'){
+      const e = (S.effLib || []).find(function(x){ return x.id === f.eid; });
+      eff.push((e ? (e.name || '未命名') : '未选状态') + (e && effPermanent(e) ? ' 常驻' : (' ' + ((f.turns == null || f.turns === '') ? 2 : f.turns) + ' 回合')));
+    } else if(f.k === 'sum'){
+      const sm = (S.summonLib || []).find(function(x){ return x.id === f.sid; });
+      sum.push(sm ? (sm.name || '未命名') : '未选召唤物');
+    }
+  });
+  const parts = [];
+  if(dmg.length) parts.push('造成伤害 ' + dmg.join(' / '));
+  if(eff.length) parts.push('施加状态 ' + eff.join('、'));
+  if(sum.length) parts.push('召唤 ' + sum.join('、'));
+  return parts.length ? parts.join(' · ') : '未配置战斗效果';
+}
+function abEnhanceTextareas(box){
+  box.querySelectorAll('textarea').forEach(function(ta){
+    if(ta.dataset.abTa) return; ta.dataset.abTa = '1';
+    const wrap = document.createElement('div'); wrap.className = 'ab-ta-wrap';
+    ta.parentNode.insertBefore(wrap, ta); wrap.appendChild(ta);
+    const cnt = document.createElement('div'); cnt.className = 'ab-charcount'; wrap.appendChild(cnt);
+    const update = function(){
+      ta.style.height = 'auto';
+      ta.style.height = Math.max(64, ta.scrollHeight + 2) + 'px';
+      cnt.textContent = String(ta.value || '').length + ' 字';
+    };
+    ta.addEventListener('input', update);
+    update();
+  });
+}
+var AB_FORMULA_VARS = ['壮硕','爆发','协调','反应','精神','幸运','传奇壮硕','传奇爆发','传奇协调','传奇反应','传奇精神','传奇幸运','生命上限','魔力上限','行动力上限','基础伤害','基础防御','减伤','格挡','生命恢复','魔力恢复','全判定加成'];
+function abOpenVarMenu(inp, anchor){
+  var old = document.getElementById('abVarMenu'); if(old) old.remove();
+  var menu = document.createElement('div'); menu.id = 'abVarMenu'; menu.className = 'ab-varmenu';
+  menu.innerHTML = '<div class="ab-varmenu-h">点击插入公式变量</div><div class="ab-varmenu-grid">' +
+    AB_FORMULA_VARS.map(function(v){ return '<button type="button" class="ab-varbtn-item" data-var="' + esc(v) + '">' + esc(v) + '</button>'; }).join('') + '</div>';
+  document.body.appendChild(menu);
+  try{
+    var r = anchor.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(window.innerWidth - 328, r.left - 40)) + 'px';
+    menu.style.top = Math.max(8, Math.min(window.innerHeight - 260, r.bottom + 4)) + 'px';
+  }catch(e){ __caught(e); }
+  var close = function(){ document.removeEventListener('mousedown', onDoc, true); document.removeEventListener('keydown', onKey, true); menu.remove(); };
+  var onDoc = function(e){ if(menu.contains(e.target) || e.target === anchor) return; close(); };
+  var onKey = function(e){ if(e.key === 'Escape') close(); };
+  setTimeout(function(){ document.addEventListener('mousedown', onDoc, true); document.addEventListener('keydown', onKey, true); }, 0);
+  menu.querySelectorAll('[data-var]').forEach(function(b){
+    b.onclick = function(){
+      var name = b.dataset.var;
+      var s = (inp.selectionStart != null) ? inp.selectionStart : String(inp.value || '').length;
+      var e = (inp.selectionEnd != null) ? inp.selectionEnd : s;
+      var val = String(inp.value || '');
+      inp.value = val.slice(0, s) + name + val.slice(e);
+      inp.focus();
+      try{ inp.setSelectionRange(s + name.length, s + name.length); }catch(err){ __caught(err); }
+      inp.dispatchEvent(new Event('input', {bubbles:true}));
+      inp.dispatchEvent(new Event('change', {bubbles:true}));
+      close();
+    };
+  });
+}
+function abAddVarButton(inp){
+  if(!inp || inp.dataset.abVar || inp.tagName !== 'INPUT' || inp.type === 'number') return;
+  inp.dataset.abVar = '1';
+  var b = document.createElement('button'); b.type = 'button'; b.className = 'ab-varbtn'; b.textContent = '＋变量'; b.title = '插入公式变量';
+  b.onclick = function(e){ e.preventDefault(); e.stopPropagation(); abOpenVarMenu(inp, b); };
+  inp.parentNode.insertBefore(b, inp.nextSibling);
+}
+function abAddStepper(inp, min, max){
+  if(!inp || inp.dataset.abStep || inp.type !== 'number') return;
+  inp.dataset.abStep = '1';
+  var mk = function(txt, delta){
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'ab-step-btn'; b.tabIndex = -1; b.textContent = txt;
+    b.onclick = function(e){
+      e.preventDefault(); e.stopPropagation();
+      if(inp.disabled) return;
+      var v = Number(inp.value); if(!isFinite(v)) v = 0;
+      v += delta;
+      if(min != null && v < min) v = min;
+      if(max != null && v > max) v = max;
+      inp.value = v;
+      inp.dispatchEvent(new Event('input', {bubbles:true}));
+      inp.dispatchEvent(new Event('change', {bubbles:true}));
+    };
+    return b;
+  };
+  var parent = inp.parentNode;
+  if(parent && parent.classList && parent.classList.contains('costrow')){
+    var wrap = document.createElement('span'); wrap.className = 'ab-step-wrap2';
+    parent.insertBefore(wrap, inp);
+    wrap.appendChild(mk('−', -1));
+    wrap.appendChild(inp);
+    wrap.appendChild(mk('＋', 1));
+    return;
+  }
+  parent.insertBefore(mk('−', -1), inp);
+  parent.insertBefore(mk('＋', 1), inp.nextSibling);
+}
+function abRefsBody(kind, it){
+  if(!it) return '';
+  const id = it.id;
+  const rows = [];
+  const chars = (S.chars || []).filter(function(c){ return c && ((kind === 'spells' ? c.spellIds : c.specIds) || []).indexOf(id) >= 0; });
+  if(chars.length) rows.push(['学会角色 ' + chars.length, chars.map(function(c){ return '<span class="ab-link abref" data-go-char="' + esc(c.id) + '">' + esc(c.name || '未命名') + '</span>'; }).join('')]);
+  if(kind === 'spells'){
+    const gears = (S.itemLib || []).filter(function(x){ return x && x.cat === '装备' && itemSpellIds(x).indexOf(id) >= 0; });
+    if(gears.length) rows.push(['内置装备 ' + gears.length, gears.map(function(x){ return '<span class="ab-link abref" data-go-item="' + esc(x.id) + '">' + esc(x.name || '未命名') + '</span>'; }).join('')]);
+  } else {
+    const tmpl = (S.chars || []).filter(function(c){ return c && c.template && (c.template.members || []).indexOf(id) >= 0; });
+    if(tmpl.length) rows.push(['模板成员 ' + tmpl.length, tmpl.map(function(c){ return '<span class="ab-link abref" data-go-char="' + esc(c.id) + '">' + esc(c.name || '未命名') + '</span>'; }).join('')]);
+  }
+  const pres = [];
+  (S.spells || []).forEach(function(sp){ if(!sp || sp === it) return; if((sp.pre || []).some(function(x){ return x && x.id === id; })) pres.push({k:'spells', id:sp.id, name:sp.name || '未命名'}); });
+  (S.specs || []).forEach(function(sp){ if(!sp || sp === it) return; if((sp.pre || []).some(function(x){ return x && x.id === id; })) pres.push({k:'specs', id:sp.id, name:sp.name || '未命名'}); });
+  if(pres.length) rows.push(['作为前置 ' + pres.length, pres.map(function(p){ return '<span class="ab-link abref" data-go-kind="' + p.k + '" data-go-id="' + esc(p.id) + '">' + esc(p.name) + '</span>'; }).join('')]);
+  if(!rows.length) return '<div class="hint">暂无被引用记录。</div>';
+  return '<div class="ab-refgrid">' + rows.map(function(r){
+    return '<div class="ab-refrow"><span class="ab-reflabel">' + esc(r[0]) + '</span><span class="ab-refvals">' + r[1] + '</span></div>';
+  }).join('') + '</div>';
+}
+function abAnchorBarHtml(items){
+  return '<div class="ab-anchors" id="abAnchors">' + items.map(function(x){
+    return '<button type="button" class="ab-anchor" data-anchor="' + x[0] + '">' + esc(x[1]) + '</button>';
+  }).join('') + '</div>';
+}
+function abAddFootBar(kind, box){
+  if(box.querySelector('.ab-foot')) return;
+  const foot = document.createElement('div'); foot.className = 'ab-foot';
+  const saved = window.__abSaveErr ? ('未保存 · ' + esc(window.__abSaveErr)) : ('已自动保存 ' + fmtHMS(window.__lastSavedAt || Date.now()));
+  foot.innerHTML = '<span class="ab-saved' + (window.__abSaveErr ? ' warn' : '') + '">' + saved + '</span><span class="ab-foot-sp"></span>' +
+    '<button type="button" class="tg-btn ab-foot-copy">复制</button><button type="button" class="tg-btn tg-danger ab-foot-del">删除</button>';
+  box.appendChild(foot);
+  const cp = foot.querySelector('.ab-foot-copy'); if(cp) cp.onclick = function(){ dupItem(kind); };
+  const dl = foot.querySelector('.ab-foot-del'); if(dl) dl.onclick = function(){ delCodex(kind); };
+}
+function abNameFallback(kind, it, box){
+  const nm = box.querySelector('[data-f="name"]'); if(!nm || nm.dataset.abBlur) return;
+  nm.dataset.abBlur = '1';
+  nm.addEventListener('blur', function(){
+    if(String(nm.value || '').trim()) return;
+    it.name = (kind === 'spells') ? '未命名魔法' : '未命名专长';
+    nm.value = it.name; save(); renderList(kind);
+  });
+}
+function abMakeCollapsibleSec(sec, openDefault){
+  const title = sec.querySelector('.spsec-t'); if(!title || sec.dataset.secKey == null) return;
+  const key = sec.dataset.secKey;
+  if(!Object.prototype.hasOwnProperty.call(abOpenSec, key)) abOpenSec[key] = !!openDefault;
+  sec.classList.add('ab-collapsible');
+  sec.classList.toggle('collapsed', !abOpenSec[key]);
+  title.classList.add('ab-sec-h');
+  if(!title.querySelector('.ab-caret')) title.insertAdjacentHTML('beforeend', '<span class="ab-caret">' + (abOpenSec[key] ? '▾' : '▸') + '</span>');
+  title.onclick = function(e){
+    if(e.target && e.target.closest && e.target.closest('button,select,input,label')) return;
+    abOpenSec[key] = !abOpenSec[key];
+    sec.classList.toggle('collapsed', !abOpenSec[key]);
+    const c = title.querySelector('.ab-caret'); if(c) c.textContent = abOpenSec[key] ? '▾' : '▸';
+  };
+}
+function abOpenSecById(id){
+  const sec = document.getElementById(id);
+  if(!sec) return null;
+  if(sec.classList.contains('ab-collapsible') && sec.dataset.secKey != null){
+    abOpenSec[sec.dataset.secKey] = true;
+    sec.classList.remove('collapsed');
+    const c = sec.querySelector('.spsec-t .ab-caret'); if(c) c.textContent = '▾';
+  }
+  return sec;
+}
+function abBindAnchors(box){
+  const bar = box.querySelector('#abAnchors'); if(!bar) return;
+  bar.querySelectorAll('[data-anchor]').forEach(function(btn){
+    btn.onclick = function(){
+      const el = abOpenSecById(btn.dataset.anchor); if(!el) return;
+      try{ el.scrollIntoView({behavior:'smooth', block:'start'}); }catch(e){ el.scrollIntoView(); }
+      bar.querySelectorAll('.ab-anchor').forEach(function(b){ b.classList.toggle('on', b === btn); });
+    };
+  });
+}
+function abDecorateSpells(i, box, cap){
+  const it = S.spells[i]; if(!it) return;
+  const cards = Array.prototype.slice.call(box.querySelectorAll(':scope > .card'));
+  if(cards[0]) cards[0].id = 'abSecBasic';
+  const combatSpell = (it.uses || [])[0] === '战斗';
+  const spsecs = box.querySelector('.spsecs');
+  const secs = spsecs ? Array.prototype.slice.call(spsecs.querySelectorAll(':scope > .spsec')) : [];
+  const secIds = ['abSecTime','abSecRange','abSecCost','abSecSettle'];
+  secs.forEach(function(sec, idx){
+    if(secIds[idx]) sec.id = secIds[idx];
+    if(idx < 2) sec.classList.add('ab-half'); else sec.classList.add('ab-full');
+    if(idx === 2){
+      const t = sec.querySelector('.spsec-t');
+      if(t) t.insertAdjacentHTML('beforeend', '<span class="ab-capsule">合计：' + esc(abCostSumText(it)) + '</span>');
+    }
+    sec.dataset.secKey = 'spells:' + i + ':' + (secIds[idx] || idx);
+    abMakeCollapsibleSec(sec, idx >= 2);
+  });
+  if(combatSpell && spsecs){
+    const sum = document.createElement('div'); sum.className = 'ab-settle-sum';
+    sum.innerHTML = '<span class="ab-sumtag">战斗结算摘要</span><span class="ab-sumtxt">' + esc(abFxSummary(it, stageIdxOf(it.prof))) + '</span>' +
+      '<span class="ab-sumcost">' + esc('消耗：' + abCostSumText(it)) + '</span>' +
+      '<span class="ab-sumhit">' + esc('命中：' + (it.hit === 'fixed' ? ('固定 ' + (it.hitRate == null ? 70 : it.hitRate) + '%') : (it.hit === 'must' ? '必中' : (it.hit === 'contest' ? '属性对抗' : '判定')))) + '</span>';
+    spsecs.parentNode.insertBefore(sum, spsecs);
+  }
+  cards.forEach(function(c){
+    const h = c.querySelector('h3'); if(!h) return;
+    if(/学习前置/.test(h.textContent)) c.id = 'abSecPre';
+    else if(/描述/.test(h.textContent)) c.id = 'abSecDesc';
+  });
+  if(!box.querySelector('#abSecDesc')){
+    const desc = document.createElement('div'); desc.className = 'card'; desc.id = 'abSecDesc';
+    desc.innerHTML = '<h3>描述</h3>' + fld('说明', '<textarea data-f="desc" style="min-height:96px"></textarea>');
+    const foot = box.querySelector('.ab-foot');
+    box.insertBefore(desc, foot || null);
+    const ta = desc.querySelector('textarea'); if(ta){ ta.value = it.desc || ''; ta.oninput = function(){ it.desc = ta.value; save(); }; }
+  }
+  const refs = document.createElement('div'); refs.className = 'card'; refs.id = 'abSecRef';
+  refs.innerHTML = '<h3>被引用</h3>' + abRefsBody('spells', it);
+  box.appendChild(refs);
+  abAddFootBar('spells', box);
+  const anchors = [['abSecBasic','基本'],['abSecTime','时间与范围'],['abSecRange','命中'],['abSecCost','消耗'],[combatSpell ? 'abSecSettle' : 'abSecSettle', combatSpell ? '战斗结算' : '效果描述'],['abSecPre','学习前置'],['abSecDesc','描述'],['abSecRef','被引用']];
+  box.insertAdjacentHTML('afterbegin', abAnchorBarHtml(anchors));
+  abBindAnchors(box);
+  abEnhanceTextareas(box);
+  box.querySelectorAll('#rangeVal,#areaVal,#chantVal,#coolVal,#diffVal').forEach(function(inp){ abAddStepper(inp, 0, inp.id === 'diffVal' ? null : null); });
+  box.querySelectorAll('[data-cv]').forEach(function(inp){ abAddStepper(inp, 0); });
+  box.querySelectorAll('[data-fxv],[data-fxt]').forEach(abAddVarButton);
+  abNameFallback('spells', it, box);
+  if(cap) abRestoreDetailY(box, cap);
+}
+function abDecorateSpecs(i, box, cap){
+  const it = S.specs[i]; if(!it) return;
+  const cards = Array.prototype.slice.call(box.querySelectorAll(':scope > .card'));
+  cards.forEach(function(c){
+    const h = c.querySelector('h3'); if(!h) return;
+    const txt = h.textContent;
+    if(/^专长/.test(txt)) c.id = 'abSecBasic';
+    else if(/触发时机/.test(txt)) c.id = 'abSecSp';
+    else if(/获取消耗/.test(txt)) c.id = 'abSecCost';
+    else if(/学习前置/.test(txt)) c.id = 'abSecPre';
+    else if(/特效选项/.test(txt)) c.id = 'abSecEff';
+    else if(/描述/.test(txt)) c.id = 'abSecDesc';
+  });
+  const refs = document.createElement('div'); refs.className = 'card'; refs.id = 'abSecRef';
+  refs.innerHTML = '<h3>被引用</h3>' + abRefsBody('specs', it);
+  box.appendChild(refs);
+  abAddFootBar('specs', box);
+  const anchors = [['abSecBasic','基本']];
+  if(box.querySelector('#abSecSp')) anchors.push(['abSecSp','触发时机']);
+  anchors.push(['abSecCost','获取消耗'],['abSecPre','学习前置'],['abSecEff','特效选项'],['abSecDesc','描述'],['abSecRef','被引用']);
+  box.insertAdjacentHTML('afterbegin', abAnchorBarHtml(anchors));
+  abBindAnchors(box);
+  abEnhanceTextareas(box);
+  box.querySelectorAll('#costBox [data-v]').forEach(function(inp){ if(inp.type === 'number') abAddStepper(inp, 0); });
+  box.querySelectorAll('[data-spopv],[data-spopt]').forEach(abAddVarButton);
+  abNameFallback('specs', it, box);
+  if(cap) abRestoreDetailY(box, cap);
+}
+function abDecorEff(i, box){
+  const it = S.effLib && S.effLib[i]; if(!it) return;
+  abEnhanceTextareas(box);
+  box.querySelectorAll('[data-opv],[data-opt]').forEach(abAddVarButton);
+  box.querySelectorAll('#eff-fold-hint').forEach(function(){});
+}
+
+/* ---------- 保存状态标记 ---------- */
+function abMarkSaved(ts){
+  var el = document.querySelector('.ab-saved');
+  if(el){ el.textContent = '已自动保存 ' + fmtHMS(ts); el.classList.remove('warn'); el.title = ''; }
+}
+function abMarkUnsaved(msg){
+  var el = document.querySelector('.ab-saved');
+  if(el){ el.textContent = '未保存 · ' + msg; el.classList.add('warn'); el.title = '保存失败：' + msg; }
+}
+
+/* ---------- 全局点击跳转与键盘导航 ---------- */
+document.addEventListener('click', function(e){
+  var t = e.target && e.target.closest ? e.target.closest('[data-go-eff],[data-go-sum],[data-go-char],[data-go-item],[data-go-kind],[data-pre-go]') : null;
+  if(!t) return;
+  if(t.hasAttribute('data-pre-go')){
+    var obj = null;
+    if(tab === 'spells') obj = S.spells[sel.spells];
+    else if(tab === 'specs') obj = S.specs[sel.specs];
+    if(obj){
+      var x = (obj.pre || [])[Number(t.dataset.preGo)];
+      if(x){ e.preventDefault(); e.stopPropagation(); abJumpPre(x); return; }
+    }
+    return;
+  }
+  e.preventDefault(); e.stopPropagation();
+  if(t.hasAttribute('data-go-eff')) abJumpEff(t.dataset.goEff);
+  else if(t.hasAttribute('data-go-sum')) abJumpSummon(t.dataset.goSum);
+  else if(t.hasAttribute('data-go-char')) abJumpChar(t.dataset.goChar);
+  else if(t.hasAttribute('data-go-item')) abJumpItem(t.dataset.goItem);
+  else if(t.hasAttribute('data-go-kind')){ if(t.dataset.goKind === 'spells') abJumpSpell(t.dataset.goId); else if(t.dataset.goKind === 'specs') abJumpSpec(t.dataset.goId); }
+});
+document.addEventListener('keydown', function(e){
+  if(e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+  if(document.querySelector('#cfMask,#pmMask,#pfMask,#pick-mask,#abHealthMask,#abVarMenu,#abPop')) return;
+  if(!window.__appInit) return;
+  if(tab !== 'spells' && tab !== 'specs') return;
+  const pane = document.getElementById('paneList'); if(!pane || pane.hidden) return;
+  const kind = tab;
+  const tgt = e.target;
+  const tag = (tgt && tgt.tagName) || '';
+  const isField = /^(INPUT|TEXTAREA|SELECT)$/.test(tag);
+  if(isField){
+    if(tgt && tgt.id === 'barQ' && e.key === 'Enter'){
+      e.preventDefault();
+      const inp = document.querySelector('#detail [data-f="name"]') || document.querySelector('#detail input, #detail select, #detail textarea');
+      if(inp){ inp.focus(); if(inp.select) inp.select(); }
+    }
+    return;
+  }
+  if(e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return;
+  if(e.key === 'Enter'){
+    if(sel[kind] >= 0 && (S[kind] || [])[sel[kind]]){
+      e.preventDefault();
+      const inp = document.querySelector('#detail [data-f="name"]') || document.querySelector('#detail input, #detail select, #detail textarea');
+      if(inp){ inp.focus(); if(inp.select) inp.select(); }
+    }
+    return;
+  }
+  const list = document.getElementById('list'); if(!list) return;
+  const rows = Array.prototype.slice.call(list.querySelectorAll('.item')).filter(function(el){ return el.style.display !== 'none'; });
+  if(!rows.length) return;
+  e.preventDefault();
+  const curPos = rows.findIndex(function(el){ return Number(el.dataset.idx) === sel[kind]; });
+  let next = curPos < 0 ? 0 : (curPos + (e.key === 'ArrowDown' ? 1 : -1));
+  next = Math.max(0, Math.min(rows.length - 1, next));
+  const idx = Number(rows[next].dataset.idx);
+  if(isNaN(idx)) return;
+  sel[kind] = idx;
+  renderList(kind); renderDetail(kind); renderListBar(kind);
+  const nr = document.querySelector('#list .item.sel');
+  if(nr && nr.scrollIntoView) nr.scrollIntoView({block:'nearest'});
+});
+
+/* ---------- 数据兜底校验 ---------- */
+function sanitizeAbilities(d){
+  if(!d) return d;
+  d.spells = Array.isArray(d.spells) ? d.spells : [];
+  d.specs = Array.isArray(d.specs) ? d.specs : [];
+  d.spells.forEach(function(sp){
+    if(!sp || typeof sp !== 'object') return;
+    if(!sp.id) sp.id = uid();
+    if(typeof sp.name !== 'string' || !sp.name.trim()) sp.name = sp.name ? String(sp.name) : '未命名魔法';
+    sp.ring = Math.max(0, Math.min(12, Math.floor(Number(sp.ring) || 0)));
+    var pf = Number(sp.prof) || 0, k0 = 0;
+    for(var k = 0; k < PROF_TH.length; k++){ if(pf >= PROF_TH[k]) k0 = k; }
+    sp.prof = PROF_TH[k0];
+    if(!Array.isArray(sp.uses) || !sp.uses.length) sp.uses = [SPELL_USES[0]];
+    sp.uses = sp.uses.filter(function(x){ return typeof x === 'string' && x; });
+    if(!sp.uses.length) sp.uses = [SPELL_USES[0]];
+    sp.cats = (Array.isArray(sp.cats) ? sp.cats : []).filter(function(x){ return SPELL_CATS.indexOf(x) >= 0; });
+    sp.prins = (Array.isArray(sp.prins) ? sp.prins : []).filter(function(x){ return SPELL_PRINS.indexOf(x) >= 0; });
+    if(CAST_TYPES.indexOf(sp.castType) < 0) sp.castType = '主动';
+    if(['self','vector','phantom'].indexOf(sp.prop) < 0) sp.prop = 'vector';
+    sp.diff = Math.max(0, Math.floor(Number(sp.diff == null || sp.diff === '' ? 1 : sp.diff) || 0));
+    if(sp.range !== undefined && sp.range !== null && sp.range !== '') sp.range = Math.max(0, Math.floor(Number(sp.range) || 0)); else delete sp.range;
+    sp.area = Math.max(0, Math.floor(Number(sp.area) || 0));
+    sp.chantVal = Math.max(0, Number(sp.chantVal) || 0);
+    sp.coolVal = Math.max(0, Number(sp.coolVal) || 0);
+    if(HIT_MODES.indexOf(sp.hit) < 0) sp.hit = 'roll';
+    sp.hitRate = Math.max(0, Math.min(100, Math.floor(Number(sp.hitRate == null || sp.hitRate === '' ? 70 : sp.hitRate) || 0)));
+    if(!HIT_ATTRS.some(function(a){ return a[0] === sp.hitA; })) sp.hitA = 'xie';
+    if(!HIT_ATTRS.some(function(a){ return a[0] === sp.hitB; })) sp.hitB = 'fan';
+    sp.hitSide = sp.hitSide === 'tgt' ? 'tgt' : 'src';
+    if(!Array.isArray(sp.costs) || !sp.costs.length){
+      sp.costs = [{id:uid(), mode:'normal', k:'魔力 MP', v:'', mat:'', qty:1, when:'once'}];
+    } else {
+      sp.costs = sp.costs.filter(function(r){ return r && typeof r === 'object'; });
+      sp.costs.forEach(function(r){
+        if(!r.id) r.id = uid();
+        r.mode = r.mode === 'special' ? 'special' : 'normal';
+        if(r.mode !== 'special') r.k = ['魔力 MP','生命 HP','行动力 AP'].indexOf(r.k) >= 0 ? r.k : '魔力 MP';
+        if(SPELL_COST_WHEN.every(function(t){ return t[0] !== r.when; })) r.when = 'once';
+      });
+      if(!sp.costs.length) sp.costs = [{id:uid(), mode:'normal', k:'魔力 MP', v:'', mat:'', qty:1, when:'once'}];
+    }
+    if(!Array.isArray(sp.fx)) sp.fx = [];
+    sp.fx = sp.fx.filter(function(f){ return f && ['dmg','eff','sum'].indexOf(f.k) >= 0; });
+    sp.fx.forEach(function(f){
+      if(!f.id) f.id = uid();
+      if(f.k === 'dmg' && (f.v == null || f.v === '')) f.v = '1d6';
+    });
+    if(!sp.fxByProf || typeof sp.fxByProf !== 'object' || Array.isArray(sp.fxByProf)) sp.fxByProf = {};
+    Object.keys(sp.fxByProf).forEach(function(kk){
+      if(!Array.isArray(sp.fxByProf[kk])){ delete sp.fxByProf[kk]; return; }
+      sp.fxByProf[kk] = sp.fxByProf[kk].filter(function(f){ return f && ['dmg','eff','sum'].indexOf(f.k) >= 0; });
+    });
+    preNorm(sp);
+  });
+  d.specs.forEach(function(sp){
+    if(!sp || typeof sp !== 'object') return;
+    if(!sp.id) sp.id = uid();
+    if(typeof sp.name !== 'string' || !sp.name.trim()) sp.name = sp.name ? String(sp.name) : '未命名专长';
+    if(!Array.isArray(sp.types) || !sp.types.length) sp.types = [((d.specTypes && d.specTypes[0]) || '被动')];
+    sp.types = sp.types.filter(function(x){ return typeof x === 'string' && x; });
+    if(!sp.types.length) sp.types = ['被动'];
+    if(!Array.isArray(sp.uses) || !sp.uses.length) sp.uses = ['非战斗'];
+    sp.uses = [sp.uses[0]];
+    if(RARITY.indexOf(sp.rarity) < 0) sp.rarity = 'N';
+    if(SPEC_RANKS.indexOf(sp.rank) < 0) sp.rank = 'E';
+    if(Array.isArray(d.effects) && d.effects.length && d.effects.indexOf(sp.effect) < 0) sp.effect = d.effects[0];
+    if(sp.effect == null) sp.effect = '';
+    if(!Array.isArray(sp.costs) || !sp.costs.length){
+      sp.costs = [{k:'', v:''}];
+    } else {
+      sp.costs = sp.costs.filter(function(r){ return r && typeof r === 'object'; }).map(function(r){ return {k: r.k == null ? '' : String(r.k), v: r.v == null ? '' : String(r.v)}; });
+      if(!sp.costs.length) sp.costs = [{k:'', v:''}];
+    }
+    if(!Array.isArray(sp.blocks)) sp.blocks = [];
+    sp.blocks = sp.blocks.filter(function(b){ return b && typeof b === 'object'; });
+    sp.blocks.forEach(function(b){
+      if(!b.id) b.id = uid();
+      if(!Array.isArray(b.ops)) b.ops = [];
+      b.ops = b.ops.filter(function(o){ return o && typeof o === 'object'; });
+      b.ops.forEach(function(o){ if(!o.id) o.id = uid(); });
+    });
+    preNorm(sp);
+  });
+  return d;
+}
 /* ---------- 导出 / 导入 ---------- */
 function exportJson(){
   const o = Object.assign({}, S);
@@ -6669,6 +7910,7 @@ function importJson(){
       S.effLib = Array.isArray(o.effLib) ? o.effLib : [];
       S.races = Array.isArray(o.races) ? o.races : S.races;
       sanitizeLists(S);
+      try{ sanitizeAbilities(S); }catch(e){ __caught(e); }
       S.currentId = null;
       save(); setTab('char');
       if(o.map && window.__mapIO){ try{ window.__mapIO.apply(o.map); }catch(e){ __caught(e); } }
@@ -6756,6 +7998,7 @@ window.__softReload = function(){
 try{ (S.chars || []).forEach(function(c){ (c.items || []).forEach(ensureBagLink); }); }catch(e){ __caught(e); }
 setTab(['char','spells','specs','races','tree','map','fight'].indexOf(UI.tab)>=0 ? UI.tab : (S.lastTab || 'char'));
 window.__appInit = true;
+try{ abInitDetailScrollWatch(); }catch(e){ __caught(e); }
 setInterval(function(){ try{ presenceBeat(); }catch(e){ __caught(e); } }, 6000);
 document.addEventListener('visibilitychange', function(){ if(!document.hidden){ try{ presenceBeat(); }catch(e){ __caught(e); } } });
 window.addEventListener('storage', function(ev){
@@ -7419,6 +8662,17 @@ function setMode(m){
 }
 window.__mpSetMode = setMode;
 window.__mpMode = function(){ return mode; };
+window.__mpJump = function(kind, id){
+  if(kind === 'fac'){
+    if(typeof facFind === 'function' && facFind(id)){ setMode('fac'); selFac = id; renderFacList(); renderFacDetail(); return true; }
+    return false;
+  }
+  if(kind === 'node'){
+    if(typeof find === 'function' && find(id)){ setMode('map'); selected = id; renderTree(); renderDetail(); return true; }
+    return false;
+  }
+  return false;
+};
 
 /* ---------- 存档 ---------- */
 function persist(){
@@ -9680,6 +10934,129 @@ details.fb-ring[open]>summary{margin-bottom:6px}
   .pnav{position:sticky;top:0;z-index:20;background:#1b1f27;padding:4px 0}
 }
 
+
+/* ===== v4.8 能力图鉴体验增强 ===== */
+.chip{display:inline-flex;align-items:center;gap:4px;line-height:1.4;padding:4px 11px;min-height:24px}
+.chip.on{color:#dbe4ff;border-color:#818cf8;background:#303a4f}
+.fld .chips{min-height:28px;align-items:center;gap:7px}
+.fld{margin-bottom:10px}
+.chip.pre.ok{border-color:#4f9d6b;box-shadow:inset 0 0 0 1px rgba(79,157,107,.35)}
+.chip.pre.miss{border-color:#a86a6a}
+.chip.pre:hover{filter:brightness(1.15)}
+.chip .prex{margin-left:2px;padding:0 4px;border-radius:6px;opacity:.65}
+.chip .prex:hover{background:rgba(255,255,255,.14);opacity:1}
+.ab-link{cursor:pointer;text-decoration:underline dotted rgba(160,180,220,.6);text-underline-offset:2px}
+.ab-link:hover{color:#c7d2fe}
+.ab-titlebar{width:100%;display:flex;align-items:baseline;gap:10px;padding:1px 2px 2px}
+.ab-titlebar b{font-size:14px;color:#e6e8ec;letter-spacing:.3px}
+.ab-tcounts{font-size:11px;color:var(--mut)}
+.ab-sub2 .ab-subline{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ab-match{margin-top:4px;font-size:11px;color:#a7b8d8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.itembar .item{position:relative}
+.item.sel{border-left:3px solid #818cf8;background:#2f3744;box-shadow:inset 2px 0 0 rgba(129,140,248,.35)}
+.item.ab-bulk-row{cursor:pointer}
+.item.bulk-sel{background:#33405a;border-color:#818cf8}
+.ab-cb{margin-right:5px;vertical-align:-1px}
+.tag.ab-learners{cursor:pointer;background:#3a4a66;color:#cfe0ff;font-size:11px}
+.ab-clearflt{width:100%;margin-top:8px;padding:6px 10px;border:1px dashed #4b5568;border-radius:8px;background:transparent;color:#aab6c8;font:inherit;font-size:12px;cursor:pointer}
+.ab-clearflt:hover{background:#2c3443;color:#e6e8ec}
+.ab-empty-add{margin-top:2px}
+.ab-bulkbar{width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:6px 8px;margin-top:4px;border:1px solid #3b4558;border-radius:9px;background:#1f2632}
+.ab-bulkcount{font-size:12px;color:#cdd6e2;margin-right:4px}
+.ab-bulksep{width:1px;height:18px;background:#3b4558;margin:0 2px}
+.tg-btn.on,.bt-bulk.on{background:#36435c;border-color:#818cf8;color:#dbe4ff}
+.ab-anchors{position:sticky;top:0;z-index:12;display:flex;flex-wrap:wrap;gap:5px;padding:7px 8px;margin:-4px 0 12px;background:rgba(31,36,45,.94);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(4px)}
+.ab-anchor{border:1px solid #3c4657;border-radius:999px;background:#252c38;color:#b9c4d4;font:inherit;font-size:11px;padding:3px 9px;cursor:pointer}
+.ab-anchor:hover,.ab-anchor.on{background:#36435c;color:#e6e8ec;border-color:#818cf8}
+#detail .card,#detail .spsec{scroll-margin-top:52px}
+.ab-collapsible.collapsed > *:not(.spsec-t){display:none!important}
+.ab-sec-h{cursor:pointer;display:flex;align-items:center;gap:6px;user-select:none}
+.ab-sec-h:hover{color:#dbe4ff}
+.ab-caret{margin-left:auto;font-size:11px;color:#8f9bb0}
+.ab-capsule,.ab-costsum{margin-left:auto;font-size:11px;font-weight:400;color:#9fc3a9;background:rgba(120,200,150,.1);border:1px solid rgba(120,200,150,.25);border-radius:999px;padding:1px 8px;white-space:normal}
+.ab-settle-sum{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;margin-bottom:10px;border:1px solid #3b4a63;border-radius:9px;background:#202836;font-size:12px;color:#cbd6e6}
+.ab-sumtag{font-size:11px;color:#9db6d8;background:rgba(120,160,220,.14);border-radius:999px;padding:1px 8px}
+.ab-sumtxt{flex:1 1 220px;min-width:0}
+.ab-sumcost,.ab-sumhit{color:#a9b6c8;font-size:11px;white-space:nowrap}
+.ab-foot{position:sticky;bottom:0;z-index:11;display:flex;align-items:center;gap:6px;padding:8px 10px;margin:4px 0 0;background:rgba(31,36,45,.96);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(4px)}
+.ab-saved{font-size:11px;color:#8fa2bd}
+.ab-saved.warn{color:#e8a0a0;font-weight:600}
+.ab-foot-sp{flex:1}
+.ab-ta-wrap{width:100%}
+.ab-ta-wrap textarea{width:100%;resize:vertical}
+.ab-charcount{margin-top:2px;text-align:right;font-size:11px;color:#7f8b9e}
+.ab-step-btn{flex:0 0 auto;min-width:24px;height:26px;border:1px solid #3c4657;border-radius:6px;background:#252c38;color:#cdd6e2;font:inherit;font-size:12px;line-height:22px;padding:0 5px;cursor:pointer}
+.ab-step-btn:hover{background:#323c4f}
+.ab-range-row{flex-wrap:nowrap}
+.ab-unlim{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:11px;color:#b9c4d4;cursor:pointer}
+.ab-unlim input{margin:0}
+.ab-lock{font-size:11px;color:#c6a86a;white-space:nowrap}
+.ab-varbtn{flex:0 0 auto;border:1px solid #3c4657;border-radius:6px;background:#252c38;color:#9db6d8;font:inherit;font-size:11px;padding:1px 6px;cursor:pointer;white-space:nowrap}
+.ab-varbtn:hover{background:#323c4f;color:#dbe4ff}
+.ab-varmenu{position:fixed;z-index:95;width:320px;max-width:calc(100vw - 16px);padding:8px;background:#242a34;border:1px solid #3f4a5d;border-radius:10px;box-shadow:0 14px 34px rgba(0,0,0,.45)}
+.ab-varmenu-h{font-size:11px;color:#8f9bb0;margin-bottom:5px}
+.ab-varmenu-grid{display:flex;flex-wrap:wrap;gap:4px}
+.ab-varbtn-item{border:1px solid #3c4657;border-radius:6px;background:#2a3342;color:#cdd6e2;font:inherit;font-size:12px;padding:2px 7px;cursor:pointer}
+.ab-varbtn-item:hover{background:#384661;color:#fff}
+.fxmeta-wrap{flex:1 1 auto;min-width:0;max-width:100%}
+.fxmeta{display:inline-block;max-width:100%;font-size:11px;line-height:1.55;color:#a9b6c8;background:rgba(120,150,200,.09);border-radius:6px;padding:1px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.fxmeta.pos{color:#9fd3b1;background:rgba(79,157,107,.12)}
+.fxmeta.neg{color:#e2a9a9;background:rgba(168,90,90,.12)}
+.fxmeta.ab-warn{color:#e8b98a;background:rgba(200,140,70,.13)}
+.ab-bfoldbar{display:flex;align-items:center;gap:6px;padding:4px 6px;margin-bottom:4px;border-radius:7px;background:#202733;cursor:pointer;user-select:none}
+.ab-bfoldbar:hover{background:#273040}
+.ab-bfold-title{font-size:12px;color:#cdd6e2;font-weight:600}
+.ab-ftag{font-size:11px;color:#9db6d8;background:rgba(120,160,220,.13);border-radius:999px;padding:0 7px}
+.ab-bfoldbar .dbtn{margin-left:auto}
+.bops[hidden]{display:none}
+.oprow.dragging{opacity:.45}
+.oprow[draggable="true"]{cursor:grab}
+.ab-foldhead{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;color:#b9c1cd;font-weight:700;user-select:none;margin-bottom:8px}
+.ab-foldhead:hover{color:#e6e8ec}
+.ab-shared{font-size:11px;font-weight:400;color:#8f9bb0;margin-left:auto}
+.ab-refcnt{font-size:11px;color:#9db6d8;background:rgba(120,160,220,.12);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.ab-refgrid{display:flex;flex-direction:column;gap:6px}
+.ab-refrow{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.7}
+.ab-reflabel{flex:0 0 96px;color:#8f9bb0;font-size:11px;padding-top:1px}
+.ab-refvals{flex:1;display:flex;flex-wrap:wrap;gap:6px 10px;min-width:0}
+.abref{color:#b9cdf2}
+.ab-costlabel{font-size:11px;color:#8f9bb0;margin-bottom:4px}
+.ab-tpline{margin-top:8px;padding-top:8px;border-top:1px dashed #39414d}
+.ab-none-anchor{}
+.abdec-ops-title{}
+.ab-refvals .ab-link{}
+.ab-tag{display:inline-block;font-size:11px;color:#9db6d8;background:rgba(120,160,220,.12);border-radius:999px;padding:0 7px;margin-left:4px}
+.ab-two-col{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px}
+@media (max-width: 760px){ .ab-two-col{grid-template-columns:1fr} }
+.ab-step-wrap2{display:inline-flex;align-items:center;gap:3px;min-width:0;width:100%}
+.ab-step-wrap2>input{flex:1 1 auto!important;min-width:0;width:100%!important;text-align:center}
+.ab-name-fld{margin-bottom:4px}
+@media (min-width: 1100px){
+  .spsecs{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px}
+  .spsecs > .spsec.ab-half{grid-column:span 1}
+  .spsecs > .spsec.ab-full{grid-column:1 / -1}
+  #detail > .card, #detail > .ab-anchors, #detail > .ab-foot{max-width:1120px}
+}
+@media (max-width: 900px){
+  .ab-anchors{top:0;padding:5px 6px;gap:4px}
+  .ab-anchor{font-size:11px;padding:2px 7px}
+  .ab-foot{bottom:0}
+  .ab-reflabel{flex-basis:74px}
+}
+.ab-mask{position:fixed;inset:0;background:rgba(8,10,14,.62);z-index:88;display:flex;align-items:center;justify-content:center;padding:16px}
+.ab-modal{width:min(680px,100%);max-height:76vh;display:flex;flex-direction:column;background:#242a34;border:1px solid #3d4859;border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.5);overflow:hidden}
+.ab-modal-h{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #343d4b;font-size:14px;color:#e6e8ec}
+.ab-hcount{font-size:12px;color:#a7b1c0;margin-right:auto}
+.ab-hgroup{padding:8px 14px 4px;font-size:11px;color:#8f9bb0;background:#202632;border-bottom:1px solid #2f3744}
+.ab-hrow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid #2e3644;background:transparent;color:#d5dbe5;font:inherit;font-size:12px;padding:9px 14px;cursor:pointer}
+.ab-hrow:hover{background:#2b3341}
+.ab-hname{flex:0 0 150px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff}
+.ab-hmsg{flex:1;min-width:0;color:#e0b58a}
+.ab-modal .hint{line-height:1.8}
+.ab-pop{position:fixed;z-index:94;max-width:280px;padding:8px 10px;background:#242a34;border:1px solid #3f4a5d;border-radius:9px;box-shadow:0 12px 28px rgba(0,0,0,.45);font-size:12px;color:#d5dbe5;line-height:1.7}
+.ab-pop-title{font-size:11px;color:#8f9bb0;margin-bottom:3px}
+.ab-empty{}
+.tg-danger .x{}
 </style>
 <script id="fight-module">
 /* ===================== 战斗工具 ===================== */
